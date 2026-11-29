@@ -327,7 +327,8 @@ class TotemFox:
             cmd = [
                 "ffmpeg", "-y",
                 "-loglevel", "warning",
-                "-fflags", "+genpts",
+                "-fflags", "+nobuffer+genpts",
+                "-flags", "low_delay",
                 "-rtsp_transport", "tcp",
                 "-timeout", "5000000",
                 "-i", self.rtsp_url,
@@ -658,9 +659,20 @@ class TotemFox:
         GRAVACOES_DIR.mkdir(parents=True, exist_ok=True)
         self.fila_offline_dir.mkdir(parents=True, exist_ok=True)
 
-        # Aguarda exatamente 1.5s após o clique para compensar a latência RTSP
-        # (com -flush_packets 1 no FFmpeg, os frames até +1.5s já estão gravados em RAM)
-        time.sleep(1.5)
+        # Registra o instante exato do clique e aguarda 3.5s (~1.5s latência RTSP + 2.0s pós-clique)
+        # garantindo que 100% dos vídeos incluam o aperto do botão + ~2s depois
+        t_clique = time.time()
+        time.sleep(3.5)
+
+        # Confirma que o buffer em RAM recebeu escrita após t_clique + 2.0s (até +1.5s extra se houver atraso de GOP)
+        prazo_flush = t_clique + 5.0
+        while time.time() < prazo_flush:
+            segs_atuais = list(BUFFER_DIR.glob("seg_*.ts"))
+            if segs_atuais:
+                ultimo_mtime = max(s.stat().st_mtime for s in segs_atuais)
+                if ultimo_mtime >= (t_clique + 2.0):
+                    break
+            time.sleep(0.25)
 
         carimbo = int(time.time() * 1000)
         caminho_final = GRAVACOES_DIR / f"lance_{carimbo}.mp4"

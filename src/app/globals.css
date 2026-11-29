@@ -29,6 +29,12 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+video:fullscreen,
+video:-webkit-full-screen {
+  object-fit: contain !important;
+  background-color: #000000;
+}
+
 body {
   background-color: var(--color-bg-main);
   color: #ffffff;
