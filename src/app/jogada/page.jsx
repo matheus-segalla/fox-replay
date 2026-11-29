@@ -291,7 +291,7 @@ function ConteudoJogada() {
                 videoUrl: dados.videoUrl,
                 nomeArena: dados.nomeArena,
                 arenaLogoUrl: dados.logoArena,
-                foxLogoUrl: '/images/logo-fox-escudo.jpg',
+                foxLogoUrl: '/images/logo-fox-escudo.png',
                 patrocinadores: dados.patrocinadores,
                 nomeArquivo,
                 onProgresso: (pct) => setProgressoDownload(pct),
@@ -498,22 +498,35 @@ function ConteudoJogada() {
                         )}
                     </div>
 
-                    {/* PRÉ-VISUALIZAÇÃO 9:16 EXATA COM SAFE ZONES DO INSTAGRAM STORIES */}
-                    <div className="max-w-[330px] sm:max-w-[360px] mx-auto w-full aspect-[9/16] bg-[#070709] rounded-2xl overflow-hidden border border-zinc-800 shadow-lg flex flex-col">
-                        {/* Safe Zone Superior Instagram (0..136px) */}
-                        <div className="h-[10.6%] shrink-0 bg-[#070709]" />
+                    {/* PRÉ-VISUALIZAÇÃO REELS 9:16 TELA CHEIA (ZERO FAIXAS PRETAS + LOGOS SOBREPOSTAS) */}
+                    <div className="max-w-[330px] sm:max-w-[360px] mx-auto w-full aspect-[9/16] bg-zinc-950 rounded-2xl overflow-hidden border border-zinc-800 shadow-lg relative">
+                        <video
+                            id="video-lance-player"
+                            src={dados?.videoUrl}
+                            poster={dados?.thumbnailUrl || undefined}
+                            preload="metadata"
+                            onTimeUpdate={(e) => {
+                                const novoPar = Math.floor((e.currentTarget.currentTime || 0) / 4) % 2;
+                                setParPatrocinadorAtivo((prev) => (prev !== novoPar ? novoPar : prev));
+                            }}
+                            className="w-full h-full object-cover object-center"
+                            controls
+                            controlsList="nodownload"
+                            playsInline
+                            webkit-playsinline="true"
+                        />
 
-                        {/* 1. Faixa de Logos (136..272px — abaixo do cabeçalho do Stories) */}
-                        <div className="h-[10.6%] shrink-0 px-3 flex items-center justify-between bg-[#070709]">
+                        {/* Logos sem fundo sobrepostas no topo (abaixo da Safe Zone do Stories) */}
+                        <div className="absolute inset-x-0 top-[10.6%] h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10">
                             <Image
-                                src="/images/logo-fox-escudo.jpg"
+                                src="/images/logo-fox-escudo.png"
                                 alt="Fox Replay"
                                 width={64}
                                 height={64}
-                                className="h-[92%] w-auto aspect-square object-contain"
+                                className="h-[92%] w-auto aspect-square object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
                             />
 
-                            <div className="h-[90%] flex items-center justify-end">
+                            <div className="h-[92%] flex items-center justify-end">
                                 {dados?.logoArena ? (
                                     <Image
                                         src={dados.logoArena}
@@ -521,39 +534,18 @@ function ConteudoJogada() {
                                         width={136}
                                         height={64}
                                         unoptimized
-                                        className="h-full w-auto max-w-[136px] object-contain rounded-xl bg-white/5 p-1 border border-white/15"
+                                        className="h-full w-auto max-w-[136px] object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
                                     />
                                 ) : (
-                                    <span className="text-[10px] font-black text-white uppercase tracking-wider bg-white/5 px-3 py-2 rounded-xl border border-white/15 inline-block max-w-[150px] truncate">
+                                    <span className="text-[10px] font-black text-white uppercase tracking-wider bg-black/65 backdrop-blur-xs px-3 py-2 rounded-xl border border-white/20 inline-block max-w-[150px] truncate">
                                         {dados?.nomeArena || 'Arena'}
                                     </span>
                                 )}
                             </div>
                         </div>
 
-                        {/* 2. Área do Jogo (~30% zoom = 4:3, 540px de 1280px) */}
-                        <div className="flex-1 flex items-center justify-center bg-[#070709] min-h-0">
-                            <div className="w-full aspect-[4/3] bg-zinc-950 relative overflow-hidden">
-                                <video
-                                    id="video-lance-player"
-                                    src={dados?.videoUrl}
-                                    poster={dados?.thumbnailUrl || undefined}
-                                    preload="metadata"
-                                    onTimeUpdate={(e) => {
-                                        const novoPar = Math.floor((e.currentTarget.currentTime || 0) / 4) % 2;
-                                        setParPatrocinadorAtivo((prev) => (prev !== novoPar ? novoPar : prev));
-                                    }}
-                                    className="w-full h-full object-cover object-center"
-                                    controls
-                                    controlsList="nodownload"
-                                    playsInline
-                                    webkit-playsinline="true"
-                                />
-                            </div>
-                        </div>
-
-                        {/* 3. Rodapé com 2 Patrocinadores Amplos em Loop de 4s (970..1150px) */}
-                        <div className="h-[14%] shrink-0 border-t-2 border-[#FF9900] bg-[#070709] px-2.5 py-2 flex items-center">
+                        {/* 2 Patrocinadores translúcidos sobrepostos no rodapé (acima da Safe Zone do Stories) */}
+                        <div className="absolute inset-x-0 bottom-[10.4%] h-[13.5%] px-2.5 flex items-center pointer-events-none z-10">
                             <div className="grid grid-cols-2 gap-2 w-full h-full">
                                 {[0, 1].map((offset) => {
                                     const slotIdx = parPatrocinadorAtivo * 2 + offset;
@@ -562,8 +554,7 @@ function ConteudoJogada() {
                                     return (
                                         <div
                                             key={`${parPatrocinadorAtivo}-${offset}`}
-                                            className="bg-[#121318] rounded-xl border border-white/15 flex flex-col items-center justify-center p-1.5 overflow-hidden text-center animate-fadeIn"
-                                            title={temPat ? (pat.nome || `Patrocinador ${slotIdx + 1}`) : 'Espaço disponível para patrocínio'}
+                                            className="bg-[#070709]/72 backdrop-blur-xs rounded-xl border border-[#FF9900]/55 flex flex-col items-center justify-center p-1.5 overflow-hidden text-center animate-fadeIn"
                                         >
                                             {temPat ? (
                                                 pat.logo_url ? (
@@ -594,13 +585,6 @@ function ConteudoJogada() {
                                     );
                                 })}
                             </div>
-                        </div>
-
-                        {/* Safe Zone Inferior Instagram (1150..1280px) */}
-                        <div className="h-[10.2%] shrink-0 bg-[#070709] flex items-center justify-center">
-                            <span className="text-[8px] font-mono uppercase tracking-widest text-zinc-600">
-                                Área segura para Stories
-                            </span>
                         </div>
                     </div>
                 </div>

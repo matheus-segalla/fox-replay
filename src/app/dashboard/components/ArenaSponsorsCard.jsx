@@ -109,58 +109,48 @@ export default function ArenaSponsorsCard({
             Quadra expandida + 2 patrocinadores em loop (4s)
           </span>
 
-          <div className="w-[260px] bg-[#070709] border-[6px] border-zinc-800 rounded-[32px] overflow-hidden shadow-2xl relative flex flex-col">
-            {/* Área de Jogo Expandida com Logos Integradas no Topo */}
-            <div className="w-full aspect-[9/13.5] bg-zinc-900 relative flex items-center justify-center overflow-hidden">
-              <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/80 via-black/35 to-transparent z-10 p-2.5 flex items-start justify-between">
-                <div className="flex items-center gap-1.5">
+          <div className="w-[260px] bg-zinc-900 border-[6px] border-zinc-800 rounded-[32px] overflow-hidden shadow-2xl relative aspect-[9/16] flex items-center justify-center">
+            {/* Vídeo Reels Tela Cheia (sem barras pretas) */}
+            <div className="absolute inset-x-0 top-[10.6%] h-[10.6%] z-10 px-2.5 flex items-center justify-between pointer-events-none">
+              <Image
+                src="/images/logo-fox-escudo.png"
+                alt="Fox Replay"
+                width={36}
+                height={36}
+                className="h-[92%] w-auto aspect-square object-contain drop-shadow"
+              />
+
+              <div className="h-[92%] flex items-center justify-end">
+                {logoArenaInput && validarUrlHttp(logoArenaInput) ? (
                   <Image
-                    src="/images/logo-fox-escudo.jpg"
-                    alt="Fox Replay"
-                    width={28}
-                    height={28}
-                    className="w-7 h-7 object-contain"
+                    src={logoArenaInput}
+                    alt="Arena Logo"
+                    width={72}
+                    height={32}
+                    unoptimized
+                    className="h-full w-auto max-w-[72px] object-contain drop-shadow"
                   />
-                  <span className="text-[8px] font-black text-white uppercase leading-none">
-                    FOX <span className="text-amber-500">REPLAY</span>
+                ) : (
+                  <span className="text-[7px] font-black text-white uppercase block truncate max-w-[85px] bg-black/65 px-2 py-1 rounded border border-white/20">
+                    {arena?.nome || 'SUA ARENA'}
                   </span>
-                </div>
-
-                <div className="text-right">
-                  {logoArenaInput && validarUrlHttp(logoArenaInput) ? (
-                    <Image
-                      src={logoArenaInput}
-                      alt="Arena Logo"
-                      width={64}
-                      height={24}
-                      unoptimized
-                      className="h-6 w-auto max-w-[64px] object-contain rounded bg-black/40 p-0.5 border border-white/15"
-                    />
-                  ) : (
-                    <span className="text-[7px] font-black text-white uppercase block truncate max-w-[80px] bg-black/60 px-2 py-1 rounded border border-white/15">
-                      {arena?.nome || 'SUA ARENA'}
-                    </span>
-                  )}
-                </div>
+                )}
               </div>
-
-              <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/40 flex items-center justify-center text-white text-xs z-10">
-                ▶
-              </div>
-              <span className="absolute bottom-2 left-2 text-[8px] font-mono text-zinc-200 font-bold bg-black/60 px-1.5 py-0.5 rounded z-10">
-                QUADRA EM DESTAQUE + ÁUDIO
-              </span>
             </div>
 
-            {/* Rodapé: 2 Patrocinadores Amplos (Loop 4s: 1-2 ↔ 3-4) */}
-            <div className="border-t-2 border-[#FF9900] bg-[#070709] p-2">
-              <div className="grid grid-cols-2 gap-1.5 w-full h-14">
+            <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/40 flex items-center justify-center text-white text-xs z-10">
+              ▶
+            </div>
+
+            {/* 2 Patrocinadores translúcidos sobrepostos no rodapé */}
+            <div className="absolute inset-x-0 bottom-[10.4%] h-[13.5%] px-2 z-10 flex items-center">
+              <div className="grid grid-cols-2 gap-1.5 w-full h-full">
                 {patrocinadoresInput.slice(0, 2).map((p, i) => {
                   const tem = p && p.ativo && (p.logo_url || p.nome);
                   return (
                     <div
                       key={i}
-                      className="bg-[#121318] border border-white/15 rounded-lg flex flex-col items-center justify-center p-1.5 overflow-hidden text-center"
+                      className="bg-[#070709]/75 border border-[#FF9900]/55 rounded-lg flex flex-col items-center justify-center p-1.5 overflow-hidden text-center"
                     >
                       {tem ? (
                         p.logo_url && validarUrlHttp(p.logo_url) ? (

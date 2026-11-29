@@ -99,14 +99,16 @@ function criarCanvasTopo(canvasWidth, alturaTopo, imgFox, imgArena, nomeArena) {
     c.height = alturaTopo;
     const tCtx = c.getContext('2d');
 
-    tCtx.fillStyle = '#070709';
-    tCtx.fillRect(0, 0, canvasWidth, alturaTopo);
-
-    // Safe Zone superior do Instagram Stories: 0..136px livres; logos começam em y=142
+    // Fundo 100% transparente — logos sobrepõem o vídeo diretamente (abaixo da Safe Zone 0..136px do Stories)
     const logoY = 142;
 
     if (imgFox) {
+        tCtx.save();
+        tCtx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+        tCtx.shadowBlur = 14;
+        tCtx.shadowOffsetY = 3;
         tCtx.drawImage(imgFox, 28, logoY, 128, 128);
+        tCtx.restore();
     } else {
         tCtx.fillStyle = '#FF9900';
         tCtx.font = '900 28px Inter, sans-serif';
@@ -118,32 +120,28 @@ function criarCanvasTopo(canvasWidth, alturaTopo, imgFox, imgArena, nomeArena) {
         const boxH = 124;
         const boxX = canvasWidth - 28 - boxW;
 
-        tCtx.save();
-        tCtx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-        tCtx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-        tCtx.lineWidth = 1.5;
-        desenharRetanguloArredondado(tCtx, boxX, logoY, boxW, boxH, 24);
-        tCtx.fill();
-        tCtx.stroke();
-        tCtx.clip();
-
         const aAspect = imgArena.width / imgArena.height;
-        let aW = boxW - 20;
+        let aW = boxW;
         let aH = aW / aAspect;
-        if (aH > boxH - 16) {
-            aH = boxH - 16;
+        if (aH > boxH) {
+            aH = boxH;
             aW = aH * aAspect;
         }
-        const aX = boxX + (boxW - aW) / 2;
+        const aX = boxX + (boxW - aW);
         const aY = logoY + (boxH - aH) / 2;
+
+        tCtx.save();
+        tCtx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+        tCtx.shadowBlur = 14;
+        tCtx.shadowOffsetY = 3;
         tCtx.drawImage(imgArena, aX, aY, aW, aH);
         tCtx.restore();
     } else {
         tCtx.save();
-        tCtx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-        tCtx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+        tCtx.fillStyle = 'rgba(7, 7, 9, 0.68)';
+        tCtx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
         tCtx.lineWidth = 1.5;
-        desenharRetanguloArredondado(tCtx, canvasWidth - 28 - 260, logoY + 18, 260, 88, 20);
+        desenharRetanguloArredondado(tCtx, canvasWidth - 28 - 250, logoY + 20, 250, 76, 20);
         tCtx.fill();
         tCtx.stroke();
 
@@ -151,7 +149,7 @@ function criarCanvasTopo(canvasWidth, alturaTopo, imgFox, imgArena, nomeArena) {
         tCtx.font = '900 20px Inter, sans-serif';
         tCtx.textAlign = 'center';
         tCtx.textBaseline = 'middle';
-        tCtx.fillText(nomeArena.toUpperCase().substring(0, 18), canvasWidth - 28 - 130, logoY + 62);
+        tCtx.fillText(nomeArena.toUpperCase().substring(0, 18), canvasWidth - 28 - 125, logoY + 58);
         tCtx.restore();
     }
 
@@ -163,8 +161,8 @@ function desenharSlotNoBanner(bCtx, slotIdx, slotX, slotY, larguraSlot, alturaSl
     const pat = patrocinadores?.[slotIdx];
 
     bCtx.save();
-    bCtx.fillStyle = '#121318';
-    bCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    bCtx.fillStyle = 'rgba(7, 7, 9, 0.72)';
+    bCtx.strokeStyle = 'rgba(255, 153, 0, 0.55)';
     bCtx.lineWidth = 1.5;
     desenharRetanguloArredondado(bCtx, slotX, slotY, larguraSlot, alturaSlot, 18);
     bCtx.fill();
@@ -213,12 +211,7 @@ function criarCanvasBannerPar(canvasWidth, alturaBanner, parIdx, imagensPatrocin
     c.height = alturaBanner;
     const bCtx = c.getContext('2d');
 
-    bCtx.fillStyle = '#070709';
-    bCtx.fillRect(0, 0, canvasWidth, alturaBanner);
-
-    bCtx.fillStyle = '#FF9900';
-    bCtx.fillRect(0, 0, canvasWidth, 3);
-
+    // Fundo transparente para sobrepor os 2 cards diretamente sobre o vídeo Reels
     const margem = 20;
     const gap = 14;
     const larguraSlot = (canvasWidth - margem * 2 - gap) / 2;
@@ -245,7 +238,7 @@ export async function comporEBaixarVideoComPatrocinadores({
     videoUrl,
     nomeArena = 'Arena Parceira',
     arenaLogoUrl = null,
-    foxLogoUrl = '/images/logo-fox-escudo.jpg',
+    foxLogoUrl = '/images/logo-fox-escudo.png',
     patrocinadores = [],
     nomeArquivo = 'fox-replay-lance',
     onProgresso = () => {},
@@ -327,37 +320,29 @@ export async function comporEBaixarVideoComPatrocinadores({
             Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 30;
         const canvasWidth = 720;
         const canvasHeight = 1280;
-        const alturaTopo = 272; // 136px Safe Zone Instagram + 136px logos
-        const areaPatH = 180;
-        const areaPatY = 970; // Deixa 130px livres abaixo (Safe Zone Instagram Responder)
-        const areaVideoH = 540; // 4:3 (~30% de zoom sobre largura total, mantendo 75% da quadra)
-        const areaVideoY = 322;
+        const alturaTopo = 280; // 136px Safe Zone Instagram + logos sobrepostas
+        const areaPatH = 172;
+        const areaPatY = 974; // Acima da Safe Zone inferior do Stories (1150..1280px)
 
         canvas.width = canvasWidth;
         canvas.height = canvasHeight;
         const ctx = canvas.getContext('2d', { alpha: false });
 
-        // Pré-renderiza topo e os 2 pares de patrocinadores em canvas offscreen (zero redesenho por frame)
+        // Pré-renderiza overlay transparente do topo e dos 2 pares de patrocinadores
         const canvasTopo = criarCanvasTopo(canvasWidth, alturaTopo, imgFox, imgArena, nomeArena);
         const bannersPatrocinadores = [
             criarCanvasBannerPar(canvasWidth, areaPatH, 0, imagensPatrocinadores, patrocinadores),
             criarCanvasBannerPar(canvasWidth, areaPatH, 1, imagensPatrocinadores, patrocinadores),
         ];
 
-        // Calcula recorte direto da fonte (9-arg drawImage, sem ctx.clip())
-        const vW = video.videoWidth || 1920;
-        const vH = video.videoHeight || 1080;
-        const scale = Math.max(canvasWidth / vW, areaVideoH / vH);
+        // Vídeo 100% Full-Bleed Reels (720x1280, sem barras pretas)
+        const vW = video.videoWidth || 1080;
+        const vH = video.videoHeight || 1920;
+        const scale = Math.max(canvasWidth / vW, canvasHeight / vH);
         const sw = Math.min(vW, canvasWidth / scale);
-        const sh = Math.min(vH, areaVideoH / scale);
+        const sh = Math.min(vH, canvasHeight / scale);
         const sx = Math.max(0, (vW - sw) / 2);
         const sy = Math.max(0, (vH - sh) / 2);
-
-        // Pinta fundo e topo estático 1 única vez antes de iniciar a captura
-        ctx.fillStyle = '#070709';
-        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
-        ctx.drawImage(canvasTopo, 0, 0);
-        ctx.drawImage(bannersPatrocinadores[0], 0, areaPatY);
 
         canvasStream = canvas.captureStream
             ? canvas.captureStream(30)
@@ -425,16 +410,18 @@ export async function comporEBaixarVideoComPatrocinadores({
         }
 
         let gravando = true;
-        let ultimoParDesenhado = 0;
         let ultimoPctReportado = -1;
 
         function desenharFrameAtual() {
             if (!gravando) return;
 
-            // 1. Desenha apenas a área do vídeo com recorte direto da fonte (sem clip, sem save/restore)
-            ctx.drawImage(video, sx, sy, sw, sh, 0, areaVideoY, canvasWidth, areaVideoH);
+            // 1. Desenha o vídeo em 100% da tela vertical 720x1280 (zero barras pretas)
+            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvasWidth, canvasHeight);
 
-            // 2. Só redesenha o rodapé quando trocar o par (ou durante os 0.35s de transição)
+            // 2. Sobrepõe as logos sem fundo no topo
+            ctx.drawImage(canvasTopo, 0, 0);
+
+            // 3. Sobrepõe os 2 patrocinadores no rodapé (crossfade de 0.35s a cada 4s)
             const cicloSegundos = 4;
             const duracaoTransicao = 0.35;
             const tempoAtual = Math.max(0, video.currentTime || 0);
@@ -450,13 +437,11 @@ export async function comporEBaixarVideoComPatrocinadores({
                 ctx.globalAlpha = progresso;
                 ctx.drawImage(bannersPatrocinadores[parAtual], 0, areaPatY);
                 ctx.restore();
-                ultimoParDesenhado = -1;
-            } else if (parAtual !== ultimoParDesenhado) {
+            } else {
                 ctx.drawImage(bannersPatrocinadores[parAtual], 0, areaPatY);
-                ultimoParDesenhado = parAtual;
             }
 
-            // 3. Throttle no callback de progresso (atualiza React só a cada 2%)
+            // 4. Throttle no callback de progresso (atualiza React só a cada 2%)
             const pct = Math.min(95, Math.round((tempoAtual / duracaoTotal) * 100));
             if (pct >= ultimoPctReportado + 2) {
                 ultimoPctReportado = pct;
