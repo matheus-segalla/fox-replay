@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import Image from 'next/image';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
-import { comporEBaixarVideoComPatrocinadores } from '../../lib/videoWatermark';
+import { baixarVideoDireto } from '../../lib/videoWatermark';
 import { IconDownload, IconShare } from '@/components/icons';
 import JogadaModals from './components/JogadaModals';
 
@@ -161,14 +161,14 @@ function ConteudoJogada() {
             }
 
             try {
-                const montarQuery = (incluirThumbnail) => {
-                    const camposBase = incluirThumbnail
-                        ? 'id, video_url, thumbnail_url, criado_em'
-                        : 'id, video_url, criado_em';
+                const montarQuery = (incluirV5, incluirThumbnail) => {
+                    const campos = ['id', 'video_url', 'criado_em'];
+                    if (incluirThumbnail) campos.push('thumbnail_url');
+                    if (incluirV5) campos.push('status', 'branding_snapshot');
                     return supabase
                         .from('replays')
                         .select(`
-                            ${camposBase},
+                            ${campos.join(', ')},
                             quadras (
                                 id,
                                 nome,
@@ -185,10 +185,16 @@ function ConteudoJogada() {
                         .single();
                 };
 
-                let { data, error } = await montarQuery(true);
+                let { data, error } = await montarQuery(true, true);
+
+                if (error && (error.code === '42703' || String(error.message || '').includes('status'))) {
+                    const fallbackV5 = await montarQuery(false, true);
+                    data = fallbackV5.data;
+                    error = fallbackV5.error;
+                }
 
                 if (error && (error.code === '42703' || String(error.message || '').includes('thumbnail_url'))) {
-                    const fallback = await montarQuery(false);
+                    const fallback = await montarQuery(false, false);
                     data = fallback.data;
                     error = fallback.error;
                 }
@@ -234,6 +240,8 @@ function ConteudoJogada() {
                         id: data.id,
                         videoUrl: data.video_url,
                         thumbnailUrl: data.thumbnail_url || null,
+                        status: data.status || 'ready',
+                        brandingSnapshot: data.branding_snapshot || null,
                         criadoEm: data.criado_em,
                         quadraId: data.quadras?.id,
                         nomeQuadra: data.quadras?.nome || 'Quadra Monitorada',
@@ -263,6 +271,32 @@ function ConteudoJogada() {
         };
     }, [jogadaId]);
 
+    // Atualiza automaticamente enquanto o video-worker finaliza o MP4 em HD
+    useEffect(() => {
+        const emProcessamento = ['captured', 'processing', 'validating', 'uploading'].includes(dados?.status);
+        if (!dados?.id || !emProcessamento) return;
+
+        const timer = setInterval(async () => {
+            try {
+                const { data } = await supabase
+                    .from('replays')
+                    .select('status, video_url')
+                    .eq('id', dados.id)
+                    .maybeSingle();
+
+                if (data && (data.status !== dados.status || data.video_url !== dados.videoUrl)) {
+                    setDados((prev) =>
+                        prev
+                            ? { ...prev, status: data.status || prev.status, videoUrl: data.video_url || prev.videoUrl }
+                            : prev
+                    );
+                }
+            } catch {}
+        }, 2500);
+
+        return () => clearInterval(timer);
+    }, [dados?.id, dados?.status, dados?.videoUrl]);
+
     // Fecha modais ao pressionar Escape
     useEffect(() => {
         const onKeyDown = (e) => {
@@ -275,70 +309,39 @@ function ConteudoJogada() {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, []);
 
-    // Função de download seguro com queima de patrocinadores 9:16 e fallback direto
+    // Download direto do MP4 definitivo (sem MediaRecorder / Canvas no navegador)
     const baixarVideo = async () => {
         if (!dados?.videoUrl) return;
         setBaixando(true);
         setProgressoDownload(0);
-        setStatusDownload('Preparando renderização do vídeo...');
-        setModalDownloadAberto(true);
+        setStatusDownload('Iniciando download do MP4...');
 
         const arenaSanitizada = (dados.nomeArena || 'arena').toLowerCase().replace(/[^a-z0-9]/g, '-');
         const nomeArquivo = `fox-replay-${arenaSanitizada}-${jogadaId ? jogadaId.substring(0, 8) : 'lance'}.mp4`;
 
         try {
-            await comporEBaixarVideoComPatrocinadores({
+            await baixarVideoDireto({
                 videoUrl: dados.videoUrl,
-                nomeArena: dados.nomeArena,
-                arenaLogoUrl: dados.logoArena,
-                foxLogoUrl: '/images/logo-fox-escudo.png',
-                patrocinadores: dados.patrocinadores,
                 nomeArquivo,
                 onProgresso: (pct) => setProgressoDownload(pct),
-                onStatus: (st) => setStatusDownload(st)
+                onStatus: (st) => setStatusDownload(st),
             });
 
-            exibirToast('Download concluído com sucesso!');
-            setTimeout(() => setModalDownloadAberto(false), 800);
-
+            exibirToast('Download iniciado! Verifique seus arquivos/galeria.');
             try {
                 supabase.rpc('incrementar_download', { replay_id: dados.id }).then(() => {}).catch(() => {});
             } catch (e) {}
-
         } catch (err) {
-            console.warn('Fallback para download direto devido a restrições de mídia/canvas:', err);
-            setStatusDownload('Baixando vídeo original direto...');
-            setProgressoDownload(90);
-
-            try {
-                const resposta = await fetch(dados.videoUrl, { mode: 'cors' });
-                if (!resposta.ok) throw new Error('Falha na resposta HTTP');
-                const blob = await resposta.blob();
-                const urlBlob = window.URL.createObjectURL(blob);
-
-                const link = document.createElement('a');
-                link.href = urlBlob;
-                link.download = nomeArquivo;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                window.URL.revokeObjectURL(urlBlob);
-            } catch (errDireto) {
-                const link = document.createElement('a');
-                link.href = dados.videoUrl;
-                link.target = '_blank';
-                link.download = nomeArquivo;
-                link.rel = 'noopener noreferrer';
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-            }
-
+            console.warn('Fallback para abertura direta do MP4:', err);
+            const link = document.createElement('a');
+            link.href = dados.videoUrl;
+            link.target = '_blank';
+            link.download = nomeArquivo;
+            link.rel = 'noopener noreferrer';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
             exibirToast('Vídeo aberto para download!');
-            try {
-                supabase.rpc('incrementar_download', { replay_id: dados.id }).then(() => {}).catch(() => {});
-            } catch {}
-            setTimeout(() => setModalDownloadAberto(false), 600);
         } finally {
             setBaixando(false);
         }
@@ -428,6 +431,9 @@ function ConteudoJogada() {
         ? dataExpiracao.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
         : null;
 
+    const emProcessamento = ['captured', 'processing', 'validating', 'uploading'].includes(dados?.status);
+    const jaTemMarcasNoVideo = Boolean(dados?.videoUrl?.includes('/replays/final/'));
+
     return (
         <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans p-4 pb-14 flex flex-col items-center relative overflow-x-hidden safe-pb">
             {/* Grid de fundo sutil (sem blurs pesados para scroll 60fps fluido) */}
@@ -516,7 +522,9 @@ function ConteudoJogada() {
                             webkit-playsinline="true"
                         />
 
-                        {/* Logos sem fundo sobrepostas no topo (abaixo da Safe Zone do Stories) */}
+                        {/* Logos sem fundo sobrepostas apenas quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
+                        {!jaTemMarcasNoVideo && (
+                        <>
                         <div className="absolute inset-x-0 top-[10.6%] h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10">
                             <Image
                                 src="/images/logo-fox-escudo.png"
@@ -586,29 +594,48 @@ function ConteudoJogada() {
                                 })}
                             </div>
                         </div>
+                        </>
+                        )}
+
+                        {emProcessamento && (
+                            <div className="absolute inset-0 bg-black/55 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center z-20 pointer-events-none">
+                                <div className="w-8 h-8 border-2 border-amber-400 border-t-transparent rounded-full animate-spin mb-3" />
+                                <p className="text-xs font-black text-white uppercase tracking-wider">
+                                    Finalizando replay em HD
+                                </p>
+                                <p className="text-[11px] text-zinc-300 mt-1">
+                                    Aplicando marcas e otimizando para iPhone e Android...
+                                </p>
+                            </div>
+                        )}
                     </div>
                 </div>
 
                 {/* BOTÕES DE AÇÃO: DOWNLOAD & COMPARTILHAMENTO */}
                 <div className="space-y-2">
-                    {querBaixar && !baixando && (
+                    {querBaixar && !baixando && !emProcessamento && (
                         <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold text-center">
-                            Toque abaixo para gerar e salvar seu replay 9:16 com áudio e marcas da arena.
+                            Toque abaixo para salvar seu replay 9:16 em HD com áudio e marcas da arena.
                         </div>
                     )}
 
                     {/* Botão Principal de Download */}
                     <button
                         onClick={baixarVideo}
-                        disabled={baixando}
-                        className={`w-full py-3.5 bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs sm:text-sm uppercase tracking-wider rounded-xl shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[46px] cursor-pointer ${
-                            querBaixar && !baixando ? 'ring-2 ring-amber-400' : ''
+                        disabled={baixando || emProcessamento}
+                        className={`w-full py-3.5 bg-zinc-900 hover:bg-zinc-800 disabled:opacity-60 text-white font-bold text-xs sm:text-sm uppercase tracking-wider rounded-xl shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[46px] cursor-pointer ${
+                            querBaixar && !baixando && !emProcessamento ? 'ring-2 ring-amber-400' : ''
                         }`}
                     >
-                        {baixando ? (
+                        {emProcessamento ? (
                             <>
                                 <span className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
-                                <span>Gerando Replay...</span>
+                                <span>Processando Replay em HD...</span>
+                            </>
+                        ) : baixando ? (
+                            <>
+                                <span className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
+                                <span>Iniciando Download...</span>
                             </>
                         ) : (
                             <>

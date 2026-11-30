@@ -1,0 +1,93 @@
+import crypto from 'node:crypto';
+import os from 'node:os';
+import { createClient } from '@supabase/supabase-js';
+import { log } from './logger.js';
+import { processSingleJob } from './worker.js';
+
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const WORKER_CONCURRENCY = Math.max(1, parseInt(process.env.WORKER_CONCURRENCY || '2', 10));
+const POLL_INTERVAL_MS = Math.max(500, parseInt(process.env.POLL_INTERVAL_MS || '2000', 10));
+const JOB_TIMEOUT_MS = Math.max(30_000, parseInt(process.env.JOB_TIMEOUT_MS || '240000', 10));
+const DELETE_RAW_AFTER_SUCCESS = process.env.DELETE_RAW_AFTER_SUCCESS === 'true';
+
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  log('error', 'Variáveis obrigatórias ausentes: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY');
+  process.exit(1);
+}
+
+const workerId = `${os.hostname()}-${crypto.randomBytes(4).toString('hex')}`;
+const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
+
+let shuttingDown = false;
+let activeJobs = 0;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function workerSlot(slotIndex) {
+  const slotWorkerId = `${workerId}#${slotIndex}`;
+  while (!shuttingDown) {
+    try {
+      const { data: jobs, error } = await supabase.rpc('claim_next_video_job', {
+        p_worker_id: slotWorkerId,
+        p_lock_timeout_seconds: Math.ceil(JOB_TIMEOUT_MS / 1000) + 60,
+      });
+
+      if (error) {
+        log('error', 'Erro ao consultar fila claim_next_video_job', { err: error.message });
+        await sleep(POLL_INTERVAL_MS * 2);
+        continue;
+      }
+
+      const job = Array.isArray(jobs) ? jobs[0] : jobs;
+      if (!job) {
+        await sleep(POLL_INTERVAL_MS);
+        continue;
+      }
+
+      activeJobs += 1;
+      try {
+        await processSingleJob({
+          supabase,
+          supabaseUrl: SUPABASE_URL,
+          job,
+          jobTimeoutMs: JOB_TIMEOUT_MS,
+          deleteRawAfterSuccess: DELETE_RAW_AFTER_SUCCESS,
+        });
+      } finally {
+        activeJobs -= 1;
+      }
+    } catch (err) {
+      log('error', 'Erro inesperado no loop do slot', { slotIndex, err: err?.message || String(err) });
+      await sleep(POLL_INTERVAL_MS * 2);
+    }
+  }
+}
+
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  log('info', `Sinal ${signal} recebido. Aguardando ${activeJobs} jobs ativos finalizarem...`);
+  while (activeJobs > 0) {
+    await sleep(500);
+  }
+  log('info', 'Worker finalizado com segurança.');
+  process.exit(0);
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+log('info', 'FOX Replay Video Worker iniciado', {
+  workerId,
+  concurrency: WORKER_CONCURRENCY,
+  pollIntervalMs: POLL_INTERVAL_MS,
+});
+
+await Promise.all(
+  Array.from({ length: WORKER_CONCURRENCY }, (_, idx) => workerSlot(idx + 1))
+);

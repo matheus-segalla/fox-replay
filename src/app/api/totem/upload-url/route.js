@@ -28,7 +28,7 @@ export async function POST(request) {
     const supabaseAdmin = getSupabaseAdmin();
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const baseNome = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
-    const videoPath = `${dispositivo.quadra_id}/${baseNome}.mp4`;
+    const videoPath = `raw/${dispositivo.quadra_id}/${baseNome}.mp4`;
 
     const { data: videoUpload, error: errVideo } = await supabaseAdmin.storage
       .from('replays')

@@ -744,6 +744,7 @@ class TotemFox:
                 })
                 return
 
+            self._validar_mp4_bruto(caminho_final)
             self._gerar_thumbnail(caminho_final, caminho_thumb)
 
             # Tenta enviar imediatamente; se a internet caiu, salva na fila offline persistente
@@ -780,6 +781,35 @@ class TotemFox:
             })
         finally:
             self._remover_arquivos_locais(concat_list, seg_ativo_copia)
+
+    def _validar_mp4_bruto(self, caminho_video):
+        """Valida com ffprobe se o MP4 bruto concatenado possui stream de vídeo íntegro antes do upload."""
+        if not caminho_video.exists() or caminho_video.stat().st_size < 50_000:
+            raise RuntimeError("Arquivo MP4 bruto ausente ou menor que 50 KB.")
+
+        res = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-show_entries", "format=duration:stream=codec_type,codec_name,width,height",
+                "-of", "json",
+                str(caminho_video),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(f"ffprobe falhou ao inspecionar MP4 bruto: {res.stderr.strip()}")
+
+        info = json.loads(res.stdout or "{}")
+        streams = info.get("streams") or []
+        video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
+        if not video_stream:
+            raise RuntimeError("MP4 bruto não possui stream de vídeo válido.")
+
+        duracao = float((info.get("format") or {}).get("duration") or 0)
+        if duracao < 3.0:
+            raise RuntimeError(f"MP4 bruto muito curto ({duracao:.2f}s).")
 
     def processar_fila_offline(self):
         """Reenvia automaticamente lances salvos durante quedas de internet."""
