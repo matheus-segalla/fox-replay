@@ -525,7 +525,7 @@ function ConteudoJogada() {
                         {/* Logos sem fundo sobrepostas apenas quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
                         {!jaTemMarcasNoVideo && (
                         <>
-                        <div className="absolute inset-x-0 top-[10.6%] h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10">
+                        <div className="absolute inset-x-0 top-[2.5%] h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10">
                             <Image
                                 src="/images/logo-fox-escudo.png"
                                 alt="Fox Replay"
@@ -553,7 +553,7 @@ function ConteudoJogada() {
                         </div>
 
                         {/* 2 Patrocinadores translúcidos sobrepostos no rodapé (acima da Safe Zone do Stories) */}
-                        <div className="absolute inset-x-0 bottom-[10.4%] h-[13.5%] px-2.5 flex items-center pointer-events-none z-10">
+                        <div className="absolute inset-x-0 bottom-[2.5%] h-[13.5%] px-2.5 flex items-center pointer-events-none z-10">
                             <div className="grid grid-cols-2 gap-2 w-full h-full">
                                 {[0, 1].map((offset) => {
                                     const slotIdx = parPatrocinadorAtivo * 2 + offset;

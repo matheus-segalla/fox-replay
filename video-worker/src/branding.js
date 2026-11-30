@@ -82,15 +82,15 @@ function buildBaseSvg({ arenaNome, hasArenaLogo, pairSponsors }) {
   const arenaPill = hasArenaLogo
     ? ''
     : `
-      <rect x="430" y="168" width="266" height="72" rx="18" fill="#000000" fill-opacity="0.65" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2" />
-      <text x="563" y="211" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="900">${safeArena}</text>
+      <rect x="430" y="60" width="266" height="72" rx="18" fill="#000000" fill-opacity="0.65" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2" />
+      <text x="563" y="103" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="900">${safeArena}</text>
     `;
 
   const cardPositions = [24, 370]; // 2 cards de 326x172 com gap de 20px
   const cardsSvg = cardPositions
     .map((x, idx) => {
       const pat = pairSponsors[idx];
-      const cardY = 975;
+      const cardY = 1076;
       const cardW = 326;
       const cardH = 172;
       const centerX = x + cardW / 2;
@@ -153,7 +153,7 @@ export async function generateBrandingOverlays(brandingSnapshot, workDir) {
     const composites = [];
 
     if (foxPng) {
-      composites.push({ input: foxPng, left: 24, top: 145 });
+      composites.push({ input: foxPng, left: 24, top: 36 });
     }
 
     if (arenaPng) {
@@ -163,7 +163,7 @@ export async function generateBrandingOverlays(brandingSnapshot, workDir) {
       composites.push({
         input: arenaPng,
         left: Math.max(24, WIDTH - 24 - w),
-        top: Math.round(136 + (136 - h) / 2),
+        top: Math.round(32 + (128 - h) / 2),
       });
     }
 
@@ -185,7 +185,7 @@ export async function generateBrandingOverlays(brandingSnapshot, workDir) {
         composites.push({
           input: patPng,
           left: Math.round(cardPositions[sIdx] + (326 - w) / 2),
-          top: Math.round(975 + (172 - h) / 2),
+          top: Math.round(1076 + (172 - h) / 2),
         });
         resolvedPair.push({ ...pat, hasLogo: true });
       } else {
