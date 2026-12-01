@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { getIniciais } from '@/lib/formatters';
@@ -24,6 +24,34 @@ export default function HeroSection({
   searchInputRef,
 }) {
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
+  const [dropdownVisivel, setDropdownVisivel] = useState(false);
+  const buscaWrapperRef = useRef(null);
+
+  useEffect(() => {
+    if (!termoBusca.trim()) {
+      setDropdownVisivel(false);
+      return;
+    }
+    setDropdownVisivel(true);
+  }, [termoBusca]);
+
+  useEffect(() => {
+    if (!dropdownVisivel) return;
+    const onPointerDown = (e) => {
+      if (buscaWrapperRef.current && !buscaWrapperRef.current.contains(e.target)) {
+        setDropdownVisivel(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setDropdownVisivel(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [dropdownVisivel]);
 
   const handleMouseMove = (e) => {
     if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
@@ -57,7 +85,7 @@ export default function HeroSection({
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-center">
         {/* LADO ESQUERDO — EDITORIAL + BUSCA UNIFICADA */}
-        <div className="lg:col-span-6 space-y-3.5 sm:space-y-5 text-left animate-fadeIn min-w-0">
+        <div className="lg:col-span-6 relative z-30 space-y-3.5 sm:space-y-5 text-left animate-fadeIn min-w-0">
           {/* Identificador */}
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F7EBD7]/80 border border-[#FF9900]/25">
             <span className="w-1.5 h-1.5 rounded-full bg-[#FF9900] animate-pulse shrink-0" />
@@ -81,7 +109,7 @@ export default function HeroSection({
           </p>
 
           {/* COMPONENTE DE BUSCA UNIFICADO */}
-          <div className="relative z-30 pt-1 max-w-xl">
+          <div ref={buscaWrapperRef} className="relative z-40 pt-1 max-w-xl">
             <form
               onSubmit={handleExecutarBusca}
               className="rounded-2xl bg-white border border-[#EAE8E5] p-3 sm:p-3.5 shadow-[0_10px_30px_-14px_rgba(17,17,17,0.12)] space-y-2.5"
@@ -110,10 +138,13 @@ export default function HeroSection({
                     ref={searchInputRef}
                     type="text"
                     value={termoBusca}
+                    onFocus={() => {
+                      if (termoBusca.trim()) setDropdownVisivel(true);
+                    }}
                     onChange={(e) => setTermoBusca(e.target.value)}
                     placeholder="Nome da arena ou cidade..."
                     aria-label="Buscar arena por nome ou cidade"
-                    className="w-full h-11 pl-10 pr-9 rounded-xl bg-[#FCFBF9] border border-[#EAE8E5] text-[#111111] placeholder-[#68666B]/70 text-sm font-medium transition-all focus:outline-none focus:border-[#FF9900] focus:bg-white focus:ring-3 focus:ring-[#FF9900]/15"
+                    className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FCFBF9] border border-[#EAE8E5] text-[#111111] placeholder-[#68666B]/70 text-sm font-medium transition-all focus:outline-none focus:border-[#FF9900] focus:bg-white focus:ring-3 focus:ring-[#FF9900]/15"
                   />
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#FF9900] pointer-events-none">
                     <IconSearch className="w-4 h-4" />
@@ -121,8 +152,11 @@ export default function HeroSection({
                   {termoBusca && (
                     <button
                       type="button"
-                      onClick={() => setTermoBusca('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#68666B] hover:text-[#111111] bg-white border border-[#EAE8E5] rounded-full w-7 h-7 flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                      onClick={() => {
+                        setTermoBusca('');
+                        setDropdownVisivel(false);
+                      }}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#68666B] hover:text-[#111111] bg-white border border-[#EAE8E5] rounded-full w-8 h-8 flex items-center justify-center transition-colors cursor-pointer active:scale-95"
                       aria-label="Limpar busca"
                       title="Limpar busca"
                     >
@@ -142,8 +176,8 @@ export default function HeroSection({
             </form>
 
             {/* Dropdown de Resultados */}
-            {termoBusca.trim() && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[#EAE8E5] rounded-2xl shadow-[0_18px_40px_-12px_rgba(17,17,17,0.16)] overflow-hidden max-h-[250px] overflow-y-auto overscroll-contain z-40 divide-y divide-[#EAE8E5]/70 text-left animate-fadeIn">
+            {termoBusca.trim() && dropdownVisivel && (
+              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[#EAE8E5] rounded-2xl shadow-[0_22px_48px_-12px_rgba(17,17,17,0.22)] overflow-hidden max-h-[42dvh] sm:max-h-[260px] overflow-y-auto overscroll-contain z-50 divide-y divide-[#EAE8E5]/70 text-left animate-fadeIn">
                 {arenasFiltradas.length === 0 ? (
                   <div className="p-5 text-center text-[#68666B] text-xs font-medium space-y-2">
                     <p>Nenhuma arena encontrada para &quot;{termoBusca}&quot;.</p>
@@ -246,7 +280,7 @@ export default function HeroSection({
 
         {/* LADO DIREITO — FOTOGRAFIA BEACH TENNIS + MOCKUP REPLAY */}
         <div
-          className="lg:col-span-6 relative flex items-center justify-center min-w-0"
+          className="lg:col-span-6 relative z-10 flex items-center justify-center min-w-0"
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         >

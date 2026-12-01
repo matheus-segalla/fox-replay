@@ -505,7 +505,7 @@ function ConteudoJogada() {
                     </div>
 
                     {/* PRÉ-VISUALIZAÇÃO REELS 9:16 TELA CHEIA (ZERO FAIXAS PRETAS + LOGOS SOBREPOSTAS) */}
-                    <div className="max-w-[330px] sm:max-w-[360px] mx-auto w-full aspect-[9/16] bg-zinc-950 rounded-2xl overflow-hidden border border-zinc-800 shadow-lg relative">
+                    <div className="max-w-[330px] sm:max-w-[360px] max-h-[58dvh] sm:max-h-none mx-auto w-auto sm:w-full aspect-[9/16] bg-zinc-950 rounded-2xl overflow-hidden border border-zinc-800 shadow-lg relative">
                         <video
                             id="video-lance-player"
                             src={dados?.videoUrl}
@@ -646,33 +646,33 @@ function ConteudoJogada() {
                     </button>
 
                     {/* Botões Secundários: Favorito, WhatsApp e Compartilhar */}
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                         <button
                             onClick={alternarFavorito}
-                            className={`py-2.5 px-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 active:scale-95 border min-h-[42px] cursor-pointer ${
+                            className={`py-2.5 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 sm:gap-1.5 active:scale-95 border min-h-[42px] min-w-0 cursor-pointer ${
                                 salvoFavorito
                                     ? 'bg-amber-50 border-amber-300 text-amber-900'
                                     : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50'
                             }`}
                         >
-                            <IconStar filled={salvoFavorito} className={`w-3.5 h-3.5 ${salvoFavorito ? 'text-amber-500' : 'text-zinc-400'}`} />
-                            <span>{salvoFavorito ? 'Salvo' : 'Salvar'}</span>
+                            <IconStar filled={salvoFavorito} className={`w-3.5 h-3.5 shrink-0 ${salvoFavorito ? 'text-amber-500' : 'text-zinc-400'}`} />
+                            <span className="truncate">{salvoFavorito ? 'Salvo' : 'Salvar'}</span>
                         </button>
 
                         <button
                             onClick={compartilharWhatsApp}
-                            className="py-2.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-95 shadow-xs min-h-[42px] cursor-pointer"
+                            className="py-2.5 px-1.5 sm:px-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] sm:text-xs rounded-xl transition-all flex items-center justify-center gap-1 sm:gap-1.5 active:scale-95 shadow-xs min-h-[42px] min-w-0 cursor-pointer"
                         >
-                            <IconMessage className="w-3.5 h-3.5" />
-                            <span>WhatsApp</span>
+                            <IconMessage className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">WhatsApp</span>
                         </button>
 
                         <button
                             onClick={compartilharNativo}
-                            className="py-2.5 px-2 bg-white hover:bg-zinc-50 text-zinc-700 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-95 border border-zinc-200 min-h-[42px] cursor-pointer"
+                            className="py-2.5 px-1.5 sm:px-2 bg-white hover:bg-zinc-50 text-zinc-700 font-bold text-[11px] sm:text-xs rounded-xl transition-all flex items-center justify-center gap-1 sm:gap-1.5 active:scale-95 border border-zinc-200 min-h-[42px] min-w-0 cursor-pointer"
                         >
-                            <IconShare className="w-3.5 h-3.5 text-zinc-500" />
-                            <span>Compartilhar</span>
+                            <IconShare className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                            <span className="truncate">Compartilhar</span>
                         </button>
                     </div>
                 </div>

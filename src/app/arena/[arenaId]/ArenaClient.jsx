@@ -552,7 +552,7 @@ function ConteudoPortalArena() {
                                         setCalendarioAberto(false);
                                         setMenuHoraAberto(false);
                                     }}
-                                    className={`h-8 max-w-[155px] sm:max-w-[190px] px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1.5 border cursor-pointer active:scale-95 ${
+                                    className={`h-9 max-w-[155px] sm:max-w-[190px] px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1.5 border cursor-pointer active:scale-95 ${
                                         quadraAtiva !== 'todas'
                                             ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
                                             : menuQuadraAberto
@@ -568,7 +568,7 @@ function ConteudoPortalArena() {
 
                                 {/* DROPDOWN FLUTUANTE CLEAN DE QUADRA */}
                                 {menuQuadraAberto && (
-                                    <div className="absolute right-0 top-full mt-1.5 w-60 sm:w-64 p-2.5 bg-white/95 backdrop-blur-md text-zinc-900 rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.14)] border border-zinc-200/90 space-y-2 z-50 animate-fadeIn">
+                                    <div className="absolute right-0 top-full mt-1.5 w-60 sm:w-64 max-w-[calc(100vw-2rem)] p-2.5 bg-white/95 backdrop-blur-md text-zinc-900 rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.14)] border border-zinc-200/90 space-y-2 z-50 animate-fadeIn">
                                         <div className="flex items-center justify-between px-1 pb-1.5 border-b border-zinc-100">
                                             <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">
                                                 Selecionar Quadra
@@ -641,7 +641,7 @@ function ConteudoPortalArena() {
                                         setMenuHoraAberto(false);
                                         setMenuQuadraAberto(false);
                                     }}
-                                    className={`h-8 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all text-center cursor-pointer active:scale-95 truncate border ${
+                                    className={`h-9 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all text-center cursor-pointer active:scale-95 truncate border ${
                                         dataFiltro === hojeStr
                                             ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs font-bold'
                                             : 'bg-zinc-50/80 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:border-zinc-300'
@@ -658,7 +658,7 @@ function ConteudoPortalArena() {
                                         setMenuHoraAberto(false);
                                         setMenuQuadraAberto(false);
                                     }}
-                                    className={`h-8 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-95 min-w-0 ${
+                                    className={`h-9 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-95 min-w-0 ${
                                         dataFiltro !== hojeStr
                                             ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
                                             : calendarioAberto
@@ -679,7 +679,7 @@ function ConteudoPortalArena() {
                                         setCalendarioAberto(false);
                                         setMenuQuadraAberto(false);
                                     }}
-                                    className={`h-8 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all text-center cursor-pointer active:scale-95 truncate border ${
+                                    className={`h-9 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all text-center cursor-pointer active:scale-95 truncate border ${
                                         periodoFiltro === 'todos'
                                             ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs font-bold'
                                             : 'bg-zinc-50/80 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:border-zinc-300'
@@ -696,7 +696,7 @@ function ConteudoPortalArena() {
                                         setCalendarioAberto(false);
                                         setMenuQuadraAberto(false);
                                     }}
-                                    className={`h-8 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-95 min-w-0 ${
+                                    className={`h-9 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-95 min-w-0 ${
                                         periodoFiltro !== 'todos'
                                             ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
                                             : menuHoraAberto
@@ -714,7 +714,7 @@ function ConteudoPortalArena() {
                                     type="button"
                                     onClick={redefinirFiltros}
                                     title="Limpar todos os filtros"
-                                    className="h-8 w-8 rounded-lg bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 text-zinc-500 hover:text-zinc-900 transition-colors shrink-0 flex items-center justify-center active:scale-95 cursor-pointer"
+                                    className="h-9 w-9 rounded-lg bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 text-zinc-500 hover:text-zinc-900 transition-colors shrink-0 flex items-center justify-center active:scale-95 cursor-pointer"
                                 >
                                     <IconRefresh className="w-3.5 h-3.5" />
                                 </button>
