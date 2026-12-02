@@ -101,6 +101,24 @@ export async function generateBrandingOverlays(brandingSnapshot, workDir) {
   const arenaNome = brandingSnapshot?.arena_nome || 'Arena Parceira';
   const arenaLogoUrl = brandingSnapshot?.arena_logo_url || null;
 
+  await fs.mkdir(CACHE_DIR, { recursive: true });
+  const overlayKey = crypto
+    .createHash('sha256')
+    .update(`${arenaNome}|${arenaLogoUrl || ''}`)
+    .digest('hex');
+  const cachedOverlayPath = path.join(CACHE_DIR, `overlay_top_${overlayKey}.png`);
+  const outPath = path.join(workDir, 'overlay_0.png');
+
+  try {
+    const stat = await fs.stat(cachedOverlayPath);
+    if (Date.now() - stat.mtimeMs < 3600_000) {
+      await fs.copyFile(cachedOverlayPath, outPath);
+      return [outPath];
+    }
+  } catch {
+    // Cache miss
+  }
+
   const foxRaw = await fs.readFile(FOX_LOGO_PATH).catch(() => null);
   const foxPng = foxRaw ? await resizeContainPng(foxRaw, 118, 118) : null;
 
@@ -129,7 +147,7 @@ export async function generateBrandingOverlays(brandingSnapshot, workDir) {
     hasArenaLogo: Boolean(arenaPng),
   });
 
-  const outPath = path.join(workDir, 'overlay_0.png');
   await sharp(baseSvg).composite(composites).png().toFile(outPath);
+  await fs.copyFile(outPath, cachedOverlayPath).catch(() => {});
   return [outPath];
 }

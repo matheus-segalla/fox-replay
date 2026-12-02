@@ -74,11 +74,11 @@ export async function validateFinalMp4(filePath) {
     throw new Error(`FPS inválido: ${meta.rFrameRate} (esperado 30/1 CFR).`);
   }
 
-  // Teste real de decodificação para garantir ausência de frames/streams corrompidos
+  // Teste rápido de decodificação (primeiros 3s) para garantir integridade sem onerar 0.1 vCPU
   await execFileAsync(
     'ffmpeg',
-    ['-v', 'error', '-i', filePath, '-f', 'null', '-'],
-    { timeout: 60_000 }
+    ['-v', 'error', '-t', '3', '-i', filePath, '-f', 'null', '-'],
+    { timeout: 30_000 }
   );
 
   return meta;

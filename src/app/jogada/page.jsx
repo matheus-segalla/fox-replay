@@ -553,18 +553,6 @@ function ConteudoJogada() {
                             </div>
                         </div>
                         )}
-
-                        {emProcessamento && (
-                            <div className="absolute inset-0 bg-black/55 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center z-20 pointer-events-none">
-                                <div className="w-8 h-8 border-2 border-amber-400 border-t-transparent rounded-full animate-spin mb-3" />
-                                <p className="text-xs font-black text-white uppercase tracking-wider">
-                                    Finalizando replay em HD
-                                </p>
-                                <p className="text-[11px] text-zinc-300 mt-1">
-                                    Aplicando marcas e otimizando para iPhone e Android...
-                                </p>
-                            </div>
-                        )}
                     </div>
                 </div>
 

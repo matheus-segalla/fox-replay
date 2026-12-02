@@ -51,7 +51,7 @@ export async function processVideoWithFfmpeg({
     '-c:v', 'libx264',
     '-profile:v', 'high',
     '-level', '4.1',
-    '-preset', 'superfast',
+    '-preset', 'ultrafast',
     '-crf', '21',
     '-pix_fmt', 'yuv420p',
     '-r', '30',
