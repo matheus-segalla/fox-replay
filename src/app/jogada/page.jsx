@@ -308,6 +308,21 @@ function ConteudoJogada() {
         const nomeArquivo = `fox-replay-${arenaSanitizada}-${jogadaId ? jogadaId.substring(0, 8) : 'lance'}.mp4`;
 
         try {
+            if (dados.id) {
+                const link = document.createElement('a');
+                link.href = `/api/replays/${dados.id}/download`;
+                link.download = nomeArquivo;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                exibirToast('Download iniciado!');
+                try {
+                    supabase.rpc('incrementar_download', { replay_id: dados.id }).then(() => {}).catch(() => {});
+                } catch (e) {}
+                return;
+            }
+
             await baixarVideoDireto({
                 videoUrl: dados.videoUrl,
                 nomeArquivo,

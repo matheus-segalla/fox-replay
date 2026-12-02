@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 let cachedR2Client = null;
@@ -58,6 +58,21 @@ export async function createR2SignedUploadUrl(objectKey, contentType) {
     publicUrl: `${cfg.publicUrl}/${cleanKey}`,
     provider: 'r2',
   };
+}
+
+export async function createR2SignedDownloadUrl(objectKey, filename = 'fox-replay.mp4') {
+  const { client, cfg } = getR2Client();
+  const cleanKey = objectKey.replace(/^\/+/, '');
+  const safeName = String(filename || 'fox-replay.mp4').replace(/[^a-zA-Z0-9._-]/g, '-');
+
+  const command = new GetObjectCommand({
+    Bucket: cfg.bucketName,
+    Key: cleanKey,
+    ResponseContentType: 'video/mp4',
+    ResponseContentDisposition: `attachment; filename="${safeName}"`,
+  });
+
+  return getSignedUrl(client, command, { expiresIn: 300 });
 }
 
 export function extractR2Key(publicUrl) {
