@@ -7,10 +7,10 @@ const cspHeader = [
     ? "script-src 'self' 'unsafe-inline'"
     : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.supabase.co https:",
-  "media-src 'self' blob: https://*.supabase.co",
+  "img-src 'self' data: blob: https://*.supabase.co https://*.r2.dev https:",
+  "media-src 'self' blob: https://*.supabase.co https://*.r2.dev https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.dev https://*.r2.cloudflarestorage.com",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -24,6 +24,10 @@ const nextConfig = {
       {
         protocol: 'https',
         hostname: '**.supabase.co',
+      },
+      {
+        protocol: 'https',
+        hostname: '**.r2.dev',
       },
     ],
   },

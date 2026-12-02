@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { autenticarUsuarioApi, extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
 import { isSuperAdmin } from '@/lib/auth';
+import { deleteR2Objects, extractR2Key, isR2Configured } from '@/lib/r2Storage';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -9,12 +10,12 @@ async function buscarReplayComDono(supabaseAdmin, replayId) {
   let { data, error } = await supabaseAdmin
     .from('replays')
     .select(
-      'id, video_url, thumbnail_url, visualizacoes, downloads, criado_em, quadra_id, quadras(id, nome, arena_id, arenas(id, nome, cidade, usuario_id))'
+      'id, video_url, raw_video_url, thumbnail_url, visualizacoes, downloads, criado_em, quadra_id, quadras(id, nome, arena_id, arenas(id, nome, cidade, usuario_id))'
     )
     .eq('id', replayId)
     .maybeSingle();
 
-  if (error && (error.code === '42703' || String(error.message || '').includes('thumbnail_url'))) {
+  if (error && (error.code === '42703' || String(error.message || '').includes('raw_video_url') || String(error.message || '').includes('thumbnail_url'))) {
     const fallback = await supabaseAdmin
       .from('replays')
       .select(
@@ -101,20 +102,31 @@ export async function DELETE(request, context) {
       return NextResponse.json({ error: errDelete.message }, { status: 500 });
     }
 
-    const caminhos = [
-      extrairCaminhoBucketReplays(replay.video_url),
-      extrairCaminhoBucketReplays(replay.thumbnail_url),
-    ].filter(Boolean);
+    const urls = [replay.video_url, replay.raw_video_url, replay.thumbnail_url].filter(Boolean);
+    const caminhosSupabase = Array.from(
+      new Set(urls.map((u) => extrairCaminhoBucketReplays(u)).filter(Boolean))
+    );
+    const caminhosR2 = Array.from(
+      new Set(urls.map((u) => extractR2Key(u)).filter(Boolean))
+    );
 
     let arquivosRemovidos = 0;
-    if (caminhos.length > 0) {
+    if (caminhosSupabase.length > 0) {
       const { error: errStorage } = await supabaseAdmin.storage
         .from('replays')
-        .remove(caminhos);
+        .remove(caminhosSupabase);
       if (!errStorage) {
-        arquivosRemovidos = caminhos.length;
+        arquivosRemovidos += caminhosSupabase.length;
       } else {
         console.warn('Replay excluído do banco, mas falha parcial no Storage:', errStorage);
+      }
+    }
+
+    if (isR2Configured() && caminhosR2.length > 0) {
+      try {
+        arquivosRemovidos += await deleteR2Objects(caminhosR2);
+      } catch (errR2) {
+        console.warn('Replay excluído do banco, mas falha parcial no R2:', errR2);
       }
     }
 

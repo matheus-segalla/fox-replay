@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { autenticarTotem } from '@/lib/totemAuth';
+import { getR2Config } from '@/lib/r2Storage';
 
 /**
  * POST /api/totem/replays
@@ -20,14 +21,24 @@ export async function POST(request) {
       typeof body?.thumbnail_url === 'string' ? body.thumbnail_url.trim() : null;
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const prefixoBase = `${supabaseUrl}/storage/v1/object/public/replays/`;
-    const prefixoLegacy = `${prefixoBase}${dispositivo.quadra_id}/`;
-    const prefixoRaw = `${prefixoBase}raw/${dispositivo.quadra_id}/`;
-    const ehRaw = videoUrl.startsWith(prefixoRaw);
-    const ehLegacy = videoUrl.startsWith(prefixoLegacy);
+    const prefixoSupabase = `${supabaseUrl}/storage/v1/object/public/replays/`;
+    const r2Cfg = getR2Config();
+    const prefixoR2 = r2Cfg ? `${r2Cfg.publicUrl}/` : null;
+
+    let prefixoUsado = null;
+    if (videoUrl.startsWith(prefixoSupabase)) {
+      prefixoUsado = prefixoSupabase;
+    } else if (prefixoR2 && videoUrl.startsWith(prefixoR2)) {
+      prefixoUsado = prefixoR2;
+    }
+
+    const caminhoRelativo = prefixoUsado ? videoUrl.slice(prefixoUsado.length) : '';
+    const ehRaw = caminhoRelativo.startsWith(`raw/${dispositivo.quadra_id}/`);
+    const ehLegacy = caminhoRelativo.startsWith(`${dispositivo.quadra_id}/`);
 
     if (
       !videoUrl ||
+      !prefixoUsado ||
       (!ehRaw && !ehLegacy) ||
       videoUrl.includes('..') ||
       !/\.mp4$/i.test(videoUrl)
@@ -40,8 +51,15 @@ export async function POST(request) {
 
     let thumbValidada = null;
     if (thumbnailUrl) {
+      const thumbPrefixo = thumbnailUrl.startsWith(prefixoSupabase)
+        ? prefixoSupabase
+        : prefixoR2 && thumbnailUrl.startsWith(prefixoR2)
+        ? prefixoR2
+        : null;
+      const thumbRel = thumbPrefixo ? thumbnailUrl.slice(thumbPrefixo.length) : '';
       if (
-        !thumbnailUrl.startsWith(prefixoLegacy) ||
+        !thumbPrefixo ||
+        !thumbRel.startsWith(`${dispositivo.quadra_id}/`) ||
         thumbnailUrl.includes('..') ||
         !/\.(jpg|jpeg|webp|png)$/i.test(thumbnailUrl)
       ) {
@@ -81,7 +99,8 @@ export async function POST(request) {
       }
     }
 
-    const payloadReplayV5 = ehRaw
+    const usarWorker = ehRaw && process.env.VIDEO_WORKER_ENABLED === 'true';
+    const payloadReplayV5 = usarWorker
       ? {
           quadra_id: dispositivo.quadra_id,
           video_url: videoUrl,
@@ -129,9 +148,9 @@ export async function POST(request) {
       );
     }
 
-    // Enfileira processamento no worker FFmpeg quando for vídeo bruto (raw/)
-    if (ehRaw && data?.id) {
-      const rawPath = videoUrl.slice(prefixoBase.length);
+    // Enfileira processamento no worker FFmpeg apenas quando VIDEO_WORKER_ENABLED=true
+    if (usarWorker && data?.id) {
+      const rawPath = caminhoRelativo;
       const nomeArquivo = rawPath.split('/').pop();
       const finalPath = `final/${dispositivo.quadra_id}/${nomeArquivo}`;
 

@@ -612,11 +612,15 @@ class TotemFox:
         video_info = dados_url["video"]
         thumb_info = dados_url.get("thumbnail")
 
-        # 2. Upload do MP4 via Signed URL
+        # 2. Upload do MP4 via Signed URL (Supabase ou Cloudflare R2)
+        headers_vid = {"Content-Type": "video/mp4"}
+        if video_info.get("provider") != "r2" and "r2.cloudflarestorage.com" not in video_info["signedUrl"]:
+            headers_vid["x-upsert"] = "false"
+
         with open(caminho_video, "rb") as f_vid:
             res_up = requests.put(
                 video_info["signedUrl"],
-                headers={"Content-Type": "video/mp4", "x-upsert": "false"},
+                headers=headers_vid,
                 data=f_vid,
                 timeout=90,
             )
@@ -627,10 +631,14 @@ class TotemFox:
         thumb_public_url = None
         if tem_thumb and thumb_info:
             try:
+                headers_th = {"Content-Type": "image/jpeg"}
+                if thumb_info.get("provider") != "r2" and "r2.cloudflarestorage.com" not in thumb_info["signedUrl"]:
+                    headers_th["x-upsert"] = "false"
+
                 with open(caminho_thumb, "rb") as f_th:
                     res_th = requests.put(
                         thumb_info["signedUrl"],
-                        headers={"Content-Type": "image/jpeg", "x-upsert": "false"},
+                        headers=headers_th,
                         data=f_th,
                         timeout=25,
                     )

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { compararSeguro } from '@/lib/totemAuth';
+import { deleteR2Objects, extractR2Key, isR2Configured } from '@/lib/r2Storage';
 
 function extrairCaminhoBucket(publicUrl) {
   if (!publicUrl || typeof publicUrl !== 'string') return null;
@@ -38,15 +39,20 @@ async function executarExpurgo(request) {
 
     const listaRemovidos = Array.isArray(removidos) ? removidos : [];
 
-    // 2. Remove arquivos .mp4 e .jpg correspondentes do Supabase Storage em lotes de 100
-    const caminhosStorage = [];
+    // 2. Remove arquivos .mp4 (final + raw) e .jpg do Supabase Storage e/ou Cloudflare R2
+    const caminhosSupabase = new Set();
+    const caminhosR2 = new Set();
+
     for (const item of listaRemovidos) {
-      const pathVideo = extrairCaminhoBucket(item.video_url);
-      if (pathVideo) caminhosStorage.push(pathVideo);
-      const pathThumb = extrairCaminhoBucket(item.thumbnail_url);
-      if (pathThumb) caminhosStorage.push(pathThumb);
+      for (const urlCampo of [item.video_url, item.raw_video_url, item.thumbnail_url]) {
+        const pathSupa = extrairCaminhoBucket(urlCampo);
+        if (pathSupa) caminhosSupabase.add(pathSupa);
+        const pathR2 = extractR2Key(urlCampo);
+        if (pathR2) caminhosR2.add(pathR2);
+      }
     }
 
+    const caminhosStorage = Array.from(caminhosSupabase);
     let arquivosRemovidosStorage = 0;
     for (let i = 0; i < caminhosStorage.length; i += 100) {
       const lote = caminhosStorage.slice(i, i + 100);
@@ -60,13 +66,30 @@ async function executarExpurgo(request) {
       }
     }
 
-    // 3. Limpa sessões antigas de pareamento expiradas (> 24h)
+    if (isR2Configured() && caminhosR2.size > 0) {
+      try {
+        arquivosRemovidosStorage += await deleteR2Objects(Array.from(caminhosR2));
+      } catch (errR2) {
+        console.error('Erro ao remover lote do R2:', errR2);
+      }
+    }
+
+    // 3. Limpa sessões antigas de pareamento expiradas (> 24h) e jobs concluídos (> 7 dias)
     const limitePareamento = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const { data: pareamentosRemovidos } = await supabaseAdmin
       .from('pareamentos')
       .delete()
       .lt('expira_em', limitePareamento)
       .select('id');
+
+    const limiteJobs = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    await supabaseAdmin
+      .from('video_jobs')
+      .delete()
+      .in('status', ['completed', 'failed'])
+      .lt('criado_em', limiteJobs)
+      .then(() => {})
+      .catch(() => {});
 
     return NextResponse.json({
       ok: true,

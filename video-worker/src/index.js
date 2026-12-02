@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import http from 'node:http';
 import os from 'node:os';
 import { createClient } from '@supabase/supabase-js';
 import { log } from './logger.js';
@@ -9,7 +10,8 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const WORKER_CONCURRENCY = Math.max(1, parseInt(process.env.WORKER_CONCURRENCY || '2', 10));
 const POLL_INTERVAL_MS = Math.max(500, parseInt(process.env.POLL_INTERVAL_MS || '2000', 10));
 const JOB_TIMEOUT_MS = Math.max(30_000, parseInt(process.env.JOB_TIMEOUT_MS || '240000', 10));
-const DELETE_RAW_AFTER_SUCCESS = process.env.DELETE_RAW_AFTER_SUCCESS === 'true';
+const DELETE_RAW_AFTER_SUCCESS = process.env.DELETE_RAW_AFTER_SUCCESS !== 'false';
+const HEALTH_PORT = parseInt(process.env.PORT || '8080', 10);
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   log('error', 'Variáveis obrigatórias ausentes: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY');
@@ -68,6 +70,28 @@ async function workerSlot(slotIndex) {
   }
 }
 
+const healthServer = http.createServer((req, res) => {
+  if (req.url === '/health' || req.url === '/') {
+    res.writeHead(shuttingDown ? 503 : 200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        ok: !shuttingDown,
+        workerId,
+        activeJobs,
+        concurrency: WORKER_CONCURRENCY,
+        uptimeSeconds: Math.round(process.uptime()),
+      })
+    );
+    return;
+  }
+  res.writeHead(404);
+  res.end();
+});
+
+healthServer.listen(HEALTH_PORT, () => {
+  log('info', 'Healthcheck HTTP ativo', { port: HEALTH_PORT });
+});
+
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
@@ -75,6 +99,7 @@ async function shutdown(signal) {
   while (activeJobs > 0) {
     await sleep(500);
   }
+  healthServer.close(() => {});
   log('info', 'Worker finalizado com segurança.');
   process.exit(0);
 }

@@ -431,8 +431,11 @@ function ConteudoJogada() {
         ? dataExpiracao.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
         : null;
 
-    const emProcessamento = ['captured', 'processing', 'validating', 'uploading'].includes(dados?.status);
-    const jaTemMarcasNoVideo = Boolean(dados?.videoUrl?.includes('/replays/final/'));
+    const idadeReplayMs = dataLance ? Date.now() - dataLance.getTime() : 0;
+    const emProcessamento =
+        ['processing', 'validating', 'uploading'].includes(dados?.status) ||
+        (dados?.status === 'captured' && idadeReplayMs < 120_000);
+    const jaTemMarcasNoVideo = Boolean(dados?.videoUrl?.includes('/final/'));
 
     return (
         <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans p-4 pb-14 flex flex-col items-center relative overflow-x-hidden safe-pb">

@@ -1,0 +1,95 @@
+import { S3Client, PutObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+let cachedR2Client = null;
+
+export function getR2Config() {
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
+  const bucketName = process.env.R2_BUCKET_NAME?.trim();
+  const publicUrl = process.env.R2_PUBLIC_URL?.trim()?.replace(/\/$/, '');
+
+  if (!accountId || !accessKeyId || !secretAccessKey || !bucketName || !publicUrl) {
+    return null;
+  }
+
+  return { accountId, accessKeyId, secretAccessKey, bucketName, publicUrl };
+}
+
+export function isR2Configured() {
+  return Boolean(getR2Config());
+}
+
+function getR2Client() {
+  const cfg = getR2Config();
+  if (!cfg) {
+    throw new Error('Cloudflare R2 não está configurado nas variáveis de ambiente.');
+  }
+
+  if (!cachedR2Client) {
+    cachedR2Client = new S3Client({
+      region: 'auto',
+      endpoint: `https://${cfg.accountId}.r2.cloudflarestorage.com`,
+      credentials: {
+        accessKeyId: cfg.accessKeyId,
+        secretAccessKey: cfg.secretAccessKey,
+      },
+    });
+  }
+
+  return { client: cachedR2Client, cfg };
+}
+
+export async function createR2SignedUploadUrl(objectKey, contentType) {
+  const { client, cfg } = getR2Client();
+  const cleanKey = objectKey.replace(/^\/+/, '');
+
+  const command = new PutObjectCommand({
+    Bucket: cfg.bucketName,
+    Key: cleanKey,
+    ContentType: contentType,
+  });
+
+  const signedUrl = await getSignedUrl(client, command, { expiresIn: 900 });
+  return {
+    path: cleanKey,
+    signedUrl,
+    publicUrl: `${cfg.publicUrl}/${cleanKey}`,
+    provider: 'r2',
+  };
+}
+
+export function extractR2Key(publicUrl) {
+  const cfg = getR2Config();
+  if (!cfg || !publicUrl || typeof publicUrl !== 'string') return null;
+
+  const prefix = `${cfg.publicUrl}/`;
+  if (!publicUrl.startsWith(prefix)) return null;
+
+  return decodeURIComponent(publicUrl.slice(prefix.length).split('?')[0]);
+}
+
+export async function deleteR2Objects(keys = []) {
+  const validKeys = Array.from(new Set(keys.filter(Boolean)));
+  if (validKeys.length === 0) return 0;
+
+  const { client, cfg } = getR2Client();
+  let removed = 0;
+
+  for (let i = 0; i < validKeys.length; i += 1000) {
+    const batch = validKeys.slice(i, i + 1000);
+    await client.send(
+      new DeleteObjectsCommand({
+        Bucket: cfg.bucketName,
+        Delete: {
+          Objects: batch.map((Key) => ({ Key })),
+          Quiet: true,
+        },
+      })
+    );
+    removed += batch.length;
+  }
+
+  return removed;
+}
