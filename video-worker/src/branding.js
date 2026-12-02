@@ -76,7 +76,7 @@ async function resizeContainPng(inputBuffer, maxWidth, maxHeight) {
   }
 }
 
-function buildBaseSvg({ arenaNome, hasArenaLogo, pairSponsors }) {
+function buildBaseSvg({ arenaNome, hasArenaLogo }) {
   const safeArena = escapeXml((arenaNome || 'Arena Parceira').toUpperCase().slice(0, 26));
 
   const arenaPill = hasArenaLogo
@@ -86,53 +86,20 @@ function buildBaseSvg({ arenaNome, hasArenaLogo, pairSponsors }) {
       <text x="563" y="103" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="900">${safeArena}</text>
     `;
 
-  const cardPositions = [24, 370]; // 2 cards de 326x172 com gap de 20px
-  const cardsSvg = cardPositions
-    .map((x, idx) => {
-      const pat = pairSponsors[idx];
-      const cardY = 1076;
-      const cardW = 326;
-      const cardH = 172;
-      const centerX = x + cardW / 2;
-
-      let inner = '';
-      if (pat && pat.hasLogo) {
-        inner = ''; // Imagem composta via sharp
-      } else if (pat && pat.nome) {
-        const safePat = escapeXml(String(pat.nome).toUpperCase().slice(0, 22));
-        inner = `<text x="${centerX}" y="${cardY + 94}" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="900">${safePat}</text>`;
-      } else {
-        inner = `
-          <text x="${centerX}" y="${cardY + 76}" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="900" letter-spacing="1.5">ANUNCIE</text>
-          <text x="${centerX}" y="${cardY + 110}" text-anchor="middle" fill="#FF9900" font-family="Arial, Helvetica, sans-serif" font-size="23" font-weight="900">Aqui!</text>
-        `;
-      }
-
-      return `
-        <rect x="${x}" y="${cardY}" width="${cardW}" height="${cardH}" rx="20" fill="#070709" fill-opacity="0.72" stroke="#FF9900" stroke-opacity="0.55" stroke-width="2" />
-        ${inner}
-      `;
-    })
-    .join('\n');
-
   return Buffer.from(`
     <svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
       ${arenaPill}
-      ${cardsSvg}
     </svg>
   `);
 }
 
 /**
- * Gera os overlays PNG transparentes 720x1280 para o vídeo.
- * Retorna array com 1 ou 2 caminhos de arquivo PNG.
+ * Gera o overlay PNG transparente 720x1280 contendo apenas as logos do topo
+ * (Fox Replay à esquerda + logo/nome da Arena à direita).
  */
 export async function generateBrandingOverlays(brandingSnapshot, workDir) {
   const arenaNome = brandingSnapshot?.arena_nome || 'Arena Parceira';
   const arenaLogoUrl = brandingSnapshot?.arena_logo_url || null;
-  const patrocinadores = Array.isArray(brandingSnapshot?.patrocinadores)
-    ? brandingSnapshot.patrocinadores.filter((p) => p && p.ativo !== false && (p.logo_url || p.nome))
-    : [];
 
   const foxRaw = await fs.readFile(FOX_LOGO_PATH).catch(() => null);
   const foxPng = foxRaw ? await resizeContainPng(foxRaw, 118, 118) : null;
@@ -140,69 +107,29 @@ export async function generateBrandingOverlays(brandingSnapshot, workDir) {
   const arenaRaw = await fetchImageCached(arenaLogoUrl);
   const arenaPng = arenaRaw ? await resizeContainPng(arenaRaw, 260, 118) : null;
 
-  const needsSecondPair = patrocinadores.length > 2;
-  const pairs = needsSecondPair
-    ? [patrocinadores.slice(0, 2), patrocinadores.slice(2, 4)]
-    : [patrocinadores.slice(0, 2)];
+  const composites = [];
 
-  const overlayPaths = [];
-
-  for (let pIdx = 0; pIdx < pairs.length; pIdx++) {
-    const pair = pairs[pIdx];
-    const resolvedPair = [];
-    const composites = [];
-
-    if (foxPng) {
-      composites.push({ input: foxPng, left: 24, top: 36 });
-    }
-
-    if (arenaPng) {
-      const meta = await sharp(arenaPng).metadata();
-      const w = meta.width || 120;
-      const h = meta.height || 118;
-      composites.push({
-        input: arenaPng,
-        left: Math.max(24, WIDTH - 24 - w),
-        top: Math.round(32 + (128 - h) / 2),
-      });
-    }
-
-    const cardPositions = [24, 370];
-    for (let sIdx = 0; sIdx < 2; sIdx++) {
-      const pat = pair[sIdx];
-      let patPng = null;
-      if (pat?.logo_url) {
-        const rawPat = await fetchImageCached(pat.logo_url);
-        if (rawPat) {
-          patPng = await resizeContainPng(rawPat, 286, 136);
-        }
-      }
-
-      if (patPng) {
-        const meta = await sharp(patPng).metadata();
-        const w = meta.width || 140;
-        const h = meta.height || 80;
-        composites.push({
-          input: patPng,
-          left: Math.round(cardPositions[sIdx] + (326 - w) / 2),
-          top: Math.round(1076 + (172 - h) / 2),
-        });
-        resolvedPair.push({ ...pat, hasLogo: true });
-      } else {
-        resolvedPair.push(pat ? { ...pat, hasLogo: false } : null);
-      }
-    }
-
-    const baseSvg = buildBaseSvg({
-      arenaNome,
-      hasArenaLogo: Boolean(arenaPng),
-      pairSponsors: resolvedPair,
-    });
-
-    const outPath = path.join(workDir, `overlay_${pIdx}.png`);
-    await sharp(baseSvg).composite(composites).png().toFile(outPath);
-    overlayPaths.push(outPath);
+  if (foxPng) {
+    composites.push({ input: foxPng, left: 24, top: 36 });
   }
 
-  return overlayPaths;
+  if (arenaPng) {
+    const meta = await sharp(arenaPng).metadata();
+    const w = meta.width || 120;
+    const h = meta.height || 118;
+    composites.push({
+      input: arenaPng,
+      left: Math.max(24, WIDTH - 24 - w),
+      top: Math.round(32 + (128 - h) / 2),
+    });
+  }
+
+  const baseSvg = buildBaseSvg({
+    arenaNome,
+    hasArenaLogo: Boolean(arenaPng),
+  });
+
+  const outPath = path.join(workDir, 'overlay_0.png');
+  await sharp(baseSvg).composite(composites).png().toFile(outPath);
+  return [outPath];
 }

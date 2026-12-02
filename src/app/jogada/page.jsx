@@ -68,18 +68,6 @@ function ConteudoJogada() {
     const [salvoFavorito, setSalvoFavorito] = useState(false);
     const [modalPerfilAberto, setModalPerfilAberto] = useState(false);
     const [modalPrivacidadeAberto, setModalPrivacidadeAberto] = useState(false);
-    const [parPatrocinadorAtivo, setParPatrocinadorAtivo] = useState(0);
-
-    // Fallback de rotação automática a cada 4s enquanto o vídeo ainda não está tocando
-    useEffect(() => {
-        const timer = setInterval(() => {
-            const vid = document.getElementById('video-lance-player');
-            if (!vid || vid.paused) {
-                setParPatrocinadorAtivo((prev) => (prev === 0 ? 1 : 0));
-            }
-        }, 4000);
-        return () => clearInterval(timer);
-    }, []);
 
     const exibirToast = (msg) => {
         setToastMensagem(msg);
@@ -514,10 +502,6 @@ function ConteudoJogada() {
                             src={dados?.videoUrl}
                             poster={dados?.thumbnailUrl || undefined}
                             preload="metadata"
-                            onTimeUpdate={(e) => {
-                                const novoPar = Math.floor((e.currentTarget.currentTime || 0) / 4) % 2;
-                                setParPatrocinadorAtivo((prev) => (prev !== novoPar ? novoPar : prev));
-                            }}
                             className="w-full h-full object-cover object-center"
                             controls
                             controlsList="nodownload"
@@ -525,9 +509,8 @@ function ConteudoJogada() {
                             webkit-playsinline="true"
                         />
 
-                        {/* Logos sem fundo sobrepostas apenas quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
+                        {/* Logos sem fundo sobrepostas apenas no topo quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
                         {!jaTemMarcasNoVideo && (
-                        <>
                         <div className="absolute inset-x-0 top-[2.5%] h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10">
                             <Image
                                 src="/images/logo-fox-escudo.png"
@@ -554,50 +537,6 @@ function ConteudoJogada() {
                                 )}
                             </div>
                         </div>
-
-                        {/* 2 Patrocinadores translúcidos sobrepostos no rodapé (acima da Safe Zone do Stories) */}
-                        <div className="absolute inset-x-0 bottom-[2.5%] h-[13.5%] px-2.5 flex items-center pointer-events-none z-10">
-                            <div className="grid grid-cols-2 gap-2 w-full h-full">
-                                {[0, 1].map((offset) => {
-                                    const slotIdx = parPatrocinadorAtivo * 2 + offset;
-                                    const pat = dados?.patrocinadores?.[slotIdx];
-                                    const temPat = pat && pat.ativo && (pat.logo_url || pat.nome);
-                                    return (
-                                        <div
-                                            key={`${parPatrocinadorAtivo}-${offset}`}
-                                            className="bg-[#070709]/72 backdrop-blur-xs rounded-xl border border-[#FF9900]/55 flex flex-col items-center justify-center p-1.5 overflow-hidden text-center animate-fadeIn"
-                                        >
-                                            {temPat ? (
-                                                pat.logo_url ? (
-                                                    <Image
-                                                        src={pat.logo_url}
-                                                        alt={pat.nome || 'Patrocinador'}
-                                                        width={120}
-                                                        height={56}
-                                                        unoptimized
-                                                        className="max-h-full max-w-full w-auto h-auto object-contain"
-                                                    />
-                                                ) : (
-                                                    <span className="text-[11px] font-black text-white uppercase truncate px-1">
-                                                        {pat.nome}
-                                                    </span>
-                                                )
-                                            ) : (
-                                                <div className="flex flex-col items-center justify-center leading-tight select-none">
-                                                    <span className="text-[9px] font-black text-white uppercase tracking-wider">
-                                                        ANUNCIE
-                                                    </span>
-                                                    <span className="text-[10px] font-black text-[#FF9900]">
-                                                        Aqui!
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                        </>
                         )}
 
                         {emProcessamento && (
