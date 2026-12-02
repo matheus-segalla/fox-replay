@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Image from 'next/image';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
@@ -68,6 +68,28 @@ function ConteudoJogada() {
     const [salvoFavorito, setSalvoFavorito] = useState(false);
     const [modalPerfilAberto, setModalPerfilAberto] = useState(false);
     const [modalPrivacidadeAberto, setModalPrivacidadeAberto] = useState(false);
+    const [emTelaCheia, setEmTelaCheia] = useState(false);
+    const playerContainerRef = useRef(null);
+
+    useEffect(() => {
+        const onFsChange = () => {
+            setEmTelaCheia(Boolean(document.fullscreenElement));
+        };
+        document.addEventListener('fullscreenchange', onFsChange);
+        return () => document.removeEventListener('fullscreenchange', onFsChange);
+    }, []);
+
+    const alternarTelaCheia = async () => {
+        const el = playerContainerRef.current;
+        if (!el) return;
+        try {
+            if (document.fullscreenElement) {
+                await document.exitFullscreen();
+            } else if (el.requestFullscreen) {
+                await el.requestFullscreen();
+            }
+        } catch {}
+    };
 
     const exibirToast = (msg) => {
         setToastMensagem(msg);
@@ -434,10 +456,7 @@ function ConteudoJogada() {
         ? dataExpiracao.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
         : null;
 
-    const idadeReplayMs = dataLance ? Date.now() - dataLance.getTime() : 0;
-    const emProcessamento =
-        ['processing', 'validating', 'uploading'].includes(dados?.status) ||
-        (dados?.status === 'captured' && idadeReplayMs < 120_000);
+    const emProcessamento = ['captured', 'processing', 'validating', 'uploading'].includes(dados?.status);
     const jaTemMarcasNoVideo = Boolean(dados?.videoUrl?.includes('/final/'));
 
     return (
@@ -511,21 +530,29 @@ function ConteudoJogada() {
                     </div>
 
                     {/* PRÉ-VISUALIZAÇÃO REELS 9:16 TELA CHEIA (ZERO FAIXAS PRETAS + LOGOS SOBREPOSTAS) */}
-                    <div className="max-w-[330px] sm:max-w-[360px] max-h-[58dvh] sm:max-h-none mx-auto w-auto sm:w-full aspect-[9/16] bg-zinc-950 rounded-2xl overflow-hidden border border-zinc-800 shadow-lg relative">
+                    <div
+                        ref={playerContainerRef}
+                        className={`${
+                            emTelaCheia
+                                ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex items-center justify-center'
+                                : 'max-w-[330px] sm:max-w-[360px] max-h-[58dvh] sm:max-h-none mx-auto w-auto sm:w-full aspect-[9/16] rounded-2xl border border-zinc-800 shadow-lg'
+                        } bg-zinc-950 overflow-hidden relative`}
+                    >
                         <video
                             id="video-lance-player"
                             src={dados?.videoUrl}
                             poster={dados?.thumbnailUrl || undefined}
                             preload="metadata"
-                            className="w-full h-full object-cover object-center"
+                            className="w-full h-full object-contain sm:object-cover object-center"
                             controls
-                            controlsList="nodownload"
+                            controlsList={jaTemMarcasNoVideo ? 'nodownload' : 'nodownload nofullscreen'}
                             playsInline
                             webkit-playsinline="true"
                         />
 
                         {/* Logos sem fundo sobrepostas apenas no topo quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
                         {!jaTemMarcasNoVideo && (
+                        <>
                         <div className="absolute inset-x-0 top-[2.5%] h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10">
                             <Image
                                 src="/images/logo-fox-escudo.png"
@@ -552,6 +579,25 @@ function ConteudoJogada() {
                                 )}
                             </div>
                         </div>
+
+                        <button
+                            type="button"
+                            onClick={alternarTelaCheia}
+                            aria-label={emTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
+                            title={emTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
+                            className="absolute right-2.5 bottom-14 z-20 w-9 h-9 rounded-xl bg-black/65 hover:bg-black/85 text-white border border-white/20 flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                        >
+                            {emTelaCheia ? (
+                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+                                </svg>
+                            ) : (
+                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                                </svg>
+                            )}
+                        </button>
+                        </>
                         )}
                     </div>
                 </div>

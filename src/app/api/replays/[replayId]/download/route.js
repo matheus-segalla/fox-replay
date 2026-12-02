@@ -17,14 +17,31 @@ export async function GET(_request, context) {
 
   try {
     const supabaseAdmin = getSupabaseAdmin();
-    const { data: replay, error } = await supabaseAdmin
+    let { data: replay, error } = await supabaseAdmin
       .from('replays')
-      .select('id, video_url, quadras(arenas(nome))')
+      .select('id, status, video_url, quadras(arenas(nome))')
       .eq('id', replayId)
       .maybeSingle();
 
+    if (error && (error.code === '42703' || String(error.message || '').includes('status'))) {
+      const fallback = await supabaseAdmin
+        .from('replays')
+        .select('id, video_url, quadras(arenas(nome))')
+        .eq('id', replayId)
+        .maybeSingle();
+      replay = fallback.data;
+      error = fallback.error;
+    }
+
     if (error || !replay?.video_url) {
       return NextResponse.json({ error: 'Replay não encontrado.' }, { status: 404 });
+    }
+
+    if (['captured', 'processing', 'validating', 'uploading'].includes(replay.status)) {
+      return NextResponse.json(
+        { error: 'O vídeo ainda está sendo finalizado com as logos. Aguarde alguns segundos.' },
+        { status: 409 }
+      );
     }
 
     const arenaNome = replay.quadras?.arenas?.nome || 'arena';
