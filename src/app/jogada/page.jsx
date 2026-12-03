@@ -514,21 +514,22 @@ function ConteudoJogada() {
                         )}
                     </div>
 
-                    {/* PRÉ-VISUALIZAÇÃO REELS 9:16 TELA CHEIA (ZERO FAIXAS PRETAS + LOGOS SOBREPOSTAS) */}
+                    {/* PRÉ-VISUALIZAÇÃO REELS 9:16 TELA CHEIA (ZERO ZOOM INDEVIDO + LOGOS SOBREPOSTAS) */}
                     <div
                         ref={playerContainerRef}
                         className={`${
                             emTelaCheia
-                                ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex items-center justify-center'
-                                : 'max-w-[330px] sm:max-w-[360px] max-h-[58dvh] sm:max-h-none mx-auto w-auto sm:w-full aspect-[9/16] rounded-2xl border border-zinc-800 shadow-lg'
-                        } bg-zinc-950 overflow-hidden relative`}
+                                ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex items-center justify-center bg-black'
+                                : 'max-w-[330px] sm:max-w-[360px] max-h-[58dvh] sm:max-h-none mx-auto w-auto sm:w-full aspect-[9/16] rounded-2xl border border-zinc-800 shadow-lg bg-zinc-950'
+                        } overflow-hidden relative`}
                     >
+                        <div className={emTelaCheia ? 'h-full max-w-full aspect-[9/16] relative mx-auto' : 'w-full h-full relative'}>
                         <video
                             id="video-lance-player"
                             src={dados?.videoUrl}
                             poster={dados?.thumbnailUrl || undefined}
                             preload="metadata"
-                            className="w-full h-full object-contain sm:object-cover object-center"
+                            className="w-full h-full object-contain object-center"
                             controls
                             controlsList={jaTemMarcasNoVideo ? 'nodownload' : 'nodownload nofullscreen'}
                             playsInline
@@ -584,6 +585,7 @@ function ConteudoJogada() {
                         </button>
                         </>
                         )}
+                        </div>
                     </div>
                 </div>
 

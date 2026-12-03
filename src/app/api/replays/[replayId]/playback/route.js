@@ -76,12 +76,25 @@ export async function GET(request, context) {
       return NextResponse.json({ error: 'Replay não encontrado.' }, { status: 404 });
     }
 
-    // Resolve URL assinada do vídeo original no R2 (nunca expõe credenciais no frontend)
-    const r2Key =
-      replay.raw_key ||
-      (isR2Configured() ? extractR2Key(replay.raw_video_url || replay.video_url) : null);
+    // Resolve URL assinada do vídeo no R2:
+    // - Novo modelo (raw_key preenchido): usa raw_key (original sem alteração)
+    // - Legado pré-V6 (raw_key nulo): se video_url já aponta para /final/, usa video_url (pois o raw/ antigo foi apagado pelo worker antigo)
+    let r2Key = null;
+    let hasRawKey = false;
+    let playbackUrl = replay.video_url || replay.raw_video_url;
 
-    let playbackUrl = replay.raw_video_url || replay.video_url;
+    if (replay.raw_key) {
+      r2Key = replay.raw_key;
+      hasRawKey = true;
+    } else if (replay.video_url && replay.video_url.includes('/final/')) {
+      r2Key = isR2Configured() ? extractR2Key(replay.video_url) : null;
+      hasRawKey = false;
+    } else {
+      const candidateUrl = replay.video_url || replay.raw_video_url;
+      r2Key = isR2Configured() ? extractR2Key(candidateUrl) : null;
+      hasRawKey = Boolean(r2Key && candidateUrl?.includes('/raw/'));
+    }
+
     if (r2Key && isR2Configured()) {
       playbackUrl = await createR2SignedGetUrl(r2Key, 1800);
     }
@@ -124,7 +137,7 @@ export async function GET(request, context) {
       playbackUrl,
       thumbnailUrl: replay.thumbnail_url || null,
       status: replay.status || 'ready',
-      hasRawKey: Boolean(r2Key),
+      hasRawKey,
       criadoEm: replay.criado_em,
       quadraId: replay.quadras?.id || replay.quadra_id,
       nomeQuadra: replay.quadras?.nome || 'Quadra Monitorada',

@@ -67,7 +67,13 @@ export async function POST(request, context) {
 
     const r2Key =
       replay.raw_key ||
-      (isR2Configured() ? extractR2Key(replay.raw_video_url || replay.video_url) : null);
+      (isR2Configured()
+        ? extractR2Key(
+            replay.video_url && replay.video_url.includes('/final/')
+              ? replay.video_url
+              : replay.raw_video_url || replay.video_url
+          )
+        : null);
 
     if (!r2Key || !isR2Configured()) {
       return NextResponse.json(
