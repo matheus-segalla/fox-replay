@@ -7,10 +7,9 @@ import { processSingleJob } from './worker.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const WORKER_CONCURRENCY = Math.max(1, parseInt(process.env.WORKER_CONCURRENCY || '2', 10));
+const WORKER_CONCURRENCY = Math.max(1, parseInt(process.env.WORKER_CONCURRENCY || '1', 10));
 const POLL_INTERVAL_MS = Math.max(500, parseInt(process.env.POLL_INTERVAL_MS || '2000', 10));
 const JOB_TIMEOUT_MS = Math.max(30_000, parseInt(process.env.JOB_TIMEOUT_MS || '240000', 10));
-const DELETE_RAW_AFTER_SUCCESS = process.env.DELETE_RAW_AFTER_SUCCESS !== 'false';
 const HEALTH_PORT = parseInt(process.env.PORT || '8080', 10);
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -25,6 +24,14 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
 
 let shuttingDown = false;
 let activeJobs = 0;
+
+const metrics = {
+  completedJobs: 0,
+  failedJobs: 0,
+  r2UploadFailures: 0,
+  totalDurationMs: 0,
+  lastError: null,
+};
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -57,8 +64,9 @@ async function workerSlot(slotIndex) {
           supabase,
           supabaseUrl: SUPABASE_URL,
           job,
+          workerId: slotWorkerId,
           jobTimeoutMs: JOB_TIMEOUT_MS,
-          deleteRawAfterSuccess: DELETE_RAW_AFTER_SUCCESS,
+          metrics,
         });
       } finally {
         activeJobs -= 1;
@@ -70,15 +78,36 @@ async function workerSlot(slotIndex) {
   }
 }
 
-const healthServer = http.createServer((req, res) => {
+const healthServer = http.createServer(async (req, res) => {
   if (req.url === '/health' || req.url === '/') {
+    let pendingCount = null;
+    try {
+      const { count } = await supabase
+        .from('video_jobs')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'pending');
+      pendingCount = count ?? null;
+    } catch {}
+
+    const mem = process.memoryUsage();
     res.writeHead(shuttingDown ? 503 : 200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         ok: !shuttingDown,
         workerId,
-        activeJobs,
         concurrency: WORKER_CONCURRENCY,
+        activeJobs,
+        pendingQueue: pendingCount,
+        completedJobs: metrics.completedJobs,
+        failedJobs: metrics.failedJobs,
+        r2UploadFailures: metrics.r2UploadFailures,
+        avgExportMs:
+          metrics.completedJobs > 0
+            ? Math.round(metrics.totalDurationMs / metrics.completedJobs)
+            : 0,
+        lastError: metrics.lastError,
+        cpuLoadAvg1m: Number(os.loadavg()[0].toFixed(2)),
+        memoryRssMb: Math.round(mem.rss / 1024 / 1024),
         uptimeSeconds: Math.round(process.uptime()),
       })
     );
@@ -107,7 +136,7 @@ async function shutdown(signal) {
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
-log('info', 'FOX Replay Video Worker iniciado', {
+log('info', 'FOX Replay Video Worker (both_on_demand) iniciado', {
   workerId,
   concurrency: WORKER_CONCURRENCY,
   pollIntervalMs: POLL_INTERVAL_MS,

@@ -27,10 +27,7 @@ export async function POST(request) {
     }
 
     const baseNome = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
-    const usarWorker = process.env.VIDEO_WORKER_ENABLED === 'true';
-    const videoPath = usarWorker
-      ? `raw/${dispositivo.quadra_id}/${baseNome}.mp4`
-      : `${dispositivo.quadra_id}/${baseNome}.mp4`;
+    const videoPath = `raw/${dispositivo.quadra_id}/${baseNome}.mp4`;
     const thumbPath = `${dispositivo.quadra_id}/${baseNome}.jpg`;
 
     if (isR2Configured()) {

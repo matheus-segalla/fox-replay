@@ -10,12 +10,12 @@ async function buscarReplayComDono(supabaseAdmin, replayId) {
   let { data, error } = await supabaseAdmin
     .from('replays')
     .select(
-      'id, video_url, raw_video_url, thumbnail_url, visualizacoes, downloads, criado_em, quadra_id, quadras(id, nome, arena_id, arenas(id, nome, cidade, usuario_id))'
+      'id, video_url, raw_video_url, raw_key, thumbnail_url, visualizacoes, downloads, criado_em, quadra_id, quadras(id, nome, arena_id, arenas(id, nome, cidade, usuario_id))'
     )
     .eq('id', replayId)
     .maybeSingle();
 
-  if (error && (error.code === '42703' || String(error.message || '').includes('raw_video_url') || String(error.message || '').includes('thumbnail_url'))) {
+  if (error && (error.code === '42703' || String(error.message || '').includes('raw_key') || String(error.message || '').includes('raw_video_url') || String(error.message || '').includes('thumbnail_url'))) {
     const fallback = await supabaseAdmin
       .from('replays')
       .select(
@@ -93,6 +93,16 @@ export async function DELETE(request, context) {
       );
     }
 
+    // Busca chaves de exportações antes do DELETE CASCADE
+    let exportKeys = [];
+    try {
+      const { data: exps } = await supabaseAdmin
+        .from('replay_exports')
+        .select('output_key')
+        .eq('replay_id', replayId);
+      exportKeys = (exps || []).map((e) => e.output_key).filter(Boolean);
+    } catch {}
+
     const { error: errDelete } = await supabaseAdmin
       .from('replays')
       .delete()
@@ -107,7 +117,11 @@ export async function DELETE(request, context) {
       new Set(urls.map((u) => extrairCaminhoBucketReplays(u)).filter(Boolean))
     );
     const caminhosR2 = Array.from(
-      new Set(urls.map((u) => extractR2Key(u)).filter(Boolean))
+      new Set([
+        ...(replay.raw_key ? [replay.raw_key] : []),
+        ...exportKeys,
+        ...urls.map((u) => extractR2Key(u)).filter(Boolean),
+      ])
     );
 
     let arquivosRemovidos = 0;

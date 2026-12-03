@@ -1,10 +1,14 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 
 const BUCKET = 'replays';
+const OVERLAY_CACHE_DIR = path.join(os.tmpdir(), 'fox-replay-overlay-cache');
 
 let cachedR2 = null;
 
@@ -35,7 +39,7 @@ function getR2() {
 }
 
 /**
- * Baixa o MP4 bruto do Cloudflare R2 (quando configurado) ou do Supabase Storage.
+ * Baixa o MP4 original do Cloudflare R2 (ou Supabase Storage legado) sem alterá-lo.
  */
 export async function downloadRawVideo(supabase, rawPath, destFilePath) {
   const r2 = getR2();
@@ -44,7 +48,7 @@ export async function downloadRawVideo(supabase, rawPath, destFilePath) {
       new GetObjectCommand({ Bucket: r2.bucketName, Key: rawPath })
     );
     if (!res.Body) {
-      throw new Error(`Falha ao baixar vídeo bruto do R2 (${rawPath}): corpo vazio.`);
+      throw new Error(`Falha ao baixar vídeo original do R2 (${rawPath}): corpo vazio.`);
     }
     const readable = typeof res.Body.transformToWebStream === 'function'
       ? Readable.fromWeb(res.Body.transformToWebStream())
@@ -55,7 +59,7 @@ export async function downloadRawVideo(supabase, rawPath, destFilePath) {
 
   const { data, error } = await supabase.storage.from(BUCKET).download(rawPath);
   if (error || !data) {
-    throw new Error(`Falha ao baixar vídeo bruto (${rawPath}): ${error?.message || 'sem dados'}`);
+    throw new Error(`Falha ao baixar vídeo original (${rawPath}): ${error?.message || 'sem dados'}`);
   }
 
   const nodeReadable = Readable.fromWeb(data.stream());
@@ -63,10 +67,43 @@ export async function downloadRawVideo(supabase, rawPath, destFilePath) {
 }
 
 /**
- * Faz upload do MP4 final validado para o Cloudflare R2 (quando configurado) ou Supabase Storage.
- * Retorna a URL pública definitiva.
+ * Baixa e cacheia em disco o overlay PNG pré-composto da versão de branding.
  */
-export async function uploadFinalVideo(supabase, supabaseUrl, finalPath, sourceFilePath) {
+export async function downloadOverlayCached(overlayKey, destFilePath) {
+  const r2 = getR2();
+  if (!r2 || !overlayKey) return false;
+
+  await fs.mkdir(OVERLAY_CACHE_DIR, { recursive: true });
+  const hash = crypto.createHash('sha256').update(overlayKey).digest('hex');
+  const cacheFile = path.join(OVERLAY_CACHE_DIR, `${hash}.png`);
+
+  try {
+    const stat = await fs.stat(cacheFile);
+    if (stat.size > 100) {
+      await fs.copyFile(cacheFile, destFilePath);
+      return true;
+    }
+  } catch {
+    // Cache miss
+  }
+
+  const res = await r2.client.send(
+    new GetObjectCommand({ Bucket: r2.bucketName, Key: overlayKey })
+  );
+  if (!res.Body) return false;
+
+  const readable = typeof res.Body.transformToWebStream === 'function'
+    ? Readable.fromWeb(res.Body.transformToWebStream())
+    : res.Body;
+  await pipeline(readable, createWriteStream(cacheFile));
+  await fs.copyFile(cacheFile, destFilePath);
+  return true;
+}
+
+/**
+ * Faz upload do MP4 personalizado validado para o Cloudflare R2 (ou Supabase Storage).
+ */
+export async function uploadExportVideo(supabase, supabaseUrl, outputKey, sourceFilePath) {
   const fileBuffer = await fs.readFile(sourceFilePath);
   const r2 = getR2();
 
@@ -74,42 +111,24 @@ export async function uploadFinalVideo(supabase, supabaseUrl, finalPath, sourceF
     await r2.client.send(
       new PutObjectCommand({
         Bucket: r2.bucketName,
-        Key: finalPath,
+        Key: outputKey,
         Body: fileBuffer,
         ContentType: 'video/mp4',
         CacheControl: 'public, max-age=432000',
       })
     );
-    return `${r2.publicUrl}/${finalPath}`;
+    return `${r2.publicUrl}/${outputKey}`;
   }
 
-  const { error } = await supabase.storage.from(BUCKET).upload(finalPath, fileBuffer, {
+  const { error } = await supabase.storage.from(BUCKET).upload(outputKey, fileBuffer, {
     contentType: 'video/mp4',
     cacheControl: 'public, max-age=432000',
     upsert: true,
   });
 
   if (error) {
-    throw new Error(`Falha ao enviar vídeo final (${finalPath}): ${error.message}`);
+    throw new Error(`Falha ao enviar exportação (${outputKey}): ${error.message}`);
   }
 
-  return `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/public/${BUCKET}/${finalPath}`;
-}
-
-/**
- * Remove o arquivo bruto após processamento bem-sucedido.
- */
-export async function deleteRawVideo(supabase, rawPath) {
-  const r2 = getR2();
-  if (r2) {
-    await r2.client.send(
-      new DeleteObjectCommand({ Bucket: r2.bucketName, Key: rawPath })
-    );
-    return;
-  }
-
-  const { error } = await supabase.storage.from(BUCKET).remove([rawPath]);
-  if (error) {
-    throw new Error(`Falha ao remover bruto (${rawPath}): ${error.message}`);
-  }
+  return `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/public/${BUCKET}/${outputKey}`;
 }

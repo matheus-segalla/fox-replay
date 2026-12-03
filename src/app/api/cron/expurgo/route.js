@@ -39,11 +39,17 @@ async function executarExpurgo(request) {
 
     const listaRemovidos = Array.isArray(removidos) ? removidos : [];
 
-    // 2. Remove arquivos .mp4 (final + raw) e .jpg do Supabase Storage e/ou Cloudflare R2
+    // 2. Remove arquivos .mp4 (originais + exportações) e .jpg do Supabase Storage e/ou Cloudflare R2
     const caminhosSupabase = new Set();
     const caminhosR2 = new Set();
 
     for (const item of listaRemovidos) {
+      if (item.raw_key) caminhosR2.add(item.raw_key);
+      if (Array.isArray(item.export_keys)) {
+        for (const ek of item.export_keys) {
+          if (ek) caminhosR2.add(ek);
+        }
+      }
       for (const urlCampo of [item.video_url, item.raw_video_url, item.thumbnail_url]) {
         const pathSupa = extrairCaminhoBucket(urlCampo);
         if (pathSupa) caminhosSupabase.add(pathSupa);

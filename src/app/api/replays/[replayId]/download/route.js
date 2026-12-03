@@ -5,48 +5,78 @@ import { createR2SignedDownloadUrl, extractR2Key, isR2Configured } from '@/lib/r
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * GET /api/replays/[replayId]/download
- * Redireciona (302) direto para o CDN (R2 ou Supabase) com Content-Disposition: attachment
- * para iniciar o download automático sem CORS, sem abrir aba extra e sem trafegar vídeo pela Vercel.
+ * GET /api/replays/[replayId]/download?exportId=...
+ * Verifica se a exportação personalizada está pronta (`status === 'ready'`)
+ * e redireciona (302) para URL assinada temporária do R2 com Content-Disposition: attachment.
+ * Mantém compatibilidade com replays legados pré-V6 que não possuem `raw_key`.
  */
-export async function GET(_request, context) {
+export async function GET(request, context) {
   const { replayId } = await context.params;
   if (!replayId || !UUID_REGEX.test(replayId)) {
     return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
   try {
+    const { searchParams } = new URL(request.url);
+    const exportId = searchParams.get('exportId');
     const supabaseAdmin = getSupabaseAdmin();
-    let { data: replay, error } = await supabaseAdmin
+
+    const { data: replay, error } = await supabaseAdmin
       .from('replays')
-      .select('id, status, video_url, quadras(arenas(nome))')
+      .select('id, video_url, raw_key, branding_version_id, quadras(arenas(nome))')
       .eq('id', replayId)
       .maybeSingle();
 
-    if (error && (error.code === '42703' || String(error.message || '').includes('status'))) {
-      const fallback = await supabaseAdmin
-        .from('replays')
-        .select('id, video_url, quadras(arenas(nome))')
-        .eq('id', replayId)
-        .maybeSingle();
-      replay = fallback.data;
-      error = fallback.error;
-    }
-
-    if (error || !replay?.video_url) {
+    if (error || !replay) {
       return NextResponse.json({ error: 'Replay não encontrado.' }, { status: 404 });
-    }
-
-    if (['captured', 'processing', 'validating', 'uploading'].includes(replay.status)) {
-      return NextResponse.json(
-        { error: 'O vídeo ainda está sendo finalizado com as logos. Aguarde alguns segundos.' },
-        { status: 409 }
-      );
     }
 
     const arenaNome = replay.quadras?.arenas?.nome || 'arena';
     const arenaSlug = arenaNome.toLowerCase().replace(/[^a-z0-9]/g, '-');
     const filename = `fox-replay-${arenaSlug}-${replay.id.slice(0, 8)}.mp4`;
+
+    // 1. Procura exportação personalizada pronta em `replay_exports`
+    let qExp = supabaseAdmin
+      .from('replay_exports')
+      .select('id, status, output_key')
+      .eq('replay_id', replay.id);
+
+    if (exportId && UUID_REGEX.test(exportId)) {
+      qExp = qExp.eq('id', exportId);
+    } else if (replay.branding_version_id) {
+      qExp = qExp.eq('branding_version_id', replay.branding_version_id).eq('export_profile', 'reels_1080x1920');
+    } else {
+      qExp = qExp.order('created_at', { ascending: false }).limit(1);
+    }
+
+    const { data: exportRow } = await qExp.maybeSingle();
+
+    if (exportRow) {
+      if (exportRow.status !== 'ready' || !exportRow.output_key) {
+        return NextResponse.json(
+          { error: 'Exportação personalizada ainda está sendo processada.' },
+          { status: 409 }
+        );
+      }
+
+      if (isR2Configured()) {
+        const signedUrl = await createR2SignedDownloadUrl(exportRow.output_key, filename);
+        return NextResponse.redirect(signedUrl, 302);
+      }
+    }
+
+    // Se o replay usa `raw_key` (modelo on-demand), não entrega o bruto sem exportação pronta
+    if (replay.raw_key) {
+      return NextResponse.json(
+        { error: 'Solicite a exportação personalizada antes de baixar.' },
+        { status: 409 }
+      );
+    }
+
+    // Fallback para replays legados pré-V6 (já finalizados no bucket antigo)
+    if (!replay.video_url) {
+      return NextResponse.json({ error: 'Arquivo de vídeo indisponível.' }, { status: 404 });
+    }
 
     const r2Key = isR2Configured() ? extractR2Key(replay.video_url) : null;
     if (r2Key) {

@@ -1,0 +1,16 @@
+services:
+  fox-video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fox-video-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8080:8080"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"

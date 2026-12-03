@@ -69,6 +69,7 @@ function ConteudoJogada() {
     const [modalPerfilAberto, setModalPerfilAberto] = useState(false);
     const [modalPrivacidadeAberto, setModalPrivacidadeAberto] = useState(false);
     const [emTelaCheia, setEmTelaCheia] = useState(false);
+    const [exportState, setExportState] = useState(null);
     const playerContainerRef = useRef(null);
 
     useEffect(() => {
@@ -171,97 +172,60 @@ function ConteudoJogada() {
             }
 
             try {
-                const montarQuery = (incluirV5, incluirThumbnail) => {
-                    const campos = ['id', 'video_url', 'criado_em'];
-                    if (incluirThumbnail) campos.push('thumbnail_url');
-                    if (incluirV5) campos.push('status', 'branding_snapshot');
-                    return supabase
-                        .from('replays')
-                        .select(`
-                            ${campos.join(', ')},
-                            quadras (
-                                id,
-                                nome,
-                                arenas (
-                                    id,
-                                    nome,
-                                    cidade,
-                                    logo_url,
-                                    patrocinadores
-                                )
-                            )
-                        `)
-                        .eq('id', jogadaId)
-                        .single();
-                };
+                const resPlayback = await fetch(`/api/replays/${encodeURIComponent(jogadaId)}/playback`, {
+                    cache: 'no-store',
+                });
 
-                let { data, error } = await montarQuery(true, true);
+                if (resPlayback.ok) {
+                    const payload = await resPlayback.json();
 
-                if (error && (error.code === '42703' || String(error.message || '').includes('status'))) {
-                    const fallbackV5 = await montarQuery(false, true);
-                    data = fallbackV5.data;
-                    error = fallbackV5.error;
-                }
-
-                if (error && (error.code === '42703' || String(error.message || '').includes('thumbnail_url'))) {
-                    const fallback = await montarQuery(false, false);
-                    data = fallback.data;
-                    error = fallback.error;
-                }
-
-                if (error) throw error;
-                if (!data) throw new Error('Replay não encontrado.');
-
-                const arenaObj = data.quadras?.arenas;
-                if (arenaObj) {
-                    try {
-                        localStorage.setItem('fox_ultima_arena', JSON.stringify({
-                            id: arenaObj.id,
-                            nome: arenaObj.nome,
-                            cidade: arenaObj.cidade
-                        }));
-                    } catch (e) {}
-                }
-
-                // Recupera patrocinadores do banco ou fallback de cache
-                let listaPatrocinadores = [];
-                if (arenaObj?.patrocinadores && Array.isArray(arenaObj.patrocinadores) && arenaObj.patrocinadores.length > 0) {
-                    listaPatrocinadores = arenaObj.patrocinadores;
-                } else if (arenaObj?.id) {
-                    try {
-                        const local = localStorage.getItem('fox_patrocinadores_' + arenaObj.id);
-                        if (local) listaPatrocinadores = JSON.parse(local);
-                    } catch (e) {}
-                }
-
-                const logoArenaSalva = arenaObj?.logo_url || (arenaObj?.id ? localStorage.getItem('fox_logo_' + arenaObj.id) : null);
-
-                // Registra visualização do replay apenas 1x por sessão
-                try {
-                    const chaveView = `fox_view_${data.id}`;
-                    if (!sessionStorage.getItem(chaveView)) {
-                        sessionStorage.setItem(chaveView, '1');
-                        supabase.rpc('incrementar_visualizacao', { replay_id: data.id }).then(() => {}).catch(() => {});
+                    if (payload.arenaId) {
+                        try {
+                            localStorage.setItem('fox_ultima_arena', JSON.stringify({
+                                id: payload.arenaId,
+                                nome: payload.nomeArena,
+                                cidade: payload.cidadeArena
+                            }));
+                        } catch (e) {}
                     }
-                } catch {}
 
-                if (!cancelado) {
-                    setDados({
-                        id: data.id,
-                        videoUrl: data.video_url,
-                        thumbnailUrl: data.thumbnail_url || null,
-                        status: data.status || 'ready',
-                        brandingSnapshot: data.branding_snapshot || null,
-                        criadoEm: data.criado_em,
-                        quadraId: data.quadras?.id,
-                        nomeQuadra: data.quadras?.nome || 'Quadra Monitorada',
-                        arenaId: arenaObj?.id,
-                        nomeArena: arenaObj?.nome || 'Arena Parceira',
-                        cidadeArena: arenaObj?.cidade || '',
-                        logoArena: logoArenaSalva,
-                        patrocinadores: listaPatrocinadores
-                    });
+                    try {
+                        const chaveView = `fox_view_${payload.id}`;
+                        if (!sessionStorage.getItem(chaveView)) {
+                            sessionStorage.setItem(chaveView, '1');
+                            supabase.rpc('incrementar_visualizacao', { replay_id: payload.id }).then(() => {}).catch(() => {});
+                        }
+                    } catch {}
+
+                    if (!cancelado) {
+                        setDados({
+                            id: payload.id,
+                            videoUrl: payload.playbackUrl,
+                            thumbnailUrl: payload.thumbnailUrl || null,
+                            status: payload.status || 'ready',
+                            hasRawKey: Boolean(payload.hasRawKey),
+                            brandingVersion: payload.brandingVersion || null,
+                            criadoEm: payload.criadoEm,
+                            quadraId: payload.quadraId,
+                            nomeQuadra: payload.nomeQuadra || 'Quadra Monitorada',
+                            arenaId: payload.arenaId,
+                            nomeArena: payload.nomeArena || 'Arena Parceira',
+                            cidadeArena: payload.cidadeArena || '',
+                            logoArena: payload.logoArena || null,
+                            patrocinadores: payload.patrocinadores || [],
+                        });
+                        if (payload.exportStatus) {
+                            setExportState(payload.exportStatus);
+                        }
+                    }
+                    return;
                 }
+
+                if (resPlayback.status === 404 || resPlayback.status === 400) {
+                    throw new Error('Replay não encontrado.');
+                }
+
+                throw new Error('Falha ao carregar dados de reprodução.');
 
             } catch (err) {
                 console.error(err);
@@ -281,31 +245,47 @@ function ConteudoJogada() {
         };
     }, [jogadaId]);
 
-    // Atualiza automaticamente enquanto o video-worker finaliza o MP4 em HD
+    const dispararDownload = (urlDownload, nomeArquivo) => {
+        const link = document.createElement('a');
+        link.href = urlDownload;
+        link.download = nomeArquivo;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    // Polling da exportação sob demanda enquanto estiver pending ou processing
     useEffect(() => {
-        const emProcessamento = ['captured', 'processing', 'validating', 'uploading'].includes(dados?.status);
-        if (!dados?.id || !emProcessamento) return;
+        const emFila = exportState && (exportState.status === 'pending' || exportState.status === 'processing');
+        if (!dados?.id || !emFila) return;
 
         const timer = setInterval(async () => {
             try {
-                const { data } = await supabase
-                    .from('replays')
-                    .select('status, video_url')
-                    .eq('id', dados.id)
-                    .maybeSingle();
+                const query = exportState.exportId ? `?exportId=${encodeURIComponent(exportState.exportId)}` : '';
+                const res = await fetch(`/api/replays/${dados.id}/export${query}`, { cache: 'no-store' });
+                if (!res.ok) return;
+                const payload = await res.json();
 
-                if (data && (data.status !== dados.status || data.video_url !== dados.videoUrl)) {
-                    setDados((prev) =>
-                        prev
-                            ? { ...prev, status: data.status || prev.status, videoUrl: data.video_url || prev.videoUrl }
-                            : prev
-                    );
+                setExportState((prev) => ({ ...(prev || {}), ...payload }));
+
+                if (payload.status === 'ready' && payload.downloadUrl) {
+                    const arenaSanitizada = (dados.nomeArena || 'arena').toLowerCase().replace(/[^a-z0-9]/g, '-');
+                    const nomeArquivo = `fox-replay-${arenaSanitizada}-${dados.id.substring(0, 8)}.mp4`;
+                    dispararDownload(payload.downloadUrl, nomeArquivo);
+                    setBaixando(false);
+                    exibirToast('Exportação pronta! Download iniciado.');
+                    try {
+                        supabase.rpc('incrementar_download', { replay_id: dados.id }).then(() => {}).catch(() => {});
+                    } catch {}
+                } else if (payload.status === 'failed') {
+                    setBaixando(false);
+                    exibirToast(payload.errorMessage || 'Falha ao exportar vídeo. Tente novamente.');
                 }
             } catch {}
         }, 2500);
 
         return () => clearInterval(timer);
-    }, [dados?.id, dados?.status, dados?.videoUrl]);
+    }, [dados?.id, dados?.nomeArena, exportState]);
 
     // Fecha modais ao pressionar Escape
     useEffect(() => {
@@ -319,56 +299,59 @@ function ConteudoJogada() {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, []);
 
-    // Download direto do MP4 definitivo (sem MediaRecorder / Canvas no navegador)
+    // Exportação sob demanda + download direto do MP4 personalizado
     const baixarVideo = async () => {
-        if (!dados?.videoUrl) return;
-        setBaixando(true);
-        setProgressoDownload(0);
-        setStatusDownload('Iniciando download do MP4...');
-
+        if (!dados?.id) return;
         const arenaSanitizada = (dados.nomeArena || 'arena').toLowerCase().replace(/[^a-z0-9]/g, '-');
         const nomeArquivo = `fox-replay-${arenaSanitizada}-${jogadaId ? jogadaId.substring(0, 8) : 'lance'}.mp4`;
 
-        try {
-            if (dados.id) {
-                const link = document.createElement('a');
-                link.href = `/api/replays/${dados.id}/download`;
-                link.download = nomeArquivo;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
+        // Replay legado pré-V6 ou exportação já concluída: baixa imediatamente
+        if (!dados.hasRawKey) {
+            dispararDownload(`/api/replays/${dados.id}/download`, nomeArquivo);
+            exibirToast('Download iniciado!');
+            try {
+                supabase.rpc('incrementar_download', { replay_id: dados.id }).then(() => {}).catch(() => {});
+            } catch {}
+            return;
+        }
 
+        if (exportState?.status === 'ready' && exportState.downloadUrl) {
+            dispararDownload(exportState.downloadUrl, nomeArquivo);
+            exibirToast('Download iniciado!');
+            try {
+                supabase.rpc('incrementar_download', { replay_id: dados.id }).then(() => {}).catch(() => {});
+            } catch {}
+            return;
+        }
+
+        setBaixando(true);
+        try {
+            const res = await fetch(`/api/replays/${dados.id}/export`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ export_profile: 'reels_1080x1920' }),
+            });
+            const payload = await res.json();
+
+            if (!res.ok) {
+                throw new Error(payload?.error || 'Não foi possível iniciar a exportação.');
+            }
+
+            setExportState(payload);
+
+            if (payload.status === 'ready' && payload.downloadUrl) {
+                dispararDownload(payload.downloadUrl, nomeArquivo);
+                setBaixando(false);
                 exibirToast('Download iniciado!');
                 try {
                     supabase.rpc('incrementar_download', { replay_id: dados.id }).then(() => {}).catch(() => {});
-                } catch (e) {}
-                return;
+                } catch {}
+            } else {
+                exibirToast('Preparando seu vídeo personalizado em HD...');
             }
-
-            await baixarVideoDireto({
-                videoUrl: dados.videoUrl,
-                nomeArquivo,
-                onProgresso: (pct) => setProgressoDownload(pct),
-                onStatus: (st) => setStatusDownload(st),
-            });
-
-            exibirToast('Download iniciado! Verifique seus arquivos/galeria.');
-            try {
-                supabase.rpc('incrementar_download', { replay_id: dados.id }).then(() => {}).catch(() => {});
-            } catch (e) {}
         } catch (err) {
-            console.warn('Fallback para abertura direta do MP4:', err);
-            const link = document.createElement('a');
-            link.href = dados.videoUrl;
-            link.target = '_blank';
-            link.download = nomeArquivo;
-            link.rel = 'noopener noreferrer';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            exibirToast('Vídeo aberto para download!');
-        } finally {
             setBaixando(false);
+            exibirToast(err?.message || 'Erro ao solicitar exportação.');
         }
     };
 
@@ -456,7 +439,9 @@ function ConteudoJogada() {
         ? dataExpiracao.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
         : null;
 
-    const emProcessamento = ['captured', 'processing', 'validating', 'uploading'].includes(dados?.status);
+    const exportando =
+        baixando || exportState?.status === 'pending' || exportState?.status === 'processing';
+    const emProcessamento = exportState?.status === 'pending' || exportState?.status === 'processing';
     const jaTemMarcasNoVideo = Boolean(dados?.videoUrl?.includes('/final/'));
 
     return (
@@ -613,20 +598,30 @@ function ConteudoJogada() {
                     {/* Botão Principal de Download */}
                     <button
                         onClick={baixarVideo}
-                        disabled={baixando || emProcessamento}
+                        disabled={exportando}
                         className={`w-full py-3.5 bg-zinc-900 hover:bg-zinc-800 disabled:opacity-60 text-white font-bold text-xs sm:text-sm uppercase tracking-wider rounded-xl shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[46px] cursor-pointer ${
-                            querBaixar && !baixando && !emProcessamento ? 'ring-2 ring-amber-400' : ''
+                            querBaixar && !exportando ? 'ring-2 ring-amber-400' : ''
                         }`}
                     >
-                        {emProcessamento ? (
+                        {exportState?.status === 'processing' ? (
                             <>
                                 <span className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
-                                <span>Processando Replay em HD...</span>
+                                <span>Processando Vídeo em HD...</span>
                             </>
-                        ) : baixando ? (
+                        ) : exportando ? (
                             <>
                                 <span className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
-                                <span>Iniciando Download...</span>
+                                <span>Aguardando Processamento...</span>
+                            </>
+                        ) : exportState?.status === 'ready' ? (
+                            <>
+                                <IconDownload className="w-4 h-4 text-emerald-400" />
+                                <span>Pronto para Baixar (HD)</span>
+                            </>
+                        ) : exportState?.status === 'failed' ? (
+                            <>
+                                <IconDownload className="w-4 h-4 text-red-400" />
+                                <span>Falha na Exportação — Tentar Novamente</span>
                             </>
                         ) : (
                             <>

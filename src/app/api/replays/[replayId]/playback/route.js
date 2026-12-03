@@ -1,0 +1,163 @@
+import { NextResponse } from 'next/server';
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { createR2SignedGetUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * GET /api/replays/[replayId]/playback
+ * Retorna a URL assinada do vídeo original no R2 + metadados da versão de branding
+ * associada ao replay para renderização instantânea no player HTML/CSS.
+ */
+export async function GET(request, context) {
+  const { replayId } = await context.params;
+  if (!replayId || !UUID_REGEX.test(replayId)) {
+    return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
+  }
+
+  try {
+    const supabaseAdmin = getSupabaseAdmin();
+    let { data: replay, error } = await supabaseAdmin
+      .from('replays')
+      .select(`
+        id,
+        video_url,
+        raw_video_url,
+        raw_key,
+        thumbnail_url,
+        status,
+        branding_version_id,
+        branding_snapshot,
+        criado_em,
+        quadra_id,
+        quadras (
+          id,
+          nome,
+          arenas (
+            id,
+            nome,
+            cidade,
+            logo_url,
+            patrocinadores
+          )
+        )
+      `)
+      .eq('id', replayId)
+      .maybeSingle();
+
+    if (error && error.code === '42703') {
+      const fallback = await supabaseAdmin
+        .from('replays')
+        .select(`
+          id,
+          video_url,
+          thumbnail_url,
+          criado_em,
+          quadra_id,
+          quadras (
+            id,
+            nome,
+            arenas (
+              id,
+              nome,
+              cidade,
+              logo_url,
+              patrocinadores
+            )
+          )
+        `)
+        .eq('id', replayId)
+        .maybeSingle();
+      replay = fallback.data;
+      error = fallback.error;
+    }
+
+    if (error || !replay) {
+      return NextResponse.json({ error: 'Replay não encontrado.' }, { status: 404 });
+    }
+
+    // Resolve URL assinada do vídeo original no R2 (nunca expõe credenciais no frontend)
+    const r2Key =
+      replay.raw_key ||
+      (isR2Configured() ? extractR2Key(replay.raw_video_url || replay.video_url) : null);
+
+    let playbackUrl = replay.raw_video_url || replay.video_url;
+    if (r2Key && isR2Configured()) {
+      playbackUrl = await createR2SignedGetUrl(r2Key, 1800);
+    }
+
+    let brandingVersion = null;
+    if (replay.branding_version_id) {
+      const { data: bv } = await supabaseAdmin
+        .from('arena_branding_versions')
+        .select('id, version, config, overlay_key, created_at')
+        .eq('id', replay.branding_version_id)
+        .maybeSingle();
+      brandingVersion = bv || null;
+    }
+
+    // Verifica se já existe exportação pronta para este replay
+    let exportRow = null;
+    const exportProfile = 'reels_1080x1920';
+    let qExp = supabaseAdmin
+      .from('replay_exports')
+      .select('id, status, output_key, error_message, updated_at')
+      .eq('replay_id', replay.id)
+      .eq('export_profile', exportProfile);
+
+    if (replay.branding_version_id) {
+      qExp = qExp.eq('branding_version_id', replay.branding_version_id);
+    } else {
+      qExp = qExp.is('branding_version_id', null);
+    }
+
+    const { data: expData, error: expErr } = await qExp.maybeSingle();
+    if (!expErr && expData) {
+      exportRow = expData;
+    }
+
+    const arenaObj = replay.quadras?.arenas || null;
+    const snap = replay.branding_snapshot || null;
+
+    return NextResponse.json({
+      id: replay.id,
+      playbackUrl,
+      thumbnailUrl: replay.thumbnail_url || null,
+      status: replay.status || 'ready',
+      hasRawKey: Boolean(r2Key),
+      criadoEm: replay.criado_em,
+      quadraId: replay.quadras?.id || replay.quadra_id,
+      nomeQuadra: replay.quadras?.nome || 'Quadra Monitorada',
+      arenaId: arenaObj?.id || null,
+      nomeArena: brandingVersion?.config?.arena_logo?.name || snap?.arena_nome || arenaObj?.nome || 'Arena Parceira',
+      cidadeArena: arenaObj?.cidade || '',
+      logoArena: brandingVersion?.config?.arena_logo?.url || snap?.arena_logo_url || arenaObj?.logo_url || null,
+      patrocinadores:
+        brandingVersion?.config?.sponsors ||
+        snap?.patrocinadores ||
+        arenaObj?.patrocinadores ||
+        [],
+      brandingVersion: brandingVersion
+        ? {
+            id: brandingVersion.id,
+            version: brandingVersion.version,
+            config: brandingVersion.config,
+          }
+        : null,
+      exportStatus: exportRow
+        ? {
+            exportId: exportRow.id,
+            status: exportRow.status,
+            errorMessage: exportRow.error_message || null,
+            downloadUrl:
+              exportRow.status === 'ready'
+                ? `/api/replays/${replay.id}/download?exportId=${exportRow.id}`
+                : null,
+          }
+        : null,
+    });
+  } catch (err) {
+    console.error('Erro em GET /api/replays/[replayId]/playback:', err);
+    return NextResponse.json({ error: 'Erro interno ao carregar replay.' }, { status: 500 });
+  }
+}

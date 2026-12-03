@@ -5,41 +5,33 @@ import { probeVideo } from './validator.js';
 const execFileAsync = promisify(execFile);
 
 /**
- * Executa o FFmpeg para compor o template 9:16 (720x1280) com branding
- * e gerar o MP4 final H.264 High@4.1 CFR 30fps com +faststart.
+ * Executa o FFmpeg usando o overlay PNG pré-composto (1 passada)
+ * e gera o MP4 compatível com iOS Safari, Android e desktop.
  */
 export async function processVideoWithFfmpeg({
   rawFilePath,
-  overlayPaths,
+  overlayPath,
   outputFilePath,
+  width = 1080,
+  height = 1920,
   timeoutMs = 240_000,
 }) {
   const inputMeta = await probeVideo(rawFilePath);
   if (!inputMeta.hasVideo) {
-    throw new Error('Vídeo bruto não possui stream de vídeo.');
+    throw new Error('Vídeo original não possui stream de vídeo.');
   }
 
-  const args = ['-y', '-loglevel', 'error', '-i', rawFilePath];
-  for (const overlayPath of overlayPaths) {
-    args.push('-i', overlayPath);
-  }
-
-  const baseFilter = '[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1[bg]';
-  let filterComplex;
-
-  if (overlayPaths.length === 1) {
-    filterComplex = `${baseFilter};[bg][1:v]overlay=0:0:format=auto[vout]`;
-  } else {
-    filterComplex =
-      `${baseFilter};` +
-      `[bg][1:v]overlay=0:0:format=auto:enable='eq(mod(floor(t/4),2),0)'[v1];` +
-      `[v1][2:v]overlay=0:0:format=auto:enable='eq(mod(floor(t/4),2),1)'[vout]`;
-  }
-
-  args.push(
-    '-filter_complex', filterComplex,
+  const args = [
+    '-y',
+    '-loglevel', 'error',
+    '-i', rawFilePath,
+    '-i', overlayPath,
+    '-filter_complex',
+    `[0:v]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1[bg];` +
+      `[1:v]scale=${width}:${height}[ov];` +
+      `[bg][ov]overlay=0:0:format=auto[vout]`,
     '-map', '[vout]',
-  );
+  ];
 
   if (inputMeta.hasAudio) {
     args.push('-map', '0:a:0', '-c:a', 'aac', '-ar', '44100', '-b:a', '128k');
@@ -51,10 +43,10 @@ export async function processVideoWithFfmpeg({
     '-c:v', 'libx264',
     '-profile:v', 'high',
     '-level', '4.1',
-    '-preset', 'ultrafast',
-    '-crf', '24',
-    '-maxrate', '4500k',
-    '-bufsize', '9000k',
+    '-preset', 'veryfast',
+    '-crf', '21',
+    '-maxrate', '6000k',
+    '-bufsize', '12000k',
     '-pix_fmt', 'yuv420p',
     '-r', '30',
     '-fps_mode', 'cfr',

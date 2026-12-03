@@ -1,4 +1,10 @@
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  GetObjectCommand,
+  PutObjectCommand,
+  HeadObjectCommand,
+  DeleteObjectsCommand,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 let cachedR2Client = null;
@@ -54,10 +60,73 @@ export async function createR2SignedUploadUrl(objectKey, contentType) {
   const signedUrl = await getSignedUrl(client, command, { expiresIn: 900 });
   return {
     path: cleanKey,
+    raw_key: cleanKey,
     signedUrl,
     publicUrl: `${cfg.publicUrl}/${cleanKey}`,
     provider: 'r2',
   };
+}
+
+export async function headR2Object(objectKey) {
+  const { client, cfg } = getR2Client();
+  const cleanKey = String(objectKey || '').replace(/^\/+/, '');
+  if (!cleanKey) return { exists: false, contentLength: 0, contentType: null };
+
+  try {
+    const res = await client.send(
+      new HeadObjectCommand({
+        Bucket: cfg.bucketName,
+        Key: cleanKey,
+      })
+    );
+    return {
+      exists: true,
+      contentLength: Number(res.ContentLength || 0),
+      contentType: res.ContentType || null,
+    };
+  } catch (err) {
+    if (err?.$metadata?.httpStatusCode === 404 || err?.name === 'NotFound') {
+      return { exists: false, contentLength: 0, contentType: null };
+    }
+    throw err;
+  }
+}
+
+export async function putR2ObjectBuffer(
+  objectKey,
+  buffer,
+  contentType,
+  cacheControl = 'public, max-age=31536000, immutable'
+) {
+  const { client, cfg } = getR2Client();
+  const cleanKey = objectKey.replace(/^\/+/, '');
+
+  await client.send(
+    new PutObjectCommand({
+      Bucket: cfg.bucketName,
+      Key: cleanKey,
+      Body: buffer,
+      ContentType: contentType,
+      CacheControl: cacheControl,
+    })
+  );
+
+  return {
+    key: cleanKey,
+    publicUrl: `${cfg.publicUrl}/${cleanKey}`,
+  };
+}
+
+export async function createR2SignedGetUrl(objectKey, expiresInSeconds = 1800) {
+  const { client, cfg } = getR2Client();
+  const cleanKey = objectKey.replace(/^\/+/, '');
+
+  const command = new GetObjectCommand({
+    Bucket: cfg.bucketName,
+    Key: cleanKey,
+  });
+
+  return getSignedUrl(client, command, { expiresIn: expiresInSeconds });
 }
 
 export async function createR2SignedDownloadUrl(objectKey, filename = 'fox-replay.mp4') {

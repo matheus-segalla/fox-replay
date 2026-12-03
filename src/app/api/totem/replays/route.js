@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { autenticarTotem } from '@/lib/totemAuth';
-import { getR2Config } from '@/lib/r2Storage';
+import { getR2Config, headR2Object } from '@/lib/r2Storage';
+import { ensureArenaBrandingVersion } from '@/lib/brandingService';
 
 /**
  * POST /api/totem/replays
- * Registra um replay já enviado para o bucket oficial `replays`,
- * vinculando-o exclusivamente à quadra do totem autenticado.
+ * Arquitetura `both_on_demand`:
+ * - Confirma existência do objeto original no Cloudflare R2 (HeadObject) antes de publicar;
+ * - Associa a versão vigente da identidade visual (`arena_branding_versions`);
+ * - Publica imediatamente o replay (`status = 'ready'`) sem enfileirar FFmpeg obrigatório.
  */
 export async function POST(request) {
   try {
@@ -26,10 +29,13 @@ export async function POST(request) {
     const prefixoR2 = r2Cfg ? `${r2Cfg.publicUrl}/` : null;
 
     let prefixoUsado = null;
+    let provedor = null;
     if (videoUrl.startsWith(prefixoSupabase)) {
       prefixoUsado = prefixoSupabase;
+      provedor = 'supabase';
     } else if (prefixoR2 && videoUrl.startsWith(prefixoR2)) {
       prefixoUsado = prefixoR2;
+      provedor = 'r2';
     }
 
     const caminhoRelativo = prefixoUsado ? videoUrl.slice(prefixoUsado.length) : '';
@@ -47,6 +53,17 @@ export async function POST(request) {
         { error: 'URL de vídeo inválida ou fora do escopo autorizado da quadra.' },
         { status: 400 }
       );
+    }
+
+    // Confirma existência e integridade mínima no R2 antes de publicar o replay
+    if (provedor === 'r2') {
+      const head = await headR2Object(caminhoRelativo);
+      if (!head.exists || head.contentLength < 50_000) {
+        return NextResponse.json(
+          { error: 'Upload incompleto ou objeto original ausente no Cloudflare R2.' },
+          { status: 422 }
+        );
+      }
     }
 
     let thumbValidada = null;
@@ -74,17 +91,17 @@ export async function POST(request) {
     const supabaseAdmin = getSupabaseAdmin();
     const arenaId = dispositivo.quadras?.arena_id || null;
 
-    // Captura snapshot imutável de branding da arena no instante da gravação
     let brandingSnapshot = {
       arena_nome: 'Arena Parceira',
       arena_logo_url: null,
       patrocinadores: [],
     };
+    let brandingVersionId = null;
 
     if (arenaId) {
       const { data: arenaData } = await supabaseAdmin
         .from('arenas')
-        .select('nome, logo_url, patrocinadores')
+        .select('id, nome, logo_url, patrocinadores')
         .eq('id', arenaId)
         .maybeSingle();
 
@@ -96,48 +113,54 @@ export async function POST(request) {
             ? arenaData.patrocinadores.filter((p) => p && p.ativo !== false)
             : [],
         };
+
+        const versionRow = await ensureArenaBrandingVersion(supabaseAdmin, arenaData).catch(
+          (err) => {
+            console.warn('Aviso ao versionar branding da arena:', err?.message || err);
+            return null;
+          }
+        );
+        brandingVersionId = versionRow?.id || null;
       }
     }
 
-    const usarWorker = ehRaw && process.env.VIDEO_WORKER_ENABLED === 'true';
-    const payloadReplayV5 = usarWorker
-      ? {
-          quadra_id: dispositivo.quadra_id,
-          video_url: videoUrl,
-          raw_video_url: videoUrl,
-          thumbnail_url: thumbValidada,
-          status: 'captured',
-          branding_snapshot: brandingSnapshot,
-        }
-      : {
-          quadra_id: dispositivo.quadra_id,
-          video_url: videoUrl,
-          thumbnail_url: thumbValidada,
-          status: 'ready',
-          branding_snapshot: brandingSnapshot,
-        };
+    const rawKey = provedor === 'r2' ? caminhoRelativo : null;
+
+    const payloadReplayV6 = {
+      quadra_id: dispositivo.quadra_id,
+      video_url: videoUrl,
+      raw_video_url: videoUrl,
+      raw_key: rawKey,
+      thumbnail_url: thumbValidada,
+      status: 'ready',
+      branding_snapshot: brandingSnapshot,
+      branding_version_id: brandingVersionId,
+    };
 
     let { data, error } = await supabaseAdmin
       .from('replays')
-      .insert([payloadReplayV5])
-      .select('id, quadra_id, video_url, thumbnail_url, status, criado_em')
+      .insert([payloadReplayV6])
+      .select('id, quadra_id, video_url, raw_key, branding_version_id, thumbnail_url, status, criado_em')
       .single();
 
-    // Fallback seguro caso a migração V5 ainda não tenha sido aplicada no banco
+    // Fallback seguro caso a migração V6 ainda não tenha sido aplicada
     if (error && error.code === '42703') {
-      const fallback = await supabaseAdmin
+      const fallbackV5 = await supabaseAdmin
         .from('replays')
         .insert([
           {
             quadra_id: dispositivo.quadra_id,
             video_url: videoUrl,
+            raw_video_url: videoUrl,
             thumbnail_url: thumbValidada,
+            status: 'ready',
+            branding_snapshot: brandingSnapshot,
           },
         ])
-        .select('id, quadra_id, video_url, thumbnail_url, criado_em')
+        .select('id, quadra_id, video_url, thumbnail_url, status, criado_em')
         .single();
-      data = fallback.data;
-      error = fallback.error;
+      data = fallbackV5.data;
+      error = fallbackV5.error;
     }
 
     if (error) {
@@ -146,35 +169,6 @@ export async function POST(request) {
         { error: 'Falha ao registrar replay no banco.' },
         { status: 500 }
       );
-    }
-
-    // Enfileira processamento no worker FFmpeg apenas quando VIDEO_WORKER_ENABLED=true
-    if (usarWorker && data?.id) {
-      const rawPath = caminhoRelativo;
-      const nomeArquivo = rawPath.split('/').pop();
-      const finalPath = `final/${dispositivo.quadra_id}/${nomeArquivo}`;
-
-      const { error: erroJob } = await supabaseAdmin.from('video_jobs').insert([
-        {
-          replay_id: data.id,
-          arena_id: arenaId,
-          quadra_id: dispositivo.quadra_id,
-          dispositivo_id: dispositivo.id,
-          raw_path: rawPath,
-          final_path: finalPath,
-          branding_snapshot: brandingSnapshot,
-          status: 'pending',
-        },
-      ]);
-
-      if (erroJob && erroJob.code !== '42P01') {
-        console.error('Erro ao enfileirar video_job:', erroJob);
-        // Não falha o POST do totem se o replay já foi salvo; marca erro para diagnóstico
-        await supabaseAdmin
-          .from('replays')
-          .update({ erro_processamento: 'Falha ao enfileirar job de vídeo.' })
-          .eq('id', data.id);
-      }
     }
 
     return NextResponse.json(data, { status: 201 });

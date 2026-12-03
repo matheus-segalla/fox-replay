@@ -4,95 +4,159 @@ import path from 'node:path';
 import { generateBrandingOverlays } from './branding.js';
 import { log } from './logger.js';
 import { processVideoWithFfmpeg } from './processor.js';
-import { deleteRawVideo, downloadRawVideo, uploadFinalVideo } from './storage.js';
+import { downloadOverlayCached, downloadRawVideo, uploadExportVideo } from './storage.js';
 import { validateFinalMp4 } from './validator.js';
 
-async function updateReplayStatus(supabase, replayId, fields) {
-  const { error } = await supabase.from('replays').update(fields).eq('id', replayId);
+async function updateExportStatus(supabase, exportId, fields) {
+  if (!exportId) return;
+  const { error } = await supabase
+    .from('replay_exports')
+    .update({ ...fields, updated_at: new Date().toISOString() })
+    .eq('id', exportId);
+
   if (error) {
-    log('warn', 'Falha ao atualizar status do replay', { replayId, error: error.message });
+    log('warn', 'Falha ao atualizar status de replay_exports', { exportId, error: error.message });
   }
+}
+
+function resolveProfileDimensions(profile) {
+  if (typeof profile === 'string' && profile.includes('720x1280')) {
+    return { width: 720, height: 1280 };
+  }
+  return { width: 1080, height: 1920 };
 }
 
 export async function processSingleJob({
   supabase,
   supabaseUrl,
   job,
+  workerId,
   jobTimeoutMs,
-  deleteRawAfterSuccess,
+  metrics,
 }) {
-  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), `fox-job-${job.id}-`));
+  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), `fox-export-${job.id}-`));
   const rawFilePath = path.join(workDir, 'raw.mp4');
-  const finalFilePath = path.join(workDir, 'final.mp4');
+  const overlayFilePath = path.join(workDir, 'overlay.png');
+  const finalFilePath = path.join(workDir, 'export.mp4');
   const startedAt = Date.now();
 
+  const { width, height } = resolveProfileDimensions(job.branding_snapshot?.export_profile);
+  const outputKey = job.output_key || job.final_path;
+
+  // Heartbeat periódico a cada 15s enquanto processa para evitar recuperação falsa
+  const heartbeatTimer = setInterval(() => {
+    supabase
+      .rpc('heartbeat_video_job', { p_job_id: job.id, p_worker_id: workerId })
+      .then(() => {})
+      .catch(() => {});
+  }, 15_000);
+
   try {
-    log('info', 'Iniciando processamento de job', {
+    log('info', 'Iniciando exportação sob demanda', {
       jobId: job.id,
+      exportId: job.export_id || null,
       replayId: job.replay_id,
-      tentativa: job.tentativas,
+      tentativa: job.attempts || job.tentativas,
       rawPath: job.raw_path,
+      outputKey,
+      resolution: `${width}x${height}`,
     });
 
-    await updateReplayStatus(supabase, job.replay_id, { status: 'processing', erro_processamento: null });
+    await updateExportStatus(supabase, job.export_id, {
+      status: 'processing',
+      error_message: null,
+    });
 
     await downloadRawVideo(supabase, job.raw_path, rawFilePath);
 
-    const overlayPaths = await generateBrandingOverlays(job.branding_snapshot, workDir);
+    // Baixa overlay pré-composto da versão; fallback para geração local se job legado
+    let overlayReady = false;
+    const overlayKey = job.branding_snapshot?.overlay_key;
+    if (overlayKey) {
+      overlayReady = await downloadOverlayCached(overlayKey, overlayFilePath).catch(() => false);
+    }
+
+    let finalOverlayPath = overlayFilePath;
+    if (!overlayReady) {
+      const generated = await generateBrandingOverlays(job.branding_snapshot, workDir);
+      finalOverlayPath = generated[0];
+    }
 
     await processVideoWithFfmpeg({
       rawFilePath,
-      overlayPaths,
+      overlayPath: finalOverlayPath,
       outputFilePath: finalFilePath,
+      width,
+      height,
       timeoutMs: jobTimeoutMs,
     });
 
-    await updateReplayStatus(supabase, job.replay_id, { status: 'validating' });
-    const meta = await validateFinalMp4(finalFilePath);
+    const meta = await validateFinalMp4(finalFilePath, {
+      expectedWidth: width,
+      expectedHeight: height,
+    });
 
-    await updateReplayStatus(supabase, job.replay_id, { status: 'uploading' });
-    const finalPublicUrl = await uploadFinalVideo(supabase, supabaseUrl, job.final_path, finalFilePath);
+    try {
+      await uploadExportVideo(supabase, supabaseUrl, outputKey, finalFilePath);
+    } catch (uploadErr) {
+      if (metrics) metrics.r2UploadFailures += 1;
+      throw uploadErr;
+    }
 
-    await updateReplayStatus(supabase, job.replay_id, {
+    await updateExportStatus(supabase, job.export_id, {
       status: 'ready',
-      video_url: finalPublicUrl,
-      video_metadata: meta,
-      erro_processamento: null,
+      output_key: outputKey,
+      file_size_bytes: meta.sizeBytes,
+      error_message: null,
     });
 
     await supabase
       .from('video_jobs')
       .update({
         status: 'completed',
+        output_key: outputKey,
         concluido_em: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
         locked_by: null,
+        worker_id: null,
         locked_at: null,
+        heartbeat_at: null,
         ultimo_erro: null,
+        error_message: null,
       })
       .eq('id', job.id);
 
-    if (deleteRawAfterSuccess) {
-      await deleteRawVideo(supabase, job.raw_path).catch((err) => {
-        log('warn', 'Não foi possível remover bruto após sucesso', { rawPath: job.raw_path, err: err.message });
-      });
+    const durationMs = Date.now() - startedAt;
+    if (metrics) {
+      metrics.completedJobs += 1;
+      metrics.totalDurationMs += durationMs;
     }
 
-    log('info', 'Job concluído com sucesso', {
+    log('info', 'Exportação concluída com sucesso', {
       jobId: job.id,
+      exportId: job.export_id || null,
       replayId: job.replay_id,
-      durationMs: Date.now() - startedAt,
+      durationMs,
       sizeBytes: meta.sizeBytes,
     });
   } catch (err) {
     const errMsg = String(err?.message || err).slice(0, 800);
-    const esgotado = job.tentativas >= (job.max_tentativas || 5);
-    const backoffSeconds = Math.min(30 * 2 ** Math.max(0, job.tentativas - 1), 900);
+    const tentativas = job.attempts || job.tentativas || 1;
+    const maxTentativas = job.max_tentativas || 5;
+    const esgotado = tentativas >= maxTentativas;
+    const backoffSeconds = Math.min(30 * 2 ** Math.max(0, tentativas - 1), 900);
     const proximaTentativa = new Date(Date.now() + backoffSeconds * 1000).toISOString();
 
-    log('error', 'Falha ao processar job', {
+    if (metrics) {
+      metrics.failedJobs += 1;
+      metrics.lastError = errMsg;
+    }
+
+    log('error', 'Falha na exportação sob demanda', {
       jobId: job.id,
+      exportId: job.export_id || null,
       replayId: job.replay_id,
-      tentativa: job.tentativas,
+      tentativa: tentativas,
       esgotado,
       err: errMsg,
     });
@@ -103,16 +167,28 @@ export async function processSingleJob({
         status: esgotado ? 'failed' : 'pending',
         proxima_tentativa_em: proximaTentativa,
         locked_by: null,
+        worker_id: null,
         locked_at: null,
+        heartbeat_at: null,
+        updated_at: new Date().toISOString(),
         ultimo_erro: errMsg,
+        error_message: errMsg,
       })
       .eq('id', job.id);
 
-    await updateReplayStatus(supabase, job.replay_id, {
-      status: esgotado ? 'failed' : 'captured',
-      erro_processamento: errMsg,
-    });
+    if (esgotado) {
+      await updateExportStatus(supabase, job.export_id, {
+        status: 'failed',
+        error_message: errMsg,
+      });
+    } else {
+      await updateExportStatus(supabase, job.export_id, {
+        status: 'pending',
+        error_message: null,
+      });
+    }
   } finally {
+    clearInterval(heartbeatTimer);
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }
