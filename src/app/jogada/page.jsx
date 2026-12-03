@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Image from 'next/image';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
-import { baixarVideoDireto } from '../../lib/videoWatermark';
 import { IconDownload, IconShare } from '@/components/icons';
 import JogadaModals from './components/JogadaModals';
 
@@ -61,9 +60,6 @@ function ConteudoJogada() {
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState(null);
     const [baixando, setBaixando] = useState(false);
-    const [progressoDownload, setProgressoDownload] = useState(0);
-    const [statusDownload, setStatusDownload] = useState('');
-    const [modalDownloadAberto, setModalDownloadAberto] = useState(false);
     const [toastMensagem, setToastMensagem] = useState(null);
     const [salvoFavorito, setSalvoFavorito] = useState(false);
     const [modalPerfilAberto, setModalPerfilAberto] = useState(false);
@@ -695,9 +691,9 @@ function ConteudoJogada() {
                 onIrParaEntrar={() => router.push(`/entrar?redirect=/jogada?id=${jogadaId}`)}
                 modalPrivacidadeAberto={modalPrivacidadeAberto}
                 setModalPrivacidadeAberto={setModalPrivacidadeAberto}
-                modalDownloadAberto={modalDownloadAberto}
-                statusDownload={statusDownload}
-                progressoDownload={progressoDownload}
+                modalDownloadAberto={false}
+                statusDownload=""
+                progressoDownload={0}
             />
         </div>
     );

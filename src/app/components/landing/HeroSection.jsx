@@ -28,14 +28,6 @@ export default function HeroSection({
   const buscaWrapperRef = useRef(null);
 
   useEffect(() => {
-    if (!termoBusca.trim()) {
-      setDropdownVisivel(false);
-      return;
-    }
-    setDropdownVisivel(true);
-  }, [termoBusca]);
-
-  useEffect(() => {
     if (!dropdownVisivel) return;
     const onPointerDown = (e) => {
       if (buscaWrapperRef.current && !buscaWrapperRef.current.contains(e.target)) {
@@ -141,7 +133,11 @@ export default function HeroSection({
                     onFocus={() => {
                       if (termoBusca.trim()) setDropdownVisivel(true);
                     }}
-                    onChange={(e) => setTermoBusca(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setTermoBusca(val);
+                      setDropdownVisivel(Boolean(val.trim()));
+                    }}
                     placeholder="Nome da arena ou cidade..."
                     aria-label="Buscar arena por nome ou cidade"
                     className="w-full h-11 pl-10 pr-11 rounded-xl bg-[#FCFBF9] border border-[#EAE8E5] text-[#111111] placeholder-[#68666B]/70 text-sm font-medium transition-all focus:outline-none focus:border-[#FF9900] focus:bg-white focus:ring-3 focus:ring-[#FF9900]/15"

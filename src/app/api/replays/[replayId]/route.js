@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
-import { autenticarUsuarioApi, extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
+import { autenticarUsuarioApi } from '@/lib/adminRouteAuth';
 import { isSuperAdmin } from '@/lib/auth';
-import { deleteR2Objects, extractR2Key, isR2Configured } from '@/lib/r2Storage';
+import { isValidUuid } from '@/lib/validators';
+import { removerArquivosReplays } from '@/lib/mediaCleanup';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,7 +40,7 @@ export async function GET(request, context) {
   if (errorResponse) return errorResponse;
 
   const { replayId } = await context.params;
-  if (!replayId || !UUID_REGEX.test(replayId)) {
+  if (!isValidUuid(replayId)) {
     return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
@@ -73,7 +74,7 @@ export async function DELETE(request, context) {
   if (errorResponse) return errorResponse;
 
   const { replayId } = await context.params;
-  if (!replayId || !UUID_REGEX.test(replayId)) {
+  if (!isValidUuid(replayId)) {
     return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
@@ -109,40 +110,15 @@ export async function DELETE(request, context) {
       .eq('id', replayId);
 
     if (errDelete) {
-      return NextResponse.json({ error: errDelete.message }, { status: 500 });
+      console.error('Erro Supabase ao excluir replay:', errDelete);
+      return NextResponse.json({ error: 'Falha ao excluir replay do banco.' }, { status: 500 });
     }
 
-    const urls = [replay.video_url, replay.raw_video_url, replay.thumbnail_url].filter(Boolean);
-    const caminhosSupabase = Array.from(
-      new Set(urls.map((u) => extrairCaminhoBucketReplays(u)).filter(Boolean))
-    );
-    const caminhosR2 = Array.from(
-      new Set([
-        ...(replay.raw_key ? [replay.raw_key] : []),
-        ...exportKeys,
-        ...urls.map((u) => extractR2Key(u)).filter(Boolean),
-      ])
-    );
-
-    let arquivosRemovidos = 0;
-    if (caminhosSupabase.length > 0) {
-      const { error: errStorage } = await supabaseAdmin.storage
-        .from('replays')
-        .remove(caminhosSupabase);
-      if (!errStorage) {
-        arquivosRemovidos += caminhosSupabase.length;
-      } else {
-        console.warn('Replay excluído do banco, mas falha parcial no Storage:', errStorage);
-      }
-    }
-
-    if (isR2Configured() && caminhosR2.length > 0) {
-      try {
-        arquivosRemovidos += await deleteR2Objects(caminhosR2);
-      } catch (errR2) {
-        console.warn('Replay excluído do banco, mas falha parcial no R2:', errR2);
-      }
-    }
+    const arquivosRemovidos = await removerArquivosReplays({
+      supabaseAdmin,
+      urls: [replay.video_url, replay.raw_video_url, replay.thumbnail_url],
+      keys: [replay.raw_key, ...exportKeys],
+    });
 
     return NextResponse.json({ ok: true, id: replayId, arquivosRemovidos });
   } catch (err) {

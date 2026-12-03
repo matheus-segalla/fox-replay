@@ -3,8 +3,8 @@ import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { extractR2Key, headR2Object, isR2Configured } from '@/lib/r2Storage';
 import { ensureArenaBrandingVersion } from '@/lib/brandingService';
+import { isValidUuid } from '@/lib/validators';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_PROFILE = 'reels_1080x1920';
 
 /**
@@ -25,7 +25,7 @@ export async function POST(request, context) {
   }
 
   const { replayId } = await context.params;
-  if (!replayId || !UUID_REGEX.test(replayId)) {
+  if (!isValidUuid(replayId)) {
     return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
@@ -280,7 +280,7 @@ export async function POST(request, context) {
  */
 export async function GET(request, context) {
   const { replayId } = await context.params;
-  if (!replayId || !UUID_REGEX.test(replayId)) {
+  if (!isValidUuid(replayId)) {
     return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
@@ -294,7 +294,7 @@ export async function GET(request, context) {
       .select('id, status, output_key, error_message, updated_at')
       .eq('replay_id', replayId);
 
-    if (exportId && UUID_REGEX.test(exportId)) {
+    if (isValidUuid(exportId)) {
       query = query.eq('id', exportId);
     } else {
       query = query.order('created_at', { ascending: false }).limit(1);

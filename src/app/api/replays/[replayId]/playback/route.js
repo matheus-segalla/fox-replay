@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { createR2SignedGetUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { verificarRateLimit } from '@/lib/rateLimit';
+import { isValidUuid } from '@/lib/validators';
 
 /**
  * GET /api/replays/[replayId]/playback
@@ -10,8 +10,20 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * associada ao replay para renderização instantânea no player HTML/CSS.
  */
 export async function GET(request, context) {
+  const rl = verificarRateLimit(request, {
+    chave: 'replay_playback_get',
+    limite: 60,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas solicitações. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
+
   const { replayId } = await context.params;
-  if (!replayId || !UUID_REGEX.test(replayId)) {
+  if (!isValidUuid(replayId)) {
     return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
@@ -95,22 +107,6 @@ export async function GET(request, context) {
       hasRawKey = Boolean(r2Key && candidateUrl?.includes('/raw/'));
     }
 
-    if (r2Key && isR2Configured()) {
-      playbackUrl = await createR2SignedGetUrl(r2Key, 1800);
-    }
-
-    let brandingVersion = null;
-    if (replay.branding_version_id) {
-      const { data: bv } = await supabaseAdmin
-        .from('arena_branding_versions')
-        .select('id, version, config, overlay_key, created_at')
-        .eq('id', replay.branding_version_id)
-        .maybeSingle();
-      brandingVersion = bv || null;
-    }
-
-    // Verifica se já existe exportação pronta para este replay
-    let exportRow = null;
     const exportProfile = 'reels_1080x1920';
     let qExp = supabaseAdmin
       .from('replay_exports')
@@ -124,10 +120,21 @@ export async function GET(request, context) {
       qExp = qExp.is('branding_version_id', null);
     }
 
-    const { data: expData, error: expErr } = await qExp.maybeSingle();
-    if (!expErr && expData) {
-      exportRow = expData;
-    }
+    const [signedPlaybackUrl, bvRes, expRes] = await Promise.all([
+      r2Key && isR2Configured() ? createR2SignedGetUrl(r2Key, 1800) : Promise.resolve(playbackUrl),
+      replay.branding_version_id
+        ? supabaseAdmin
+            .from('arena_branding_versions')
+            .select('id, version, config, overlay_key, created_at')
+            .eq('id', replay.branding_version_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      qExp.maybeSingle(),
+    ]);
+
+    playbackUrl = signedPlaybackUrl;
+    const brandingVersion = bvRes?.data || null;
+    const exportRow = !expRes?.error && expRes?.data ? expRes.data : null;
 
     const arenaObj = replay.quadras?.arenas || null;
     const snap = replay.branding_snapshot || null;

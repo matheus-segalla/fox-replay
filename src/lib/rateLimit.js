@@ -1,20 +1,41 @@
 /**
  * Rate Limiter leve em memória (janela deslizante) para proteção de rotas públicas.
- * Inclui limpeza periódica automática para evitar crescimento indefinido de memória.
+ * Inclui limpeza periódica automática e teto de buckets para evitar exaustão de memória.
  */
 
 const buckets = new Map();
+const MAX_BUCKETS = 5000;
 let ultimoExpurgo = Date.now();
 
 function extrairIpCliente(request) {
-  const xff = request.headers.get('x-forwarded-for');
-  if (xff) {
-    const primeiro = xff.split(',')[0]?.trim();
+  const vercelIp = request.headers.get('x-vercel-forwarded-for');
+  if (vercelIp) {
+    const primeiro = vercelIp.split(',')[0]?.trim();
     if (primeiro) return primeiro;
   }
+
   const realIp = request.headers.get('x-real-ip');
   if (realIp) return realIp.trim();
+
+  const xff = request.headers.get('x-forwarded-for');
+  if (xff) {
+    const partes = xff.split(',').map((s) => s.trim()).filter(Boolean);
+    if (partes.length > 0) return partes[partes.length - 1];
+  }
+
   return 'unknown';
+}
+
+function limparBucketsExpirados(agora, janelaMs) {
+  for (const [k, registros] of buckets.entries()) {
+    const ativos = registros.filter((ts) => agora - ts < janelaMs);
+    if (ativos.length === 0) {
+      buckets.delete(k);
+    } else {
+      buckets.set(k, ativos);
+    }
+  }
+  ultimoExpurgo = agora;
 }
 
 /**
@@ -26,17 +47,18 @@ function extrairIpCliente(request) {
 export function verificarRateLimit(request, { chave, limite = 10, janelaMs = 60_000 }) {
   const agora = Date.now();
 
-  // Limpeza periódica a cada 5 minutos
-  if (agora - ultimoExpurgo > 5 * 60_000) {
-    for (const [k, registros] of buckets.entries()) {
-      const ativos = registros.filter((ts) => agora - ts < janelaMs);
-      if (ativos.length === 0) {
+  if (agora - ultimoExpurgo > 5 * 60_000 || buckets.size > MAX_BUCKETS) {
+    limparBucketsExpirados(agora, janelaMs);
+    if (buckets.size > MAX_BUCKETS) {
+      // Remove os mais antigos caso ainda exceda o teto sob ataque
+      const excesso = buckets.size - MAX_BUCKETS;
+      let removidos = 0;
+      for (const k of buckets.keys()) {
         buckets.delete(k);
-      } else {
-        buckets.set(k, ativos);
+        removidos += 1;
+        if (removidos >= excesso) break;
       }
     }
-    ultimoExpurgo = agora;
   }
 
   const ip = extrairIpCliente(request);

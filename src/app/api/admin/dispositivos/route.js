@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import { isValidUuid } from '@/lib/validators';
 
 function validarUrlRtsp(url) {
   if (!url) return true;
@@ -20,8 +21,8 @@ export async function PATCH(request) {
   try {
     const body = await request.json().catch(() => null);
     const id = (body?.id || '').trim();
-    if (!id) {
-      return NextResponse.json({ error: 'ID do dispositivo é obrigatório.' }, { status: 400 });
+    if (!isValidUuid(id)) {
+      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
     const cameraUrl = typeof body?.camera_url === 'string' ? body.camera_url.trim() || null : null;
@@ -41,7 +42,8 @@ export async function PATCH(request) {
       .single();
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      console.error('Erro Supabase em PATCH /api/admin/dispositivos:', error);
+      return NextResponse.json({ error: 'Falha ao atualizar dispositivo.' }, { status: 400 });
     }
 
     return NextResponse.json({ dispositivo: data });
@@ -70,7 +72,8 @@ export async function DELETE(request) {
     const { error } = await supabaseAdmin.from('dispositivos').delete().eq('id', id);
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
+      console.error('Erro Supabase em PATCH /api/admin/dispositivos:', error);
+      return NextResponse.json({ error: 'Falha ao atualizar dispositivo.' }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true });

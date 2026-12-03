@@ -1,15 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { compararSeguro } from '@/lib/totemAuth';
-import { deleteR2Objects, extractR2Key, isR2Configured } from '@/lib/r2Storage';
-
-function extrairCaminhoBucket(publicUrl) {
-  if (!publicUrl || typeof publicUrl !== 'string') return null;
-  const marcador = '/storage/v1/object/public/replays/';
-  const idx = publicUrl.indexOf(marcador);
-  if (idx === -1) return null;
-  return decodeURIComponent(publicUrl.slice(idx + marcador.length).split('?')[0]);
-}
+import { removerArquivosReplays } from '@/lib/mediaCleanup';
 
 async function executarExpurgo(request) {
   const cronSecret = process.env.CRON_SECRET;
@@ -40,45 +32,21 @@ async function executarExpurgo(request) {
     const listaRemovidos = Array.isArray(removidos) ? removidos : [];
 
     // 2. Remove arquivos .mp4 (originais + exportações) e .jpg do Supabase Storage e/ou Cloudflare R2
-    const caminhosSupabase = new Set();
-    const caminhosR2 = new Set();
-
+    const urls = [];
+    const keys = [];
     for (const item of listaRemovidos) {
-      if (item.raw_key) caminhosR2.add(item.raw_key);
+      if (item.raw_key) keys.push(item.raw_key);
       if (Array.isArray(item.export_keys)) {
-        for (const ek of item.export_keys) {
-          if (ek) caminhosR2.add(ek);
-        }
+        keys.push(...item.export_keys);
       }
-      for (const urlCampo of [item.video_url, item.raw_video_url, item.thumbnail_url]) {
-        const pathSupa = extrairCaminhoBucket(urlCampo);
-        if (pathSupa) caminhosSupabase.add(pathSupa);
-        const pathR2 = extractR2Key(urlCampo);
-        if (pathR2) caminhosR2.add(pathR2);
-      }
+      urls.push(item.video_url, item.raw_video_url, item.thumbnail_url);
     }
 
-    const caminhosStorage = Array.from(caminhosSupabase);
-    let arquivosRemovidosStorage = 0;
-    for (let i = 0; i < caminhosStorage.length; i += 100) {
-      const lote = caminhosStorage.slice(i, i + 100);
-      const { error: errStorage } = await supabaseAdmin.storage
-        .from('replays')
-        .remove(lote);
-      if (!errStorage) {
-        arquivosRemovidosStorage += lote.length;
-      } else {
-        console.error('Erro ao remover lote do Storage:', errStorage);
-      }
-    }
-
-    if (isR2Configured() && caminhosR2.size > 0) {
-      try {
-        arquivosRemovidosStorage += await deleteR2Objects(Array.from(caminhosR2));
-      } catch (errR2) {
-        console.error('Erro ao remover lote do R2:', errR2);
-      }
-    }
+    const arquivosRemovidosStorage = await removerArquivosReplays({
+      supabaseAdmin,
+      urls,
+      keys,
+    });
 
     // 3. Limpa sessões antigas de pareamento expiradas (> 24h) e jobs concluídos (> 7 dias)
     const limitePareamento = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();

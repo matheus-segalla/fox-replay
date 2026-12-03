@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { createR2SignedDownloadUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { verificarRateLimit } from '@/lib/rateLimit';
+import { isValidUuid } from '@/lib/validators';
 
 /**
  * GET /api/replays/[replayId]/download?exportId=...
@@ -11,8 +11,20 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * Mantém compatibilidade com replays legados pré-V6 que não possuem `raw_key`.
  */
 export async function GET(request, context) {
+  const rl = verificarRateLimit(request, {
+    chave: 'replay_download_get',
+    limite: 30,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas solicitações de download. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
+
   const { replayId } = await context.params;
-  if (!replayId || !UUID_REGEX.test(replayId)) {
+  if (!isValidUuid(replayId)) {
     return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
@@ -41,7 +53,7 @@ export async function GET(request, context) {
       .select('id, status, output_key')
       .eq('replay_id', replay.id);
 
-    if (exportId && UUID_REGEX.test(exportId)) {
+    if (isValidUuid(exportId)) {
       qExp = qExp.eq('id', exportId);
     } else if (replay.branding_version_id) {
       qExp = qExp.eq('branding_version_id', replay.branding_version_id).eq('export_profile', 'reels_1080x1920');
