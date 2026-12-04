@@ -535,7 +535,7 @@ function ConteudoJogada() {
                         {/* Logos sem fundo sobrepostas apenas no topo quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
                         {!jaTemMarcasNoVideo && (
                         <>
-                        <div className="absolute inset-x-0 top-[2.5%] h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10">
+                        <div className="absolute inset-x-0 top-[14%] h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10">
                             <Image
                                 src="/images/logo-fox-escudo.png"
                                 alt="Fox Replay"

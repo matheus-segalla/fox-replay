@@ -82,8 +82,8 @@ function buildBaseSvg({ arenaNome, hasArenaLogo }) {
   const arenaPill = hasArenaLogo
     ? ''
     : `
-      <rect x="430" y="60" width="266" height="72" rx="18" fill="#000000" fill-opacity="0.65" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2" />
-      <text x="563" y="103" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="900">${safeArena}</text>
+      <rect x="430" y="204" width="266" height="72" rx="18" fill="#000000" fill-opacity="0.65" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2" />
+      <text x="563" y="247" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="900">${safeArena}</text>
     `;
 
   return Buffer.from(`
@@ -128,7 +128,7 @@ export async function generateBrandingOverlays(brandingSnapshot, workDir) {
   const composites = [];
 
   if (foxPng) {
-    composites.push({ input: foxPng, left: 24, top: 36 });
+    composites.push({ input: foxPng, left: 24, top: 180 });
   }
 
   if (arenaPng) {
@@ -138,7 +138,7 @@ export async function generateBrandingOverlays(brandingSnapshot, workDir) {
     composites.push({
       input: arenaPng,
       left: Math.max(24, WIDTH - 24 - w),
-      top: Math.round(32 + (128 - h) / 2),
+      top: Math.round(176 + (128 - h) / 2),
     });
   }
 
