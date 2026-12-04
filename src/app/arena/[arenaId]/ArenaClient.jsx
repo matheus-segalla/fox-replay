@@ -240,7 +240,7 @@ function ConteudoPortalArena() {
                 const [resArena, resQuadras] = await Promise.all([
                     supabase
                         .from('arenas')
-                        .select('id, nome, cidade, estado, logo_url, foto_url, patrocinadores')
+                        .select('*')
                         .eq('id', arenaId)
                         .single(),
                     supabase
