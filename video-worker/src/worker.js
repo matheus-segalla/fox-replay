@@ -44,11 +44,10 @@ export async function processSingleJob({
   const outputKey = job.output_key || job.final_path;
 
   // Heartbeat periódico a cada 15s enquanto processa para evitar recuperação falsa
-  const heartbeatTimer = setInterval(() => {
-    supabase
-      .rpc('heartbeat_video_job', { p_job_id: job.id, p_worker_id: workerId })
-      .then(() => {})
-      .catch(() => {});
+  const heartbeatTimer = setInterval(async () => {
+    try {
+      await supabase.rpc('heartbeat_video_job', { p_job_id: job.id, p_worker_id: workerId });
+    } catch {}
   }, 15_000);
 
   try {

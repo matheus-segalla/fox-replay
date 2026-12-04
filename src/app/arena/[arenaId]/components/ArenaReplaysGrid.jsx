@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ReplayThumbnail from '@/components/ReplayThumbnail';
-import { IconDownload, IconShare, IconPlay, IconRefresh } from '@/components/icons';
+import { IconPlay, IconRefresh } from '@/components/icons';
 
 function IconClock({ className = 'w-3 h-3' }) {
   return (
@@ -28,8 +28,6 @@ export default function ArenaReplaysGrid({
   carregandoReplays,
   replaysFiltrados,
   redefinirFiltros,
-  abrirDownloadComMarcas,
-  compartilharLance,
   totalPaginas,
   paginaAtual,
   tamanhoPagina,
@@ -117,25 +115,6 @@ export default function ArenaReplaysGrid({
                       </div>
                     )}
                   </div>
-                </div>
-
-                <div className="p-3 bg-white grid grid-cols-2 gap-2 border-t border-zinc-100">
-                  <button
-                    onClick={(e) => abrirDownloadComMarcas(e, replay.id)}
-                    title="Baixar vídeo 9:16 com marca da arena e patrocinadores"
-                    className="py-3 px-3 bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-sm active:scale-95 flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
-                  >
-                    <span>Baixar</span>
-                    <IconDownload className="w-3.5 h-3.5" />
-                  </button>
-
-                  <button
-                    onClick={(e) => compartilharLance(e, replay.id, nomeQuadra)}
-                    className="py-3 px-3 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 text-zinc-700 font-bold text-xs uppercase tracking-wider rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
-                  >
-                    <span>Compartilhar</span>
-                    <IconShare className="w-3.5 h-3.5" />
-                  </button>
                 </div>
               </div>
             );

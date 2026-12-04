@@ -57,13 +57,13 @@ async function executarExpurgo(request) {
       .select('id');
 
     const limiteJobs = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    await supabaseAdmin
-      .from('video_jobs')
-      .delete()
-      .in('status', ['completed', 'failed'])
-      .lt('criado_em', limiteJobs)
-      .then(() => {})
-      .catch(() => {});
+    try {
+      await supabaseAdmin
+        .from('video_jobs')
+        .delete()
+        .in('status', ['completed', 'failed'])
+        .lt('criado_em', limiteJobs);
+    } catch {}
 
     return NextResponse.json({
       ok: true,

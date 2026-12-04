@@ -66,12 +66,32 @@ function ConteudoPortalArena() {
     const [totalReplays, setTotalReplays] = useState(0);
     const [carregando, setCarregando] = useState(true);
     const [carregandoReplays, setCarregandoReplays] = useState(false);
-    const [paginaAtual, setPaginaAtual] = useState(1);
     const [erroArena, setErroArena] = useState(false);
     const feedTopRef = useRef(null);
 
-    // Estados de Filtro
-    const [quadraAtiva, setQuadraAtiva] = useState(searchParams.get('quadra') || 'todas');
+    const lerFiltrosSalvos = () => {
+        if (typeof window === 'undefined' || !arenaId) return {};
+        try {
+            const raw = sessionStorage.getItem(`fox_filtros_arena_${arenaId}`);
+            return raw ? JSON.parse(raw) : {};
+        } catch {
+            return {};
+        }
+    };
+
+    // Estados de Filtro (prioriza URL e restaura de sessionStorage ao voltar de /jogada)
+    const [quadraAtiva, setQuadraAtiva] = useState(() => {
+        const urlQ = searchParams.get('quadra');
+        if (urlQ) return urlQ;
+        return lerFiltrosSalvos().quadra || 'todas';
+    });
+
+    const [paginaAtual, setPaginaAtual] = useState(() => {
+        const urlPag = parseInt(searchParams.get('pagina') || '', 10);
+        if (!Number.isNaN(urlPag) && urlPag >= 1) return urlPag;
+        const salvoPag = parseInt(lerFiltrosSalvos().pagina || '', 10);
+        return !Number.isNaN(salvoPag) && salvoPag >= 1 ? salvoPag : 1;
+    });
 
     // Helper para identificar a quadra selecionada
     const quadraSelecionadaObj = useMemo(() => {
@@ -107,8 +127,46 @@ function ConteudoPortalArena() {
         return `${ano}-${mes}-${dia}`;
     }, []);
 
-    const [dataFiltro, setDataFiltro] = useState(hojeStr);
-    const [periodoFiltro, setPeriodoFiltro] = useState('todos'); // 'todos' ou hora exata '6', '7', ... '23'
+    const [dataFiltro, setDataFiltro] = useState(() => {
+        const urlData = searchParams.get('data');
+        if (urlData && /^\d{4}-\d{2}-\d{2}$/.test(urlData)) return urlData;
+        const salvoData = lerFiltrosSalvos().data;
+        if (salvoData && /^\d{4}-\d{2}-\d{2}$/.test(salvoData)) return salvoData;
+        return hojeStr;
+    });
+    const [periodoFiltro, setPeriodoFiltro] = useState(() => {
+        const urlHora = searchParams.get('hora');
+        if (urlHora) return urlHora;
+        return lerFiltrosSalvos().hora || 'todos';
+    }); // 'todos' ou hora exata '6', '7', ... '23'
+
+    // Sincroniza filtros na URL e em sessionStorage para preservar estado ao voltar de /jogada
+    useEffect(() => {
+        if (!arenaId || typeof window === 'undefined') return;
+        try {
+            sessionStorage.setItem(
+                `fox_filtros_arena_${arenaId}`,
+                JSON.stringify({
+                    quadra: quadraAtiva,
+                    data: dataFiltro,
+                    hora: periodoFiltro,
+                    pagina: paginaAtual,
+                })
+            );
+        } catch {}
+
+        const paramsUrl = new URLSearchParams();
+        if (quadraAtiva && quadraAtiva !== 'todas') paramsUrl.set('quadra', quadraAtiva);
+        if (dataFiltro && dataFiltro !== hojeStr) paramsUrl.set('data', dataFiltro);
+        if (periodoFiltro && periodoFiltro !== 'todos') paramsUrl.set('hora', periodoFiltro);
+        if (paginaAtual > 1) paramsUrl.set('pagina', String(paginaAtual));
+
+        const qs = paramsUrl.toString();
+        const novaUrl = qs ? `/arena/${arenaId}?${qs}` : `/arena/${arenaId}`;
+        if (`${window.location.pathname}${window.location.search}` !== novaUrl) {
+            window.history.replaceState(null, '', novaUrl);
+        }
+    }, [arenaId, quadraAtiva, dataFiltro, periodoFiltro, paginaAtual, hojeStr]);
     const [toastMensagem, setToastMensagem] = useState(null);
     const [calendarioAberto, setCalendarioAberto] = useState(false);
     const [menuHoraAberto, setMenuHoraAberto] = useState(false);
@@ -175,18 +233,29 @@ function ConteudoPortalArena() {
         setTimeout(() => setToastMensagem(null), 3000);
     };
 
-    // 1. Carrega dados básicos da Arena e suas Quadras
+    // 1. Carrega dados básicos da Arena e suas Quadras em paralelo
     useEffect(() => {
         async function carregarArenaEQuadras() {
             try {
-                const { data: dadosArena, error: errA } = await supabase
-                    .from('arenas')
-                    .select('*')
-                    .eq('id', arenaId)
-                    .single();
+                const [resArena, resQuadras] = await Promise.all([
+                    supabase
+                        .from('arenas')
+                        .select('id, nome, cidade, estado, logo_url, foto_url, patrocinadores')
+                        .eq('id', arenaId)
+                        .single(),
+                    supabase
+                        .from('quadras')
+                        .select('id, nome, status, foto_url')
+                        .eq('arena_id', arenaId)
+                        .order('nome', { ascending: true }),
+                ]);
 
-                if (errA) throw errA;
+                if (resArena.error) throw resArena.error;
+                if (resQuadras.error) throw resQuadras.error;
+
+                const dadosArena = resArena.data;
                 setArena(dadosArena);
+                setQuadras(resQuadras.data || []);
 
                 // Salva no localStorage como última arena visitada
                 try {
@@ -197,15 +266,6 @@ function ConteudoPortalArena() {
                         estado: dadosArena.estado
                     }));
                 } catch (e) {}
-
-                const { data: dadosQuadras, error: errQ } = await supabase
-                    .from('quadras')
-                    .select('id, nome, status, foto_url')
-                    .eq('arena_id', arenaId)
-                    .order('nome', { ascending: true });
-
-                if (errQ) throw errQ;
-                setQuadras(dadosQuadras || []);
 
             } catch (error) {
                 console.error('Erro ao carregar arena:', error);

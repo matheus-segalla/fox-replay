@@ -80,10 +80,21 @@ function ConteudoJogada() {
         const el = playerContainerRef.current;
         if (!el) return;
         try {
-            if (document.fullscreenElement) {
-                await document.exitFullscreen();
+            if (document.fullscreenElement || document.webkitFullscreenElement) {
+                if (document.exitFullscreen) {
+                    await document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                }
             } else if (el.requestFullscreen) {
                 await el.requestFullscreen();
+            } else if (el.webkitRequestFullscreen) {
+                el.webkitRequestFullscreen();
+            } else {
+                const videoEl = document.getElementById('video-lance-player');
+                if (videoEl?.webkitEnterFullscreen) {
+                    videoEl.webkitEnterFullscreen();
+                }
             }
         } catch {}
     };
@@ -388,7 +399,21 @@ function ConteudoJogada() {
 
     const voltarParaArena = () => {
         if (dados?.arenaId) {
-            router.push(`/arena/${dados.arenaId}`);
+            let destino = `/arena/${dados.arenaId}`;
+            try {
+                const raw = sessionStorage.getItem(`fox_filtros_arena_${dados.arenaId}`);
+                if (raw) {
+                    const f = JSON.parse(raw);
+                    const params = new URLSearchParams();
+                    if (f.quadra && f.quadra !== 'todas') params.set('quadra', f.quadra);
+                    if (f.data) params.set('data', f.data);
+                    if (f.hora && f.hora !== 'todos') params.set('hora', f.hora);
+                    if (f.pagina && f.pagina > 1) params.set('pagina', String(f.pagina));
+                    const qs = params.toString();
+                    if (qs) destino = `${destino}?${qs}`;
+                }
+            } catch {}
+            router.push(destino);
         } else {
             router.push('/');
         }
