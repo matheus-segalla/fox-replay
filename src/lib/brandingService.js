@@ -29,18 +29,18 @@ export function buildArenaBrandingConfig(arena) {
     resolution: { width: WIDTH, height: HEIGHT },
     fox_logo: {
       enabled: true,
-      top_pct: 14,
+      top_pct: 11.5,
       left_px: 36,
-      top_px: 268,
+      top_px: 220,
       size_px: 176,
       opacity: 1,
     },
     arena_logo: {
       name: arena?.nome || 'Arena Parceira',
       url: arena?.logo_url || null,
-      top_pct: 14,
+      top_pct: 11.5,
       right_px: 36,
-      top_px: 268,
+      top_px: 220,
       max_width_px: 390,
       max_height_px: 176,
       opacity: 1,
@@ -97,7 +97,7 @@ export async function generateOverlayPng1080x1920(config) {
     composites.push({
       input: foxPng,
       left: config?.fox_logo?.left_px ?? 36,
-      top: config?.fox_logo?.top_px ?? 268,
+      top: config?.fox_logo?.top_px ?? 220,
     });
   }
 
@@ -105,7 +105,7 @@ export async function generateOverlayPng1080x1920(config) {
     const meta = await sharp(arenaPng).metadata();
     const w = meta.width || 180;
     const h = meta.height || 176;
-    const arenaTop = config?.arena_logo?.top_px ?? 268;
+    const arenaTop = config?.arena_logo?.top_px ?? 220;
     composites.push({
       input: arenaPng,
       left: Math.max(36, WIDTH - (config?.arena_logo?.right_px ?? 36) - w),
@@ -119,8 +119,8 @@ export async function generateOverlayPng1080x1920(config) {
   const arenaPill = arenaPng
     ? ''
     : `
-      <rect x="644" y="304" width="400" height="108" rx="26" fill="#000000" fill-opacity="0.65" stroke="#ffffff" stroke-opacity="0.22" stroke-width="3" />
-      <text x="844" y="369" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="900">${safeArena}</text>
+      <rect x="644" y="256" width="400" height="108" rx="26" fill="#000000" fill-opacity="0.65" stroke="#ffffff" stroke-opacity="0.22" stroke-width="3" />
+      <text x="844" y="321" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="900">${safeArena}</text>
     `;
 
   const baseSvg = Buffer.from(`

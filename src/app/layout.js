@@ -90,6 +90,10 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="pt-BR" className="min-h-full scroll-smooth">
+      <head>
+        <link rel="preconnect" href="https://pub-ec7ebae098ab4ace83cad22be6d4b711.r2.dev" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://pub-ec7ebae098ab4ace83cad22be6d4b711.r2.dev" />
+      </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-dvh bg-[#0d0d0d] text-white`}>
         <NavigationProgress />
         {children}

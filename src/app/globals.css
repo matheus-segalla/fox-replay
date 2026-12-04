@@ -35,6 +35,10 @@ video:-webkit-full-screen {
   background-color: #000000;
 }
 
+.fox-video-no-native-fs::-webkit-media-controls-fullscreen-button {
+  display: none !important;
+}
+
 body {
   background-color: var(--color-bg-main);
   color: #ffffff;

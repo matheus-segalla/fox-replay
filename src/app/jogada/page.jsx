@@ -65,16 +65,23 @@ function ConteudoJogada() {
     const [modalPerfilAberto, setModalPerfilAberto] = useState(false);
     const [modalPrivacidadeAberto, setModalPrivacidadeAberto] = useState(false);
     const [emTelaCheia, setEmTelaCheia] = useState(false);
+    const [telaCheiaSimulada, setTelaCheiaSimulada] = useState(false);
     const [exportState, setExportState] = useState(null);
     const playerContainerRef = useRef(null);
 
     useEffect(() => {
         const onFsChange = () => {
-            setEmTelaCheia(Boolean(document.fullscreenElement));
+            setEmTelaCheia(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
         };
         document.addEventListener('fullscreenchange', onFsChange);
-        return () => document.removeEventListener('fullscreenchange', onFsChange);
+        document.addEventListener('webkitfullscreenchange', onFsChange);
+        return () => {
+            document.removeEventListener('fullscreenchange', onFsChange);
+            document.removeEventListener('webkitfullscreenchange', onFsChange);
+        };
     }, []);
+
+    const estaEmTelaCheia = emTelaCheia || telaCheiaSimulada;
 
     const alternarTelaCheia = async () => {
         const el = playerContainerRef.current;
@@ -86,17 +93,23 @@ function ConteudoJogada() {
                 } else if (document.webkitExitFullscreen) {
                     document.webkitExitFullscreen();
                 }
-            } else if (el.requestFullscreen) {
+                return;
+            }
+            if (telaCheiaSimulada) {
+                setTelaCheiaSimulada(false);
+                return;
+            }
+            if (el.requestFullscreen) {
                 await el.requestFullscreen();
             } else if (el.webkitRequestFullscreen) {
                 el.webkitRequestFullscreen();
             } else {
-                const videoEl = document.getElementById('video-lance-player');
-                if (videoEl?.webkitEnterFullscreen) {
-                    videoEl.webkitEnterFullscreen();
-                }
+                // Fallback universal (ex.: iPhone Safari) mantendo vídeo + logos juntos
+                setTelaCheiaSimulada(true);
             }
-        } catch {}
+        } catch {
+            setTelaCheiaSimulada((prev) => !prev);
+        }
     };
 
     const exibirToast = (msg) => {
@@ -289,17 +302,18 @@ function ConteudoJogada() {
                     exibirToast(payload.errorMessage || 'Falha ao exportar vídeo. Tente novamente.');
                 }
             } catch {}
-        }, 2500);
+        }, 1200);
 
         return () => clearInterval(timer);
     }, [dados?.id, dados?.nomeArena, exportState]);
 
-    // Fecha modais ao pressionar Escape
+    // Fecha modais e tela cheia simulada ao pressionar Escape
     useEffect(() => {
         const onKeyDown = (e) => {
             if (e.key === 'Escape') {
                 setModalPerfilAberto(false);
                 setModalPrivacidadeAberto(false);
+                setTelaCheiaSimulada(false);
             }
         };
         window.addEventListener('keydown', onKeyDown);
@@ -462,8 +476,8 @@ function ConteudoJogada() {
 
     const exportando =
         baixando || exportState?.status === 'pending' || exportState?.status === 'processing';
-    const emProcessamento = exportState?.status === 'pending' || exportState?.status === 'processing';
     const jaTemMarcasNoVideo = Boolean(dados?.videoUrl?.includes('/final/'));
+    const topLogoPct = dados?.brandingVersion?.config?.fox_logo?.top_pct ?? 11.5;
 
     return (
         <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans p-4 pb-14 flex flex-col items-center relative overflow-x-hidden safe-pb">
@@ -535,22 +549,26 @@ function ConteudoJogada() {
                         )}
                     </div>
 
-                    {/* PRÉ-VISUALIZAÇÃO REELS 9:16 TELA CHEIA (ZERO ZOOM INDEVIDO + LOGOS SOBREPOSTAS) */}
+                    {/* PRÉ-VISUALIZAÇÃO REELS 9:16 TELA CHEIA UNIVERSAL (ZERO ZOOM INDEVIDO + LOGOS SOBREPOSTAS) */}
                     <div
                         ref={playerContainerRef}
                         className={`${
-                            emTelaCheia
+                            telaCheiaSimulada
+                                ? 'fixed inset-0 z-50 w-full h-dvh rounded-none border-0 flex items-center justify-center bg-black p-2 safe-pt safe-pb'
+                                : emTelaCheia
                                 ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex items-center justify-center bg-black'
                                 : 'max-w-[330px] sm:max-w-[360px] max-h-[58dvh] sm:max-h-none mx-auto w-auto sm:w-full aspect-[9/16] rounded-2xl border border-zinc-800 shadow-lg bg-zinc-950'
                         } overflow-hidden relative`}
                     >
-                        <div className={emTelaCheia ? 'h-full max-w-full aspect-[9/16] relative mx-auto' : 'w-full h-full relative'}>
+                        <div className={estaEmTelaCheia ? 'h-full max-w-full aspect-[9/16] relative mx-auto' : 'w-full h-full relative'}>
                         <video
                             id="video-lance-player"
                             src={dados?.videoUrl}
                             poster={dados?.thumbnailUrl || undefined}
-                            preload="metadata"
-                            className="w-full h-full object-contain object-center"
+                            preload="auto"
+                            className={`w-full h-full object-contain object-center ${
+                                !jaTemMarcasNoVideo ? 'fox-video-no-native-fs' : ''
+                            }`}
                             controls
                             controlsList={jaTemMarcasNoVideo ? 'nodownload' : 'nodownload nofullscreen'}
                             playsInline
@@ -560,7 +578,10 @@ function ConteudoJogada() {
                         {/* Logos sem fundo sobrepostas apenas no topo quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
                         {!jaTemMarcasNoVideo && (
                         <>
-                        <div className="absolute inset-x-0 top-[14%] h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10">
+                        <div
+                            className="absolute inset-x-0 h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10"
+                            style={{ top: `${topLogoPct}%` }}
+                        >
                             <Image
                                 src="/images/logo-fox-escudo.png"
                                 alt="Fox Replay"
@@ -590,11 +611,11 @@ function ConteudoJogada() {
                         <button
                             type="button"
                             onClick={alternarTelaCheia}
-                            aria-label={emTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
-                            title={emTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
-                            className="absolute right-2.5 bottom-14 z-20 w-9 h-9 rounded-xl bg-black/65 hover:bg-black/85 text-white border border-white/20 flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                            aria-label={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
+                            title={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
+                            className="absolute right-2.5 bottom-14 z-20 w-9 h-9 rounded-xl bg-black/70 hover:bg-black/90 text-white border border-white/25 flex items-center justify-center transition-all active:scale-95 cursor-pointer shadow-md"
                         >
-                            {emTelaCheia ? (
+                            {estaEmTelaCheia ? (
                                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
                                 </svg>
