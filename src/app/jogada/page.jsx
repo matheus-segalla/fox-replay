@@ -415,6 +415,7 @@ function ConteudoJogada() {
         if (dados?.arenaId) {
             let destino = `/arena/${dados.arenaId}`;
             try {
+                sessionStorage.setItem('fox_voltando_jogada', '1');
                 const raw = sessionStorage.getItem(`fox_filtros_arena_${dados.arenaId}`);
                 if (raw) {
                     const f = JSON.parse(raw);

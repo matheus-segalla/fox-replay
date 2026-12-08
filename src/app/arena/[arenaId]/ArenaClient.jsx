@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
 import Image from 'next/image';
@@ -8,6 +8,16 @@ import { IconMapPin, IconRefresh } from '@/components/icons';
 import ArenaReplaysGrid from './components/ArenaReplaysGrid';
 
 const TAMANHO_PAGINA = 12;
+
+function dataDentroDaJanela5Dias(ymd, hojeStr) {
+    if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
+    const [a, m, d] = ymd.split('-').map(Number);
+    const alvo = new Date(a, m - 1, d);
+    const [ah, mh, dh] = hojeStr.split('-').map(Number);
+    const hoje = new Date(ah, mh - 1, dh);
+    const diffDias = Math.round((hoje.getTime() - alvo.getTime()) / (24 * 60 * 60 * 1000));
+    return diffDias >= 0 && diffDias < 5;
+}
 
 function IconCalendar({ className = "w-3.5 h-3.5" }) {
     return (
@@ -72,6 +82,9 @@ function ConteudoPortalArena() {
     const lerFiltrosSalvos = () => {
         if (typeof window === 'undefined' || !arenaId) return {};
         try {
+            // Só restaura filtros de sessionStorage quando estiver voltando da página /jogada
+            const voltandoDeJogada = sessionStorage.getItem('fox_voltando_jogada') === '1';
+            if (!voltandoDeJogada) return {};
             const raw = sessionStorage.getItem(`fox_filtros_arena_${arenaId}`);
             return raw ? JSON.parse(raw) : {};
         } catch {
@@ -79,7 +92,7 @@ function ConteudoPortalArena() {
         }
     };
 
-    // Estados de Filtro (prioriza URL e restaura de sessionStorage ao voltar de /jogada)
+    // Estados de Filtro (URL tem prioridade; sessionStorage só vale ao voltar de /jogada)
     const [quadraAtiva, setQuadraAtiva] = useState(() => {
         const urlQ = searchParams.get('quadra');
         if (urlQ) return urlQ;
@@ -129,9 +142,9 @@ function ConteudoPortalArena() {
 
     const [dataFiltro, setDataFiltro] = useState(() => {
         const urlData = searchParams.get('data');
-        if (urlData && /^\d{4}-\d{2}-\d{2}$/.test(urlData)) return urlData;
+        if (dataDentroDaJanela5Dias(urlData, hojeStr)) return urlData;
         const salvoData = lerFiltrosSalvos().data;
-        if (salvoData && /^\d{4}-\d{2}-\d{2}$/.test(salvoData)) return salvoData;
+        if (dataDentroDaJanela5Dias(salvoData, hojeStr)) return salvoData;
         return hojeStr;
     });
     const [periodoFiltro, setPeriodoFiltro] = useState(() => {
@@ -139,6 +152,13 @@ function ConteudoPortalArena() {
         if (urlHora) return urlHora;
         return lerFiltrosSalvos().hora || 'todos';
     }); // 'todos' ou hora exata '6', '7', ... '23'
+
+    // Consome flag de retorno de /jogada após inicializar os filtros
+    useEffect(() => {
+        try {
+            sessionStorage.removeItem('fox_voltando_jogada');
+        } catch {}
+    }, []);
 
     // Sincroniza filtros na URL e em sessionStorage para preservar estado ao voltar de /jogada
     useEffect(() => {
