@@ -90,7 +90,17 @@ sudo chown -R "$TARGET_USER:$TARGET_USER" "$AUTOSTART_DIR"
 sudo systemctl daemon-reload
 sudo systemctl enable foxreplay.service
 
-# 10. Rede isolada eth0 para câmera IP direta (Plug & Play: Pi = 192.168.4.1, Câmera = 192.168.4.137)
+# 10. Desabilita economia de energia do Wi-Fi (evita wlan0 dormir após queda do roteador)
+if [ -d /etc/NetworkManager/conf.d ]; then
+  cat <<EOF | sudo tee /etc/NetworkManager/conf.d/wifi-powersave-off.conf >/dev/null
+[connection]
+wifi.powersave = 2
+EOF
+  sudo systemctl reload NetworkManager >/dev/null 2>&1 || true
+fi
+sudo iwconfig wlan0 power off >/dev/null 2>&1 || true
+
+# 11. Rede isolada eth0 para câmera IP direta (Plug & Play: Pi = 192.168.4.1, Câmera = 192.168.4.137)
 # Configurado SEM gateway padrão no eth0 para manter a internet 100% no Wi-Fi (wlan0)
 echo "🌐 Configurando rede isolada eth0 (192.168.4.1/24 sem gateway) para câmera direta..."
 if command -v nmcli >/dev/null 2>&1 && systemctl is-active --quiet NetworkManager; then

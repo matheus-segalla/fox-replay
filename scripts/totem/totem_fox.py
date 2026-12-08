@@ -455,8 +455,18 @@ class TotemFox:
                 self.registrar_evento("sistema", f"Erro no watchdog da câmera: {err}")
                 time.sleep(5)
 
+    def _tentar_recuperar_rede(self):
+        """Tenta reativar o Wi-Fi (wlan0) caso a internet caia e não volte automaticamente."""
+        try:
+            subprocess.run(["iwconfig", "wlan0", "power", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+            subprocess.run(["nmcli", "device", "connect", "wlan0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+            print("🌐 [REDE] Tentativa de reconexão do wlan0 executada.")
+        except Exception:
+            pass
+
     def enviar_heartbeat(self):
         """Reporta saúde em tempo real ao NOC (/api/totem/heartbeat) e sincroniza RTSP/pausa."""
+        falhas_rede_consecutivas = 0
         while self.executando:
             try:
                 if self.token_autenticacao:
@@ -488,6 +498,7 @@ class TotemFox:
                             timeout=10,
                         )
                         if res.status_code == 200:
+                            falhas_rede_consecutivas = 0
                             if lote_eventos:
                                 with self.lock_eventos:
                                     self.fila_eventos = self.fila_eventos[len(lote_eventos):]
@@ -520,8 +531,11 @@ class TotemFox:
                             print(f"⚠️ [HEARTBEAT] {msg_http}")
                             self.registrar_evento("heartbeat", msg_http, nivel="error")
                     except Exception as err:
+                        falhas_rede_consecutivas += 1
                         print("⚠️ [HEARTBEAT] Sem resposta do NOC:", err)
                         self.registrar_evento("heartbeat", f"Sem resposta do NOC: {err}", nivel="warn")
+                        if falhas_rede_consecutivas >= 3 and falhas_rede_consecutivas % 3 == 0:
+                            self._tentar_recuperar_rede()
             except Exception as err_loop:
                 print(f"⚠️ [HEARTBEAT] Erro inesperado no loop de heartbeat: {err_loop}")
             time.sleep(60)
@@ -823,23 +837,40 @@ class TotemFox:
         """Reenvia automaticamente lances salvos durante quedas de internet."""
         while self.executando:
             time.sleep(30)
-            if not self.token_autenticacao:
-                continue
+            try:
+                if not self.token_autenticacao:
+                    continue
 
-            self.fila_offline_dir.mkdir(parents=True, exist_ok=True)
-            pendentes = sorted(self.fila_offline_dir.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
-            for video_pendente in pendentes:
-                thumb_pendente = video_pendente.with_suffix(".jpg")
-                try:
-                    id_replay = self._enviar_para_nuvem(
-                        video_pendente,
-                        thumb_pendente if thumb_pendente.exists() else None,
-                    )
-                    print(f"☁️ [FILA OFFLINE] Replay sincronizado com sucesso! ID: {id_replay}")
-                    self._remover_arquivos_locais(video_pendente, thumb_pendente)
-                except Exception as err:
-                    print(f"⏳ [FILA OFFLINE] Ainda sem conexão ({err}). Nova tentativa em 30s.")
-                    break
+                self.fila_offline_dir.mkdir(parents=True, exist_ok=True)
+                pendentes = sorted(self.fila_offline_dir.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
+                for video_pendente in pendentes:
+                    thumb_pendente = video_pendente.with_suffix(".jpg")
+                    try:
+                        id_replay = self._enviar_para_nuvem(
+                            video_pendente,
+                            thumb_pendente if thumb_pendente.exists() else None,
+                        )
+                        print(f"☁️ [FILA OFFLINE] Replay sincronizado com sucesso! ID: {id_replay}")
+                        self._remover_arquivos_locais(video_pendente, thumb_pendente)
+                    except Exception as err:
+                        msg_err = str(err)
+                        # Erro permanente (400/422): isola arquivo inválido para não travar os demais
+                        if "(400)" in msg_err or "(422)" in msg_err:
+                            print(f"⚠️ [FILA OFFLINE] Arquivo inválido isolado em quarentena: {video_pendente.name}")
+                            self.registrar_evento("upload", f"Replay offline isolado ({video_pendente.name}): {msg_err[:200]}", nivel="warn")
+                            quar_dir = self.fila_offline_dir / "quarentena"
+                            quar_dir.mkdir(parents=True, exist_ok=True)
+                            try:
+                                shutil.move(str(video_pendente), str(quar_dir / video_pendente.name))
+                                if thumb_pendente.exists():
+                                    shutil.move(str(thumb_pendente), str(quar_dir / thumb_pendente.name))
+                            except Exception:
+                                self._remover_arquivos_locais(video_pendente, thumb_pendente)
+                            continue
+                        print(f"⏳ [FILA OFFLINE] Ainda sem conexão ({err}). Nova tentativa em 30s.")
+                        break
+            except Exception as err_fila:
+                print(f"⚠️ [FILA OFFLINE] Erro inesperado no loop: {err_fila}")
 
     # ---------------------------------------------------------
     # ARDUINO USB SERIAL
