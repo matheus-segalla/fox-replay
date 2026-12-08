@@ -526,6 +526,14 @@ class TotemFox:
                                         "modo": "pronto",
                                         "mensagem": "Totem operacional e pronto para gravar!"
                                     })
+
+                            cmd_pendente = dados.get("pending_command")
+                            if isinstance(cmd_pendente, dict) and cmd_pendente.get("id") and cmd_pendente.get("action"):
+                                threading.Thread(
+                                    target=self._executar_comando_remoto,
+                                    args=(cmd_pendente["id"], cmd_pendente["action"]),
+                                    daemon=True,
+                                ).start()
                         else:
                             msg_http = f"Heartbeat rejeitado pelo NOC (HTTP {res.status_code}): {res.text[:160]}"
                             print(f"⚠️ [HEARTBEAT] {msg_http}")
@@ -538,7 +546,109 @@ class TotemFox:
                             self._tentar_recuperar_rede()
             except Exception as err_loop:
                 print(f"⚠️ [HEARTBEAT] Erro inesperado no loop de heartbeat: {err_loop}")
-            time.sleep(60)
+            time.sleep(20)
+
+    def _enviar_resultado_comando(self, cmd_id, status_cmd, output_texto):
+        """Envia imediatamente o resultado do comando remoto para o NOC."""
+        try:
+            requests.post(
+                f"{BASE_WEB_URL}/api/totem/heartbeat",
+                headers={
+                    "Authorization": f"Bearer {self.token_autenticacao}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "camera_online": bool(self.camera_online or not self.rtsp_url),
+                    "command_result": {
+                        "id": cmd_id,
+                        "status": status_cmd,
+                        "output": str(output_texto or "")[:8000],
+                    },
+                },
+                timeout=10,
+            )
+        except Exception as err:
+            print(f"⚠️ [NOC CMD] Falha ao devolver resultado: {err}")
+
+    def _executar_comando_remoto(self, cmd_id, action):
+        """Executa apenas ações seguras da allowlist solicitadas pelo NOC /admin."""
+        print(f"🛠️ [NOC CMD] Executando '{action}' (id={cmd_id})...")
+        try:
+            if action == "status":
+                linhas = []
+                for titulo, cmd in [
+                    ("Uptime", ["uptime", "-p"]),
+                    ("Memória", ["free", "-h"]),
+                    ("Disco", ["df", "-h", "/", "/var/lib/foxreplay"]),
+                    ("IPs", ["hostname", "-I"]),
+                    ("Serviço", ["systemctl", "is-active", "foxreplay"]),
+                ]:
+                    try:
+                        r = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+                        linhas.append(f"=== {titulo} ===\n{(r.stdout or r.stderr).strip()}")
+                    except Exception as e:
+                        linhas.append(f"=== {titulo} ===\nErro: {e}")
+                try:
+                    temp_raw = Path("/sys/class/thermal/thermal_zone0/temp").read_text().strip()
+                    linhas.append(f"=== Temp CPU ===\n{int(temp_raw) / 1000:.1f} °C")
+                except Exception:
+                    pass
+                fila_qtd = len(list(self.fila_offline_dir.glob("*.mp4")))
+                linhas.append(f"=== Câmera / Fila ===\ncamera_online={self.camera_online} | fila_offline={fila_qtd}")
+                self._enviar_resultado_comando(cmd_id, "completed", "\n\n".join(linhas))
+
+            elif action == "logs":
+                r = subprocess.run(
+                    ["journalctl", "-u", "foxreplay", "-n", "60", "--no-pager"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                out = (r.stdout or r.stderr or "Sem logs disponíveis.").strip()
+                self._enviar_resultado_comando(cmd_id, "completed", out)
+
+            elif action == "restart_camera":
+                self._reiniciar_ffmpeg()
+                self._enviar_resultado_comando(cmd_id, "completed", "FFmpeg da câmera reiniciado com sucesso.")
+
+            elif action == "reconnect_wifi":
+                self._tentar_recuperar_rede()
+                r = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=5)
+                self._enviar_resultado_comando(
+                    cmd_id,
+                    "completed",
+                    f"Reconexão do wlan0 executada. IPs atuais: {r.stdout.strip()}",
+                )
+
+            elif action == "update_totem":
+                repo_dir = str(Path(__file__).resolve().parent)
+                r = subprocess.run(
+                    ["git", "-C", repo_dir, "pull", "--ff-only"],
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                out = (r.stdout + "\n" + r.stderr).strip()
+                status_cmd = "completed" if r.returncode == 0 else "failed"
+                self._enviar_resultado_comando(cmd_id, status_cmd, out or "git pull concluído.")
+                if r.returncode == 0 and "Already up to date" not in out:
+                    time.sleep(2)
+                    subprocess.Popen(["sudo", "systemctl", "restart", "foxreplay"])
+
+            elif action == "restart_service":
+                self._enviar_resultado_comando(cmd_id, "completed", "Reiniciando serviço foxreplay...")
+                time.sleep(1)
+                subprocess.Popen(["sudo", "systemctl", "restart", "foxreplay"])
+
+            elif action == "reboot":
+                self._enviar_resultado_comando(cmd_id, "completed", "Reiniciando Raspberry Pi...")
+                time.sleep(2)
+                subprocess.Popen(["sudo", "reboot"])
+
+            else:
+                self._enviar_resultado_comando(cmd_id, "failed", f"Ação desconhecida: {action}")
+        except Exception as err:
+            self._enviar_resultado_comando(cmd_id, "failed", f"Erro ao executar '{action}': {err}")
 
     # ---------------------------------------------------------
     # CAPTURA DO LANCE, THUMBNAIL E UPLOAD AUTENTICADO

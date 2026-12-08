@@ -83,10 +83,53 @@ export async function POST(request) {
       }
     }
 
+    // Recebe resultado de comando remoto executado pelo totem (se houver)
+    const cmdRes = body?.command_result;
+    if (cmdRes && typeof cmdRes.id === 'string' && cmdRes.id.trim()) {
+      const statusFinal = cmdRes.status === 'failed' ? 'failed' : 'completed';
+      const outputTexto = typeof cmdRes.output === 'string' ? cmdRes.output.slice(0, 8000) : '';
+      try {
+        await supabaseAdmin
+          .from('totem_commands')
+          .update({
+            status: statusFinal,
+            output: outputTexto,
+            executed_at: new Date().toISOString(),
+          })
+          .eq('id', cmdRes.id.trim())
+          .eq('dispositivo_id', dispositivo.id);
+      } catch {}
+    }
+
+    // Busca próximo comando pendente (janela de 15 min) para o totem executar
+    let pendingCommand = null;
+    try {
+      const limiteExpiracao = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const { data: cmdPendente, error: errCmd } = await supabaseAdmin
+        .from('totem_commands')
+        .select('id, action')
+        .eq('dispositivo_id', dispositivo.id)
+        .eq('status', 'pending')
+        .gte('created_at', limiteExpiracao)
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!errCmd && cmdPendente) {
+        await supabaseAdmin
+          .from('totem_commands')
+          .update({ status: 'running' })
+          .eq('id', cmdPendente.id)
+          .eq('status', 'pending');
+        pendingCommand = { id: cmdPendente.id, action: cmdPendente.action };
+      }
+    } catch {}
+
     return NextResponse.json({
       ok: true,
       arena_ativa: dispositivo.arena_ativa,
       camera_url: dispositivo.camera_url || null,
+      pending_command: pendingCommand,
     });
   } catch (err) {
     console.error('Erro em POST /api/totem/heartbeat:', err);
