@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } fr
 import Image from 'next/image';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../../lib/supabase';
+import { isOptimizableImageUrl } from '@/lib/validators';
 import { IconMapPin, IconRefresh } from '@/components/icons';
 import ArenaReplaysGrid from './components/ArenaReplaysGrid';
 
@@ -63,21 +64,31 @@ function IconSliders({ className = "w-3.5 h-3.5" }) {
     );
 }
 
-function ConteudoPortalArena() {
+function ConteudoPortalArena({
+    initialArena = null,
+    initialQuadras = [],
+    initialReplays = [],
+    initialTotalReplays = 0,
+    initialDateStr = null,
+}) {
     const params = useParams();
     const searchParams = useSearchParams();
     const arenaId = params.arenaId;
     const router = useRouter();
 
-    // Dados da Arena e Quadras
-    const [arena, setArena] = useState(null);
-    const [quadras, setQuadras] = useState([]);
-    const [replays, setReplays] = useState([]);
-    const [totalReplays, setTotalReplays] = useState(0);
-    const [carregando, setCarregando] = useState(true);
+    const temDadosSsr = Boolean(initialArena && initialArena.id === arenaId);
+
+    // Dados da Arena e Quadras (hidratados pelo Server Component quando disponíveis)
+    const [arena, setArena] = useState(temDadosSsr ? initialArena : null);
+    const [quadras, setQuadras] = useState(temDadosSsr ? initialQuadras : []);
+    const [replays, setReplays] = useState(temDadosSsr ? initialReplays : []);
+    const [totalReplays, setTotalReplays] = useState(temDadosSsr ? initialTotalReplays : 0);
+    const [carregando, setCarregando] = useState(!temDadosSsr);
     const [carregandoReplays, setCarregandoReplays] = useState(false);
     const [erroArena, setErroArena] = useState(false);
     const feedTopRef = useRef(null);
+    const toastTimerRef = useRef(null);
+    const pulouPrimeiroFetchReplaysRef = useRef(false);
 
     const lerFiltrosSalvos = () => {
         if (typeof window === 'undefined' || !arenaId) return {};
@@ -249,18 +260,45 @@ function ConteudoPortalArena() {
     };
 
     const exibirToast = (msg) => {
+        if (toastTimerRef.current) {
+            clearTimeout(toastTimerRef.current);
+        }
         setToastMensagem(msg);
-        setTimeout(() => setToastMensagem(null), 3000);
+        toastTimerRef.current = setTimeout(() => {
+            setToastMensagem(null);
+            toastTimerRef.current = null;
+        }, 3000);
     };
 
-    // 1. Carrega dados básicos da Arena e suas Quadras em paralelo
     useEffect(() => {
+        return () => {
+            if (toastTimerRef.current) {
+                clearTimeout(toastTimerRef.current);
+                toastTimerRef.current = null;
+            }
+        };
+    }, []);
+
+    // 1. Carrega dados básicos da Arena e suas Quadras (ou apenas persiste última arena se já veio via SSR)
+    useEffect(() => {
+        if (temDadosSsr && initialArena) {
+            try {
+                localStorage.setItem('fox_ultima_arena', JSON.stringify({
+                    id: initialArena.id,
+                    nome: initialArena.nome,
+                    cidade: initialArena.cidade,
+                    estado: initialArena.estado
+                }));
+            } catch (e) {}
+            return;
+        }
+
         async function carregarArenaEQuadras() {
             try {
                 const [resArena, resQuadras] = await Promise.all([
                     supabase
-                        .from('arenas')
-                        .select('*')
+                        .from('public_arenas')
+                        .select('id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores')
                         .eq('id', arenaId)
                         .single(),
                     supabase
@@ -296,7 +334,7 @@ function ConteudoPortalArena() {
         }
 
         if (arenaId) carregarArenaEQuadras();
-    }, [arenaId]);
+    }, [arenaId, temDadosSsr, initialArena]);
 
     // 2. Helper puro de consulta paginada no SQL (data + faixa de horário)
     const executarConsultaReplays = useCallback(async (offset = 0) => {
@@ -329,13 +367,14 @@ function ConteudoPortalArena() {
         const inicioRange = new Date(ano, mes - 1, dia, horaInicio, 0, 0, 0);
         const fimRange = new Date(ano, mes - 1, dia, horaFim, 59, 59, 999);
 
-        const montarQuery = (incluirThumbnail) => {
-            const campos = incluirThumbnail
-                ? 'id, quadra_id, video_url, thumbnail_url, criado_em, quadras(id, nome)'
-                : 'id, quadra_id, video_url, criado_em, quadras(id, nome)';
+        const montarQuery = (usarViewPublica) => {
+            const tabela = usarViewPublica ? 'public_replays' : 'replays';
+            const campos = usarViewPublica
+                ? 'id, quadra_id, quadra_nome, thumbnail_url, criado_em'
+                : 'id, quadra_id, thumbnail_url, criado_em, quadras(id, nome)';
 
             let q = supabase
-                .from('replays')
+                .from(tabela)
                 .select(campos, { count: 'exact' })
                 .gte('criado_em', inicioRange.toISOString())
                 .lte('criado_em', fimRange.toISOString())
@@ -352,8 +391,7 @@ function ConteudoPortalArena() {
 
         let { data, error, count } = await montarQuery(true);
 
-        // Fallback seguro caso a migração SQL (coluna thumbnail_url) ainda não tenha sido aplicada
-        if (error && (error.code === '42703' || String(error.message || '').includes('thumbnail_url'))) {
+        if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
             const fallback = await montarQuery(false);
             data = fallback.data;
             error = fallback.error;
@@ -394,6 +432,21 @@ function ConteudoPortalArena() {
 
     useEffect(() => {
         if (quadras.length === 0) return;
+
+        // Evita fetch duplicado no primeiro mount quando os filtros batem com os dados já vindos do SSR
+        if (
+            temDadosSsr &&
+            !pulouPrimeiroFetchReplaysRef.current &&
+            quadraAtiva === 'todas' &&
+            periodoFiltro === 'todos' &&
+            paginaAtual === 1 &&
+            (!initialDateStr || dataFiltro === initialDateStr)
+        ) {
+            pulouPrimeiroFetchReplaysRef.current = true;
+            return;
+        }
+        pulouPrimeiroFetchReplaysRef.current = true;
+
         let cancelado = false;
 
         async function carregarPagina() {
@@ -416,7 +469,7 @@ function ConteudoPortalArena() {
         return () => {
             cancelado = true;
         };
-    }, [quadras.length, executarConsultaReplays, paginaAtual]);
+    }, [quadras.length, executarConsultaReplays, paginaAtual, temDadosSsr, quadraAtiva, periodoFiltro, dataFiltro, initialDateStr]);
 
     const totalPaginas = Math.max(1, Math.ceil(totalReplays / TAMANHO_PAGINA));
 
@@ -471,7 +524,7 @@ function ConteudoPortalArena() {
 
         window.addEventListener('keydown', onKeyDown);
         document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('touchstart', onPointerDown);
+        document.addEventListener('touchstart', onPointerDown, { passive: true });
         return () => {
             window.removeEventListener('keydown', onKeyDown);
             document.removeEventListener('mousedown', onPointerDown);
@@ -589,7 +642,7 @@ function ConteudoPortalArena() {
                     <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none select-none">
                         <div className="absolute right-[-15px] top-[-15px] bottom-[-15px] w-48 opacity-[0.04] flex items-center justify-center">
                             {logoArena ? (
-                                <Image src={logoArena} alt="" fill unoptimized className="object-contain filter grayscale scale-125" />
+                                <Image src={logoArena} alt="" fill unoptimized={!isOptimizableImageUrl(logoArena)} className="object-contain filter grayscale scale-125" />
                             ) : (
                                 <span className="text-[100px] font-black text-zinc-900 tracking-tighter">
                                     {iniciaisArena}
@@ -603,7 +656,7 @@ function ConteudoPortalArena() {
                         <div className="flex items-center gap-2.5 min-w-0">
                             <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-sm border border-zinc-800 overflow-hidden relative">
                                 {logoArena ? (
-                                    <Image src={logoArena} alt={arena?.nome || 'Arena'} fill unoptimized className="object-cover" />
+                                    <Image src={logoArena} alt={arena?.nome || 'Arena'} fill unoptimized={!isOptimizableImageUrl(logoArena)} className="object-cover" />
                                 ) : (
                                     <span className="text-amber-400 tracking-wider text-xs">{iniciaisArena}</span>
                                 )}
@@ -939,7 +992,7 @@ function ConteudoPortalArena() {
     );
 }
 
-export default function PortalArenaUnificado() {
+export default function PortalArenaUnificado(props) {
     return (
         <Suspense
             fallback={
@@ -953,7 +1006,7 @@ export default function PortalArenaUnificado() {
                 </div>
             }
         >
-            <ConteudoPortalArena />
+            <ConteudoPortalArena {...props} />
         </Suspense>
     );
 }

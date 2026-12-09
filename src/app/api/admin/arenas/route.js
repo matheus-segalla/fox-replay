@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import { getServerAppUrl } from '@/lib/appUrl';
+import { isValidUuid, mascararUrlRtsp } from '@/lib/validators';
 
 function gerarSlug(texto) {
   const base = texto
@@ -16,13 +18,27 @@ function gerarSlug(texto) {
   return `${base || 'arena'}-${sufixo}`;
 }
 
-function gerarSenhaTemporaria() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  let corpo = '';
-  for (let i = 0; i < 8; i++) {
-    corpo += chars[crypto.randomInt(0, chars.length)];
-  }
-  return `Fox@${corpo}`;
+function sanitizarDispositivoNoc(disp) {
+  const sufixo =
+    disp.token_sufixo ??
+    (typeof disp.token_autenticacao === 'string' && disp.token_autenticacao
+      ? disp.token_autenticacao.slice(-8)
+      : null);
+
+  return {
+    id: disp.id,
+    quadra_id: disp.quadra_id,
+    token_sufixo: sufixo,
+    token_rotacionado_em: disp.token_rotacionado_em || null,
+    camera_url: mascararUrlRtsp(disp.camera_url),
+    possui_camera_url: Boolean(disp.camera_url),
+    ultimo_heartbeat: disp.ultimo_heartbeat || null,
+    camera_online: disp.camera_online ?? true,
+    fila_offline_qtd: disp.fila_offline_qtd || 0,
+    ultimo_erro: disp.ultimo_erro || null,
+    ultimo_erro_em: disp.ultimo_erro_em || null,
+    criado_em: disp.criado_em,
+  };
 }
 
 async function buscarMapaGestoresPorIds(supabaseAdmin, userIds) {
@@ -45,18 +61,43 @@ async function buscarMapaGestoresPorIds(supabaseAdmin, userIds) {
 
 async function localizarUsuarioPorEmail(supabaseAdmin, emailAlvo) {
   const alvo = emailAlvo.toLowerCase().trim();
-  let page = 1;
-  const perPage = 200;
+  if (!alvo) return null;
 
-  while (page <= 20) {
-    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
-    if (error || !data?.users?.length) break;
-    const encontrado = data.users.find((u) => (u.email || '').toLowerCase() === alvo);
-    if (encontrado) return encontrado;
-    if (data.users.length < perPage) break;
-    page += 1;
+  // Consulta direta via RPC restrita a service_role (sem teto de 4.000 contas)
+  const { data, error } = await supabaseAdmin.rpc('admin_buscar_usuario_por_email', {
+    p_email: alvo,
+  });
+
+  if (!error) {
+    const encontrado = Array.isArray(data) ? data[0] : data;
+    if (!encontrado?.id) return null;
+    return {
+      id: encontrado.id,
+      email: encontrado.email,
+      user_metadata: encontrado.raw_user_meta_data || {},
+    };
   }
-  return null;
+
+  // Fallback transitório apenas caso a migração 012 ainda não tenha sido aplicada
+  if (error.code === '42883' || error.code === 'PGRST202') {
+    let page = 1;
+    const perPage = 200;
+    while (page <= 20) {
+      const { data: listData, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
+        page,
+        perPage,
+      });
+      if (listErr || !listData?.users?.length) break;
+      const encontrado = listData.users.find((u) => (u.email || '').toLowerCase() === alvo);
+      if (encontrado) return encontrado;
+      if (listData.users.length < perPage) break;
+      page += 1;
+    }
+    return null;
+  }
+
+  console.error('Erro ao buscar usuário por e-mail via RPC:', error);
+  throw new Error('Falha ao consultar conta do gestor.');
 }
 
 /**
@@ -70,13 +111,25 @@ export async function GET(request) {
   try {
     const supabaseAdmin = getSupabaseAdmin();
 
-    const [resArenas, resCount] = await Promise.all([
-      supabaseAdmin
+    let resArenas = await supabaseAdmin
+      .from('arenas')
+      .select(
+        'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, criado_em))'
+      )
+      .order('nome', { ascending: true });
+
+    if (resArenas.error && resArenas.error.code === '42703') {
+      resArenas = await supabaseAdmin
         .from('arenas')
-        .select('*, quadras(*, dispositivos(*))')
-        .order('nome', { ascending: true }),
-      supabaseAdmin.from('replays').select('id', { count: 'exact', head: true }),
-    ]);
+        .select(
+          'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_autenticacao, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, criado_em))'
+        )
+        .order('nome', { ascending: true });
+    }
+
+    const resCount = await supabaseAdmin
+      .from('replays')
+      .select('id', { count: 'exact', head: true });
 
     if (resArenas.error) throw resArenas.error;
 
@@ -94,6 +147,10 @@ export async function GET(request) {
 
       return {
         ...arena,
+        quadras: (arena.quadras || []).map((q) => ({
+          ...q,
+          dispositivos: (q.dispositivos || []).map(sanitizarDispositivoNoc),
+        })),
         gestor_email: usuario?.email || null,
         gestor_nome: nomeGestor || null,
         gestor_telefone: telefone || null,
@@ -107,7 +164,7 @@ export async function GET(request) {
   } catch (err) {
     console.error('Erro em GET /api/admin/arenas:', err);
     return NextResponse.json(
-      { error: err.message || 'Erro interno ao carregar arenas.' },
+      { error: 'Erro interno ao carregar arenas.' },
       { status: 500 }
     );
   }
@@ -142,31 +199,36 @@ export async function POST(request) {
     const supabaseAdmin = getSupabaseAdmin();
 
     let usuarioGestor = await localizarUsuarioPorEmail(supabaseAdmin, emailGestor);
-    let contaExistente = Boolean(usuarioGestor);
-    let senhaTemporaria = null;
+    const contaExistente = Boolean(usuarioGestor);
+    let linkAtivacao = null;
 
     if (!usuarioGestor) {
-      senhaTemporaria = gerarSenhaTemporaria();
-      const { data: criado, error: errAuth } = await supabaseAdmin.auth.admin.createUser({
+      const appUrl = getServerAppUrl();
+      const { data: linkData, error: errAuth } = await supabaseAdmin.auth.admin.generateLink({
+        type: 'invite',
         email: emailGestor,
-        password: senhaTemporaria,
-        email_confirm: true,
-        user_metadata: {
-          nome_completo: nomeGestor || nome,
-          telefone: telefoneGestor || undefined,
-          tipo_usuario: 'gestor_arena',
+        options: {
+          data: {
+            nome_completo: nomeGestor || nome,
+            telefone: telefoneGestor || undefined,
+            tipo_usuario: 'gestor_arena',
+          },
+          redirectTo: `${appUrl}/redefinir-senha`,
         },
       });
 
-      if (errAuth || !criado?.user) {
+      if (errAuth || !linkData?.user) {
         return NextResponse.json(
-          { error: errAuth?.message || 'Não foi possível criar a conta do gestor.' },
+          { error: 'Não foi possível provisionar o convite da conta do gestor.' },
           { status: 400 }
         );
       }
 
-      usuarioGestor = criado.user;
-      contaExistente = false;
+      usuarioGestor = linkData.user;
+      const hashedToken = linkData.properties?.hashed_token;
+      if (hashedToken) {
+        linkAtivacao = `${appUrl}/redefinir-senha?token_hash=${encodeURIComponent(hashedToken)}&type=invite`;
+      }
     } else if (telefoneGestor || nomeGestor) {
       // Atualiza telefone/nome nos metadados do gestor se informados no cadastro da arena
       const metaAtual = usuarioGestor.user_metadata || {};
@@ -220,7 +282,7 @@ export async function POST(request) {
           email: emailGestor,
           telefone: telefoneGestor || null,
           contaExistente,
-          senhaTemporaria,
+          linkAtivacao,
         },
       },
       { status: 201 }
@@ -228,7 +290,7 @@ export async function POST(request) {
   } catch (err) {
     console.error('Erro em POST /api/admin/arenas:', err);
     return NextResponse.json(
-      { error: err.message || 'Erro interno ao criar arena.' },
+      { error: 'Erro interno ao criar arena.' },
       { status: 500 }
     );
   }
@@ -245,8 +307,8 @@ export async function PATCH(request) {
   try {
     const body = await request.json().catch(() => null);
     const id = (body?.id || '').trim();
-    if (!id) {
-      return NextResponse.json({ error: 'ID da arena é obrigatório.' }, { status: 400 });
+    if (!isValidUuid(id)) {
+      return NextResponse.json({ error: 'ID da arena inválido.' }, { status: 400 });
     }
 
     const atualizacao = {};
@@ -290,7 +352,11 @@ export async function PATCH(request) {
         .single();
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 400 });
+        console.error('Erro Supabase em PATCH /api/admin/arenas (update):', error);
+        return NextResponse.json(
+          { error: 'Não foi possível atualizar os dados da arena.' },
+          { status: 400 }
+        );
       }
       arenaAtualizada = data;
     } else {
@@ -300,22 +366,33 @@ export async function PATCH(request) {
         .eq('id', id)
         .single();
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 400 });
+        console.error('Erro Supabase em PATCH /api/admin/arenas (select):', error);
+        return NextResponse.json({ error: 'Arena não encontrada.' }, { status: 404 });
       }
       arenaAtualizada = data;
     }
 
     // Atualiza telefone nos metadados do gestor, se enviado
     if (temTelefoneGestor && arenaAtualizada?.usuario_id) {
-      const { data: userRes } = await supabaseAdmin.auth.admin.getUserById(arenaAtualizada.usuario_id);
-      if (userRes?.user) {
+      const { data: userRes, error: errGetUser } = await supabaseAdmin.auth.admin.getUserById(
+        arenaAtualizada.usuario_id
+      );
+      if (errGetUser) {
+        console.error('Erro ao consultar gestor em PATCH /api/admin/arenas:', errGetUser);
+      } else if (userRes?.user) {
         const metaAtual = userRes.user.user_metadata || {};
-        await supabaseAdmin.auth.admin.updateUserById(arenaAtualizada.usuario_id, {
-          user_metadata: {
-            ...metaAtual,
-            telefone: body.telefone_gestor.trim(),
-          },
-        });
+        const { error: errUpdateUser } = await supabaseAdmin.auth.admin.updateUserById(
+          arenaAtualizada.usuario_id,
+          {
+            user_metadata: {
+              ...metaAtual,
+              telefone: body.telefone_gestor.trim(),
+            },
+          }
+        );
+        if (errUpdateUser) {
+          console.error('Erro ao atualizar telefone do gestor:', errUpdateUser);
+        }
       }
     }
 

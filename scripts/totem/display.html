@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fox Replay TV Kiosk</title>
-    <!-- Carrega qrcode.min.js local (100% funcional offline), com fallback CDN opcional -->
-    <script src="/qrcode.min.js" onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';document.head.appendChild(s);"></script>
+    <!-- Carrega qrcode.min.js local (100% funcional offline), com fallback CDN protegido por SRI -->
+    <script src="/qrcode.min.js" onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.integrity='sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==';s.crossOrigin='anonymous';document.head.appendChild(s);"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
@@ -492,8 +492,21 @@
             }
         }
 
-        setInterval(atualizarTela, 1500);
-        atualizarTela();
+        var pollingEmAndamento = false;
+        var timerPolling = null;
+
+        async function agendarPolling() {
+            if (pollingEmAndamento) return;
+            pollingEmAndamento = true;
+            try {
+                await atualizarTela();
+            } finally {
+                pollingEmAndamento = false;
+                timerPolling = setTimeout(agendarPolling, 1500);
+            }
+        }
+
+        agendarPolling();
     </script>
 </body>
 </html>

@@ -7,6 +7,14 @@ import { isR2Configured, putR2ObjectBuffer } from './r2Storage';
 const WIDTH = 1080;
 const HEIGHT = 1920;
 const FOX_LOGO_PATH = path.join(process.cwd(), 'public', 'images', 'logo-fox-escudo.png');
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+]);
+const SUPABASE_MEDIA_PREFIX = '/storage/v1/object/public/midia-arenas/';
 
 function escapeXml(str) {
   return String(str || '')
@@ -50,18 +58,127 @@ export function buildArenaBrandingConfig(arena) {
   };
 }
 
-async function fetchImageBuffer(url) {
-  if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) return null;
+function parseOriginSafe(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    return buf.length >= 64 ? buf : null;
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed;
   } catch {
     return null;
+  }
+}
+
+export function isAllowedBrandingImageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  let target;
+  try {
+    target = new URL(rawUrl.trim());
+  } catch {
+    return false;
+  }
+
+  if (target.protocol !== 'https:' && target.protocol !== 'http:') return false;
+  if (target.username || target.password) return false;
+  if (/%2e|%2f|%5c/i.test(target.pathname)) return false;
+
+  const supa = parseOriginSafe(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  if (
+    supa &&
+    target.origin === supa.origin &&
+    target.pathname.startsWith(SUPABASE_MEDIA_PREFIX)
+  ) {
+    return true;
+  }
+
+  const r2 = parseOriginSafe(process.env.R2_PUBLIC_URL);
+  if (r2 && target.origin === r2.origin) {
+    const r2BasePath = r2.pathname.replace(/\/+$/, '');
+    if (
+      !r2BasePath ||
+      target.pathname === r2BasePath ||
+      target.pathname.startsWith(`${r2BasePath}/`)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+async function readResponseBufferWithLimit(res, maxBytes) {
+  const contentLengthHeader = res.headers.get('content-length');
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      await res.body?.cancel?.().catch(() => {});
+      return null;
+    }
+  }
+
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    return null;
+  }
+
+  const reader = res.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (totalBytes < 64) return null;
+  return Buffer.concat(chunks, totalBytes);
+}
+
+async function fetchImageBuffer(url) {
+  if (!url || typeof url !== 'string') return null;
+  if (!isAllowedBrandingImageUrl(url)) {
+    console.warn('URL de imagem de branding bloqueada pela allowlist:', url);
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(url.trim(), {
+      signal: controller.signal,
+      redirect: 'error',
+    });
+    if (!res.ok) {
+      await res.body?.cancel?.().catch(() => {});
+      return null;
+    }
+
+    const contentType = (res.headers.get('content-type') || '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+    if (!ALLOWED_IMAGE_MIME_TYPES.has(contentType)) {
+      await res.body?.cancel?.().catch(() => {});
+      console.warn('Content-Type de imagem de branding não permitido:', contentType);
+      return null;
+    }
+
+    return await readResponseBufferWithLimit(res, MAX_IMAGE_BYTES);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -1,11 +1,35 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
-import { autenticarUsuarioApi } from '@/lib/adminRouteAuth';
+import { autenticarUsuarioApi, extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
 import { isSuperAdmin } from '@/lib/auth';
 import { isValidUuid } from '@/lib/validators';
 import { removerArquivosReplays } from '@/lib/mediaCleanup';
+import { createR2SignedGetUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function resolverPlaybackUrlAssinada(supabaseAdmin, replay) {
+  const candidata = replay.video_url || replay.raw_video_url || '';
+
+  if (replay.raw_key && isR2Configured()) {
+    return createR2SignedGetUrl(replay.raw_key, 1800);
+  }
+
+  const r2Key = isR2Configured() ? extractR2Key(candidata) : null;
+  if (r2Key) {
+    return createR2SignedGetUrl(r2Key, 1800);
+  }
+
+  const sbPath = extrairCaminhoBucketReplays(candidata);
+  if (sbPath) {
+    const { data, error } = await supabaseAdmin.storage
+      .from('replays')
+      .createSignedUrl(sbPath, 1800);
+    if (!error && data?.signedUrl) {
+      return data.signedUrl;
+    }
+  }
+
+  return null;
+}
 
 async function buscarReplayComDono(supabaseAdmin, replayId) {
   let { data, error } = await supabaseAdmin
@@ -57,7 +81,20 @@ export async function GET(request, context) {
       return NextResponse.json({ error: 'Sem permissão para acessar este replay.' }, { status: 403 });
     }
 
-    return NextResponse.json({ replay });
+    const playbackUrl = await resolverPlaybackUrlAssinada(supabaseAdmin, replay).catch(() => null);
+
+    return NextResponse.json({
+      replay: {
+        id: replay.id,
+        thumbnail_url: replay.thumbnail_url || null,
+        visualizacoes: replay.visualizacoes || 0,
+        downloads: replay.downloads || 0,
+        criado_em: replay.criado_em,
+        quadra_id: replay.quadra_id,
+        quadras: replay.quadras,
+        playbackUrl,
+      },
+    });
   } catch (err) {
     console.error('Erro em GET /api/replays/[replayId]:', err);
     return NextResponse.json({ error: 'Erro interno ao consultar replay.' }, { status: 500 });

@@ -15,15 +15,15 @@ async function listarArenasPublicas() {
     });
 
     let { data, error } = await supabaseServer
-      .from('arenas')
+      .from('public_arenas')
       .select('id, criado_em')
-      .eq('ativa', true)
       .order('nome', { ascending: true });
 
-    if (error && (error.code === '42703' || String(error.message || '').includes('ativa'))) {
+    if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
       const fallback = await supabaseServer
         .from('arenas')
         .select('id, criado_em')
+        .eq('ativa', true)
         .order('nome', { ascending: true });
       data = fallback.data;
       error = fallback.error;

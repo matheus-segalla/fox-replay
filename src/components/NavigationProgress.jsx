@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useEffect, useState, useRef, Suspense } from 'react';
+import React, { useEffect, useState, useRef, useCallback, Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+
+const MAX_SAFETY_TIMEOUT_MS = 10_000;
 
 function BarraProgressoInterna() {
   const pathname = usePathname();
@@ -10,11 +12,12 @@ function BarraProgressoInterna() {
   const [progresso, setProgresso] = useState(0);
   const timerRef = useRef(null);
   const hideTimerRef = useRef(null);
+  const safetyTimerRef = useRef(null);
   const rotaAtualRef = useRef('');
 
   const rotaAtual = `${pathname}?${searchParams?.toString() || ''}`;
 
-  const limparTimers = () => {
+  const limparTimers = useCallback(() => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
@@ -23,32 +26,47 @@ function BarraProgressoInterna() {
       clearTimeout(hideTimerRef.current);
       hideTimerRef.current = null;
     }
-  };
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
+  }, []);
 
-  const iniciarProgresso = () => {
+  const iniciarProgresso = useCallback(() => {
     limparTimers();
     setVisivel(true);
     setProgresso(18);
+
     timerRef.current = setInterval(() => {
       setProgresso((prev) => {
         if (prev >= 88) return prev;
         return prev + (prev < 55 ? 10 : 3);
       });
     }, 180);
-  };
+
+    safetyTimerRef.current = setTimeout(() => {
+      limparTimers();
+      setVisivel(false);
+      setProgresso(0);
+    }, MAX_SAFETY_TIMEOUT_MS);
+  }, [limparTimers]);
 
   // Finaliza a barra quando a rota muda
   useEffect(() => {
     if (rotaAtualRef.current && rotaAtualRef.current !== rotaAtual) {
       limparTimers();
-      setProgresso(100);
-      hideTimerRef.current = setTimeout(() => {
-        setVisivel(false);
-        setProgresso(0);
-      }, 240);
+      const tStart = setTimeout(() => {
+        setProgresso(100);
+        hideTimerRef.current = setTimeout(() => {
+          setVisivel(false);
+          setProgresso(0);
+        }, 240);
+      }, 0);
+      rotaAtualRef.current = rotaAtual;
+      return () => clearTimeout(tStart);
     }
     rotaAtualRef.current = rotaAtual;
-  }, [rotaAtual]);
+  }, [rotaAtual, limparTimers]);
 
   useEffect(() => {
     const onDocumentClick = (e) => {
@@ -79,8 +97,17 @@ function BarraProgressoInterna() {
     const originalPushState = window.history.pushState.bind(window.history);
     window.history.pushState = function (...args) {
       const urlArg = args[2];
-      if (typeof urlArg === 'string' && urlArg !== window.location.pathname + window.location.search) {
-        iniciarProgresso();
+      if (typeof urlArg === 'string' && urlArg.trim() !== '') {
+        try {
+          const urlDestino = new URL(urlArg, window.location.href);
+          if (urlDestino.origin === window.location.origin) {
+            const destinoSemHash = `${urlDestino.pathname}${urlDestino.search}`;
+            const atualSemHash = `${window.location.pathname}${window.location.search}`;
+            if (destinoSemHash !== atualSemHash) {
+              iniciarProgresso();
+            }
+          }
+        } catch {}
       }
       return originalPushState(...args);
     };
@@ -91,7 +118,7 @@ function BarraProgressoInterna() {
       window.history.pushState = originalPushState;
       limparTimers();
     };
-  }, []);
+  }, [iniciarProgresso, limparTimers]);
 
   if (!visivel) return null;
 
@@ -101,8 +128,11 @@ function BarraProgressoInterna() {
       className="fixed top-0 left-0 right-0 z-[9999] h-[3px] pointer-events-none bg-transparent"
     >
       <div
-        className="h-full bg-[#FF9900] shadow-[0_0_10px_rgba(255,153,0,0.75)] transition-all duration-200 ease-out"
-        style={{ width: `${progresso}%` }}
+        className="h-full w-full bg-[#FF9900] shadow-[0_0_10px_rgba(255,153,0,0.75)] transition-transform duration-200 ease-out will-change-transform"
+        style={{
+          transform: `scaleX(${Math.max(0, Math.min(1, progresso / 100))})`,
+          transformOrigin: 'left',
+        }}
       />
     </div>
   );

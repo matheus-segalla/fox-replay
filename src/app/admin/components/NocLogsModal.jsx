@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
+import { fetchComToken } from '@/lib/apiClient';
 import { IconX, IconRefresh, IconTrash } from '@/components/icons';
 
 const NIVEL_STYLE = {
@@ -45,24 +45,20 @@ export default function NocLogsModal({
 
   const dispId = dispLogs?.id;
 
-  const carregarComandos = useCallback(async () => {
+  const carregarComandos = useCallback(async ({ signal } = {}) => {
     if (!dispId) return;
     setCarregandoCmds(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-      const res = await fetch(
+      const data = await fetchComToken(
         `/api/admin/dispositivos/commands?dispositivoId=${encodeURIComponent(dispId)}`,
-        { headers: { Authorization: `Bearer ${session.access_token}` }, cache: 'no-store' }
+        { cache: 'no-store', signal }
       );
-      const data = await res.json();
-      if (res.ok) {
-        setComandos(data.commands || []);
-        setErroCmd(
-          data.tabelaAusente ? 'Execute a migração V7 (totem_commands) no Supabase para usar o Terminal.' : null
-        );
-      }
-    } catch {
+      setComandos(data?.commands || []);
+      setErroCmd(
+        data?.tabelaAusente ? 'Execute a migração V7 (totem_commands) no Supabase para usar o Terminal.' : null
+      );
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
       setErroCmd('Erro ao carregar histórico de comandos.');
     } finally {
       setCarregandoCmds(false);
@@ -71,23 +67,73 @@ export default function NocLogsModal({
 
   useEffect(() => {
     if (!dispId || abaAtiva !== 'terminal') return;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      carregarComandos();
+      carregarComandos({ signal: controller.signal });
     }, 0);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [dispId, abaAtiva, carregarComandos]);
 
-  // Polling enquanto houver comando pending ou running
-  useEffect(() => {
-    if (!dispId || abaAtiva !== 'terminal') return;
-    const temEmAndamento = comandos.some((c) => c.status === 'pending' || c.status === 'running');
-    if (!temEmAndamento) return;
+  const temComandoEmAndamento = comandos.some(
+    (c) => c.status === 'pending' || c.status === 'running'
+  );
 
-    const timer = setInterval(() => {
-      carregarComandos();
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [dispId, abaAtiva, comandos, carregarComandos]);
+  // Polling com backoff, AbortController, pausa em aba oculta e limite máximo
+  useEffect(() => {
+    if (!dispId || abaAtiva !== 'terminal' || !temComandoEmAndamento) return;
+
+    let cancelado = false;
+    let timerId = null;
+    let activeController = null;
+    let tentativas = 0;
+    const MAX_TENTATIVAS = 30;
+
+    const calcularAtrasoMs = (n) => {
+      if (n <= 5) return 3000;
+      if (n <= 15) return 5000;
+      return 8000;
+    };
+
+    const agendar = () => {
+      if (cancelado || (typeof document !== 'undefined' && document.hidden)) return;
+      timerId = setTimeout(executarTick, calcularAtrasoMs(tentativas));
+    };
+
+    const executarTick = async () => {
+      if (cancelado || (typeof document !== 'undefined' && document.hidden)) return;
+      tentativas += 1;
+      if (tentativas > MAX_TENTATIVAS) return;
+
+      activeController = new AbortController();
+      await carregarComandos({ signal: activeController.signal });
+      if (!cancelado) agendar();
+    };
+
+    const onVisibilityChange = () => {
+      if (cancelado) return;
+      if (document.hidden) {
+        if (timerId) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+      } else if (!timerId) {
+        agendar();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    agendar();
+
+    return () => {
+      cancelado = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (timerId) clearTimeout(timerId);
+      if (activeController) activeController.abort();
+    };
+  }, [dispId, abaAtiva, temComandoEmAndamento, carregarComandos]);
 
   const enviarComando = async (action) => {
     if (!dispLogs?.id || enviandoCmd) return;
@@ -96,21 +142,13 @@ export default function NocLogsModal({
     setEnviandoCmd(action);
     setErroCmd(null);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) throw new Error('Sessão expirada.');
-
-      const res = await fetch('/api/admin/dispositivos/commands', {
+      const data = await fetchComToken('/api/admin/dispositivos/commands', {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dispositivo_id: dispLogs.id, action }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Falha ao enviar comando.');
 
-      if (data.command) {
+      if (data?.command) {
         setComandos((prev) => [data.command, ...prev]);
       }
     } catch (err) {

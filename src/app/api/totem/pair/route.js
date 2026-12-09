@@ -16,7 +16,7 @@ function gerarCodigo6Digitos() {
  * protegido por um `pair_secret` exclusivo daquela sessão.
  */
 export async function POST(request) {
-  const rl = verificarRateLimit(request, {
+  const rl = await verificarRateLimit(request, {
     chave: 'totem_pair_post',
     limite: 10,
     janelaMs: 60_000,
@@ -85,7 +85,7 @@ export async function POST(request) {
  * UMA ÚNICA VEZ e limpa token/camera_url da tabela temporária de pareamentos.
  */
 export async function GET(request) {
-  const rl = verificarRateLimit(request, {
+  const rl = await verificarRateLimit(request, {
     chave: 'totem_pair_get',
     limite: 40,
     janelaMs: 60_000,

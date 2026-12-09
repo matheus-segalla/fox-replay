@@ -6,13 +6,14 @@ import { ensureArenaBrandingVersion } from '@/lib/brandingService';
 import { isValidUuid } from '@/lib/validators';
 
 const DEFAULT_PROFILE = 'reels_1080x1920';
+const ALLOWED_EXPORT_PROFILES = new Set([DEFAULT_PROFILE]);
 
 /**
  * POST /api/replays/[replayId]/export
  * Solicita exportação personalizada sob demanda (idempotente por replay_id + branding_version_id + export_profile).
  */
 export async function POST(request, context) {
-  const rl = verificarRateLimit(request, {
+  const rl = await verificarRateLimit(request, {
     chave: 'replay_export_post',
     limite: 20,
     janelaMs: 60_000,
@@ -30,11 +31,27 @@ export async function POST(request, context) {
   }
 
   try {
-    const body = await request.json().catch(() => ({}));
-    const exportProfile =
-      typeof body?.export_profile === 'string' && body.export_profile.trim()
-        ? body.export_profile.trim().slice(0, 64)
-        : DEFAULT_PROFILE;
+    const rawBody = await request.json().catch(() => ({}));
+    const body =
+      rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {};
+
+    let exportProfile = DEFAULT_PROFILE;
+    if (body.export_profile !== undefined && body.export_profile !== null) {
+      if (typeof body.export_profile !== 'string') {
+        return NextResponse.json(
+          { error: 'Parâmetro export_profile inválido.' },
+          { status: 400 }
+        );
+      }
+      const normalizedProfile = body.export_profile.trim();
+      if (!ALLOWED_EXPORT_PROFILES.has(normalizedProfile)) {
+        return NextResponse.json(
+          { error: 'Perfil de exportação não suportado.' },
+          { status: 400 }
+        );
+      }
+      exportProfile = normalizedProfile;
+    }
 
     const supabaseAdmin = getSupabaseAdmin();
     const { data: replay, error: errReplay } = await supabaseAdmin
@@ -279,6 +296,18 @@ export async function POST(request, context) {
  * Consulta o estado atual da exportação personalizada.
  */
 export async function GET(request, context) {
+  const rl = await verificarRateLimit(request, {
+    chave: 'replay_export_get',
+    limite: 90,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas consultas de exportação. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
+
   const { replayId } = await context.params;
   if (!isValidUuid(replayId)) {
     return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });

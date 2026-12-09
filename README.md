@@ -41,7 +41,7 @@ Plataforma completa de captura de jogadas em alta performance (Beach Tennis, Fut
 
 ### Requisitos
 * Node.js 18+ instalado
-* Conta Supabase configurada com o script [supabase_completo.sql](file:///c:/Users/alexa/Desktop/fox%20replay/supabase_completo.sql)
+* Conta Supabase configurada seguindo a ordem sequencial de [supabase/migrations/](file:///c:/Users/alexa/Desktop/fox%20replay/supabase/migrations/README.md) (`001` a `012`)
 
 ### Instalação
 ```bash

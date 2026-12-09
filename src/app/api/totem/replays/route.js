@@ -3,11 +3,37 @@ import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { autenticarTotem } from '@/lib/totemAuth';
 import { getR2Config, headR2Object } from '@/lib/r2Storage';
 import { ensureArenaBrandingVersion } from '@/lib/brandingService';
+import { verificarRateLimit } from '@/lib/rateLimit';
+import {
+  MIN_VIDEO_BYTES,
+  MAX_VIDEO_BYTES,
+  MIN_THUMB_BYTES,
+  MAX_THUMB_BYTES,
+  ALLOWED_VIDEO_MIME_TYPES,
+  ALLOWED_THUMB_MIME_TYPES,
+  normalizarContentType,
+} from '@/lib/uploadLimits';
+
+async function headSupabaseObject(supabaseAdmin, objectKey) {
+  const cleanKey = String(objectKey || '').replace(/^\/+/, '');
+  if (!cleanKey) return { exists: false, contentLength: 0, contentType: null };
+
+  const { data, error } = await supabaseAdmin.storage.from('replays').info(cleanKey);
+  if (error || !data) {
+    return { exists: false, contentLength: 0, contentType: null };
+  }
+
+  return {
+    exists: true,
+    contentLength: Number(data.size ?? data.metadata?.size ?? 0),
+    contentType: data.contentType || data.content_type || data.metadata?.mimetype || null,
+  };
+}
 
 /**
  * POST /api/totem/replays
  * Arquitetura `both_on_demand`:
- * - Confirma existência do objeto original no Cloudflare R2 (HeadObject) antes de publicar;
+ * - Confirma existência, tamanho e Content-Type do objeto original no storage (R2 ou Supabase) antes de publicar;
  * - Associa a versão vigente da identidade visual (`arena_branding_versions`);
  * - Publica imediatamente o replay (`status = 'ready'`) sem enfileirar FFmpeg obrigatório.
  */
@@ -17,6 +43,19 @@ export async function POST(request) {
       exigirArenaAtiva: true,
     });
     if (errorResponse) return errorResponse;
+
+    const rl = await verificarRateLimit(request, {
+      chave: 'totem_replays_post',
+      identificador: dispositivo.id,
+      limite: 20,
+      janelaMs: 60_000,
+    });
+    if (!rl.permitido) {
+      return NextResponse.json(
+        { error: 'Muitas solicitações de registro de replay. Aguarde um instante.' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+      );
+    }
 
     const body = await request.json().catch(() => null);
     const videoUrl = typeof body?.video_url === 'string' ? body.video_url.trim() : '';
@@ -55,24 +94,41 @@ export async function POST(request) {
       );
     }
 
-    // Confirma existência e integridade mínima no R2 antes de publicar o replay
-    if (provedor === 'r2') {
-      const head = await headR2Object(caminhoRelativo);
-      if (!head.exists || head.contentLength < 50_000) {
-        return NextResponse.json(
-          { error: 'Upload incompleto ou objeto original ausente no Cloudflare R2.' },
-          { status: 422 }
-        );
-      }
+    const supabaseAdmin = getSupabaseAdmin();
+
+    // Confirma existência, tamanho (50 KB - 100 MB) e Content-Type antes de publicar o replay
+    const headVideo =
+      provedor === 'r2'
+        ? await headR2Object(caminhoRelativo)
+        : await headSupabaseObject(supabaseAdmin, caminhoRelativo);
+
+    if (
+      !headVideo.exists ||
+      headVideo.contentLength < MIN_VIDEO_BYTES ||
+      headVideo.contentLength > MAX_VIDEO_BYTES ||
+      !ALLOWED_VIDEO_MIME_TYPES.has(normalizarContentType(headVideo.contentType))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Upload de vídeo inválido, ausente, fora do limite (50 KB a 100 MB) ou Content-Type não permitido.',
+        },
+        { status: 422 }
+      );
     }
 
     let thumbValidada = null;
     if (thumbnailUrl) {
-      const thumbPrefixo = thumbnailUrl.startsWith(prefixoSupabase)
-        ? prefixoSupabase
-        : prefixoR2 && thumbnailUrl.startsWith(prefixoR2)
-        ? prefixoR2
-        : null;
+      let thumbPrefixo = null;
+      let thumbProvedor = null;
+      if (thumbnailUrl.startsWith(prefixoSupabase)) {
+        thumbPrefixo = prefixoSupabase;
+        thumbProvedor = 'supabase';
+      } else if (prefixoR2 && thumbnailUrl.startsWith(prefixoR2)) {
+        thumbPrefixo = prefixoR2;
+        thumbProvedor = 'r2';
+      }
+
       const thumbRel = thumbPrefixo ? thumbnailUrl.slice(thumbPrefixo.length) : '';
       if (
         !thumbPrefixo ||
@@ -85,10 +141,30 @@ export async function POST(request) {
           { status: 400 }
         );
       }
+
+      const headThumb =
+        thumbProvedor === 'r2'
+          ? await headR2Object(thumbRel)
+          : await headSupabaseObject(supabaseAdmin, thumbRel);
+
+      if (
+        !headThumb.exists ||
+        headThumb.contentLength < MIN_THUMB_BYTES ||
+        headThumb.contentLength > MAX_THUMB_BYTES ||
+        !ALLOWED_THUMB_MIME_TYPES.has(normalizarContentType(headThumb.contentType))
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'Thumbnail ausente, fora do limite de 2 MB ou com Content-Type inválido.',
+          },
+          { status: 422 }
+        );
+      }
+
       thumbValidada = thumbnailUrl;
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
     const arenaId = dispositivo.quadras?.arena_id || null;
 
     let brandingSnapshot = {

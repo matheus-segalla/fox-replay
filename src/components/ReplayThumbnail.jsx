@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Image from 'next/image';
+import { isOptimizableImageUrl } from '@/lib/validators';
 
 /**
  * Renderiza miniatura ultra-leve de replay sem sobrecarregar decodificadores ou tráfego de vídeo:
@@ -18,7 +19,7 @@ export default function ReplayThumbnail({ thumbnailUrl, alt = 'Miniatura do lanc
           src={thumbnailUrl}
           alt={alt}
           fill
-          unoptimized
+          unoptimized={!isOptimizableImageUrl(thumbnailUrl)}
           loading="lazy"
           sizes="(max-width: 640px) 100vw, 50vw"
           className="object-cover opacity-90 group-hover:scale-105 transition-transform duration-300"

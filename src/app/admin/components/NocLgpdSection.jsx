@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 
 export default function NocLgpdSection({
   lgpdReplayId,
@@ -11,6 +11,11 @@ export default function NocLgpdSection({
   onBuscar,
   onExcluir,
 }) {
+  const [urlComErro, setUrlComErro] = useState(null);
+  const erroVideo = Boolean(
+    lgpdResultado?.playbackUrl && urlComErro === lgpdResultado.playbackUrl
+  );
+
   return (
     <div className="bg-zinc-900/60 border border-zinc-800 rounded-2xl px-4 py-3 space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -50,12 +55,31 @@ export default function NocLgpdSection({
       {lgpdResultado && (
         <div className="p-4 rounded-xl bg-zinc-950 border border-red-500/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 animate-fadeIn">
           <div className="flex items-center gap-4 min-w-0">
-            <video
-              src={lgpdResultado.video_url}
-              controls
-              muted
-              className="w-36 aspect-video rounded-lg bg-black border border-zinc-800 shrink-0"
-            />
+            {lgpdResultado.playbackUrl && !erroVideo ? (
+              <video
+                key={lgpdResultado.playbackUrl}
+                src={lgpdResultado.playbackUrl}
+                preload="metadata"
+                controls
+                muted
+                onError={() => setUrlComErro(lgpdResultado.playbackUrl)}
+                className="w-36 aspect-video rounded-lg bg-black border border-zinc-800 shrink-0"
+              />
+            ) : (
+              <div className="w-36 aspect-video rounded-lg bg-zinc-900 border border-zinc-800 shrink-0 flex flex-col items-center justify-center p-2 text-center gap-1">
+                <span className="text-[10px] text-zinc-400 font-semibold">
+                  Preview indisponível
+                </span>
+                <button
+                  type="button"
+                  onClick={onBuscar}
+                  disabled={lgpdBuscando}
+                  className="text-[10px] text-amber-400 hover:underline font-bold cursor-pointer"
+                >
+                  Recarregar
+                </button>
+              </div>
+            )}
             <div className="space-y-1 min-w-0">
               <span className="text-[10px] font-mono text-amber-400 uppercase font-bold block">
                 {lgpdResultado.quadras?.arenas?.nome || 'Arena'} &bull;{' '}

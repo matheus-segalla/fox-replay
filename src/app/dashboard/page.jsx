@@ -3,11 +3,20 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../../lib/supabase';
 import { isSuperAdmin, validarUrlHttp, montarUrlWhatsAppSuporte } from '../../lib/auth';
+import { isOptimizableImageUrl } from '@/lib/validators';
 import { fetchComToken } from '../../lib/apiClient';
+
+const QRCodeSVG = dynamic(
+  () => import('qrcode.react').then((mod) => mod.QRCodeSVG),
+  {
+    ssr: false,
+    loading: () => <div className="w-[118px] h-[118px] rounded-lg bg-zinc-100 animate-pulse" />,
+  }
+);
 import { getArenaAtivaId, setArenaAtivaId, clearArenaAtivaId } from '../../lib/storage';
 import AppHeader from '@/components/AppHeader';
 import ImageUploadField from '@/components/ImageUploadField';
@@ -267,23 +276,23 @@ function ConteudoDashboardArena() {
     async function verificarSessaoSegura() {
       try {
         const {
-          data: { session },
-          error: sessionError,
-        } = await supabase.auth.getSession();
+          data: { user },
+          error: userError,
+        } = await supabase.auth.getUser();
 
-        if (sessionError || !session?.user) {
+        if (userError || !user) {
           router.replace('/entrar?motivo=gestor&redirect=/dashboard');
           return;
         }
 
-        const superAdmin = isSuperAdmin(session.user);
-        usuarioIdRef.current = session.user.id;
+        const superAdmin = isSuperAdmin(user);
+        usuarioIdRef.current = user.id;
         if (!cancelado) setEhAdmin(superAdmin);
 
         const { data: arenasPropriasData } = await supabase
           .from('arenas')
           .select('*')
-          .eq('usuario_id', session.user.id)
+          .eq('usuario_id', user.id)
           .order('nome', { ascending: true });
         const arenasProprias = arenasPropriasData || [];
 
@@ -918,7 +927,7 @@ function ConteudoDashboardArena() {
                             alt={quadra.nome}
                             width={48}
                             height={48}
-                            unoptimized
+                            unoptimized={!isOptimizableImageUrl(quadra.fotoUrl)}
                             className="w-12 h-12 object-cover rounded-xl border border-zinc-200 shrink-0"
                           />
                         ) : (

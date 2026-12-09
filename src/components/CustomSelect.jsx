@@ -34,6 +34,7 @@ export default function CustomSelect({
     const [coords, setCoords] = useState(null);
     const containerRef = useRef(null);
     const dropdownRef = useRef(null);
+    const rafRef = useRef(null);
 
     const opcaoSelecionada = useMemo(
         () => options.find((opt) => String(opt.value) === String(value)) || null,
@@ -84,16 +85,24 @@ export default function CustomSelect({
             if (dropdownRef.current && e?.target && dropdownRef.current.contains(e.target)) {
                 return;
             }
-            atualizarPosicao();
+            if (rafRef.current !== null) return;
+            rafRef.current = window.requestAnimationFrame(() => {
+                rafRef.current = null;
+                atualizarPosicao();
+            });
         };
 
         window.addEventListener('keydown', onKeyDown);
         document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('touchstart', onPointerDown);
-        window.addEventListener('scroll', onScrollOuResize, true);
-        window.addEventListener('resize', onScrollOuResize);
+        document.addEventListener('touchstart', onPointerDown, { passive: true });
+        window.addEventListener('scroll', onScrollOuResize, { capture: true, passive: true });
+        window.addEventListener('resize', onScrollOuResize, { passive: true });
 
         return () => {
+            if (rafRef.current !== null) {
+                window.cancelAnimationFrame(rafRef.current);
+                rafRef.current = null;
+            }
             window.removeEventListener('keydown', onKeyDown);
             document.removeEventListener('mousedown', onPointerDown);
             document.removeEventListener('touchstart', onPointerDown);

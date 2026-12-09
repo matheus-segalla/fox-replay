@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import ImageUploadField from '@/components/ImageUploadField';
 import { validarUrlHttp } from '@/lib/auth';
+import { isOptimizableImageUrl } from '@/lib/validators';
 
 export default function ArenaSponsorsCard({
   arena,
@@ -127,7 +128,7 @@ export default function ArenaSponsorsCard({
                     alt="Arena Logo"
                     width={72}
                     height={32}
-                    unoptimized
+                    unoptimized={!isOptimizableImageUrl(logoArenaInput)}
                     className="h-full w-auto max-w-[72px] object-contain drop-shadow"
                   />
                 ) : (
@@ -159,7 +160,7 @@ export default function ArenaSponsorsCard({
                             alt={p.nome || 'Patrocinador'}
                             width={84}
                             height={44}
-                            unoptimized
+                            unoptimized={!isOptimizableImageUrl(p.logo_url)}
                             className="max-h-full max-w-full w-auto h-auto object-contain"
                           />
                         ) : (

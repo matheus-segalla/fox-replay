@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
 import { createR2SignedGetUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { isValidUuid } from '@/lib/validators';
@@ -10,7 +11,7 @@ import { isValidUuid } from '@/lib/validators';
  * associada ao replay para renderização instantânea no player HTML/CSS.
  */
 export async function GET(request, context) {
-  const rl = verificarRateLimit(request, {
+  const rl = await verificarRateLimit(request, {
     chave: 'replay_playback_get',
     limite: 60,
     janelaMs: 60_000,
@@ -88,6 +89,17 @@ export async function GET(request, context) {
       return NextResponse.json({ error: 'Replay não encontrado.' }, { status: 404 });
     }
 
+    // Incremento de visualização no servidor (rota já protegida por rate limit — AUD-23)
+    const { searchParams } = new URL(request.url);
+    if (searchParams.get('countView') !== '0') {
+      supabaseAdmin
+        .rpc('incrementar_visualizacao', { replay_id: replay.id })
+        .then(({ error: errView }) => {
+          if (errView) console.error('Erro ao incrementar visualização:', errView);
+        })
+        .catch(() => {});
+    }
+
     // Resolve URL assinada do vídeo no R2:
     // - Novo modelo (raw_key preenchido): usa raw_key (original sem alteração)
     // - Legado pré-V6 (raw_key nulo): se video_url já aponta para /final/, usa video_url (pois o raw/ antigo foi apagado pelo worker antigo)
@@ -120,8 +132,17 @@ export async function GET(request, context) {
       qExp = qExp.is('branding_version_id', null);
     }
 
+    const sbPath = !r2Key ? extrairCaminhoBucketReplays(playbackUrl) : null;
+
     const [signedPlaybackUrl, bvRes, expRes] = await Promise.all([
-      r2Key && isR2Configured() ? createR2SignedGetUrl(r2Key, 1800) : Promise.resolve(playbackUrl),
+      r2Key && isR2Configured()
+        ? createR2SignedGetUrl(r2Key, 1800)
+        : sbPath
+        ? supabaseAdmin.storage
+            .from('replays')
+            .createSignedUrl(sbPath, 1800)
+            .then(({ data }) => data?.signedUrl || playbackUrl)
+        : Promise.resolve(playbackUrl),
       replay.branding_version_id
         ? supabaseAdmin
             .from('arena_branding_versions')

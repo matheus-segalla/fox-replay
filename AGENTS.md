@@ -9,7 +9,7 @@
 - `src/`: `app/` (páginas `admin`, `arena`, `ativar`, `cadastro`, `dashboard`, `entrar`, `jogada`, `login`, `para-arenas`, `perfil` e Route Handlers `api/{admin,cron,replays,totem}`), `components/`, `lib/` (`brandingService.js`, `r2Storage.js`, `rateLimit.js`, `totemAuth.js`, `uploadLimits.js`, `validators.js`, `supabase.js`, `supabaseAdmin.js`).
 - `video-worker/`: `src/` (`index.js`, `worker.js`, `processor.js`, `branding.js`, `storage.js`, `validator.js`, `logger.js`), `Dockerfile`, `docker-compose.yml`, `assets/`.
 - `scripts/totem/`: `totem_fox.py`, `display.html`, `install_totem.sh`, `config.example.json`, `arduino_botao_fox/`.
-- `supabase/`: `migrations/` (`001` a `009`, sequenciais e idempotentes) e `scripts/` (`criar_admin.sql`, `alterar_senha_admin.sql`). Scripts antigos em `legacy/` (não executar).
+- `supabase/`: `migrations/` (`001` a `012`, sequenciais e idempotentes) e `scripts/` (`criar_admin.sql`, `alterar_senha_admin.sql`). Scripts antigos em `legacy/` (não executar).
 
 ## Comandos
 - Dev web: `npm run dev`
@@ -19,7 +19,7 @@
 - Sintaxe Python do totem: `python3 -m py_compile scripts/totem/totem_fox.py` (Windows: `python -m py_compile scripts/totem/totem_fox.py`)
 
 ## Invariantes Obrigatórias (baseadas em `SECURITY_AUDIT.md`)
-1. **Migrações SQL (AUD-13)**: Nunca edite arquivos `.sql` já aplicados em `supabase/migrations/` nem scripts em `legacy/`. Sempre crie nova migração incremental sequencial (`010_*.sql`, etc.) e atualize `supabase/migrations/README.md`.
+1. **Migrações SQL (AUD-13)**: Nunca edite arquivos `.sql` já aplicados em `supabase/migrations/` nem scripts em `legacy/`. Sempre crie nova migração incremental sequencial (`013_*.sql`, etc.) e atualize `supabase/migrations/README.md`.
 2. **Funções `SECURITY DEFINER` (AUD-01, AUD-12)**: Sempre declare `SET search_path = public` e explicite `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon, authenticated` + `GRANT EXECUTE ... TO service_role` (ou `authenticated` somente quando validar `auth.uid()` / `public.is_super_admin()` no corpo).
 3. **Sessão no servidor (AUD-08)**: Em Route Handlers, middleware/proxy e Server Components, valide sessão sempre com `supabase.auth.getUser()`, nunca `getSession()`.
 4. **Compatibilidade com totens em campo**: Mudanças em `/api/totem/{pair,heartbeat,upload-url,replays}` devem manter compatibilidade retroativa com versões antigas de `totem_fox.py` (ex.: campos novos opcionais), salvo quebra autorizada explicitamente.

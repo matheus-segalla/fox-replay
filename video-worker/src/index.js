@@ -11,6 +11,9 @@ const WORKER_CONCURRENCY = Math.max(1, parseInt(process.env.WORKER_CONCURRENCY |
 const POLL_INTERVAL_MS = Math.max(500, parseInt(process.env.POLL_INTERVAL_MS || '2000', 10));
 const JOB_TIMEOUT_MS = Math.max(30_000, parseInt(process.env.JOB_TIMEOUT_MS || '240000', 10));
 const HEALTH_PORT = parseInt(process.env.PORT || '8080', 10);
+const HEALTH_HOST = (process.env.HEALTH_HOST || '127.0.0.1').trim();
+const HEALTH_TOKEN = (process.env.HEALTH_TOKEN || '').trim();
+const HEALTH_CACHE_TTL_MS = 10_000;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   log('error', 'Variáveis obrigatórias ausentes: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY');
@@ -32,6 +35,44 @@ const metrics = {
   totalDurationMs: 0,
   lastError: null,
 };
+
+let cachedPendingQueue = { value: null, updatedAt: 0 };
+
+function compararTokenSeguro(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function autorizarHealthRequest(req) {
+  if (!HEALTH_TOKEN) return true;
+  const headerToken = String(req.headers['x-health-token'] || '').trim();
+  if (headerToken && compararTokenSeguro(headerToken, HEALTH_TOKEN)) return true;
+  const auth = String(req.headers.authorization || '');
+  if (auth.startsWith('Bearer ') && compararTokenSeguro(auth.slice(7).trim(), HEALTH_TOKEN)) {
+    return true;
+  }
+  return false;
+}
+
+async function obterPendingQueueComCache() {
+  const agora = Date.now();
+  if (agora - cachedPendingQueue.updatedAt < HEALTH_CACHE_TTL_MS) {
+    return cachedPendingQueue.value;
+  }
+  try {
+    const { count } = await supabase
+      .from('video_jobs')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending');
+    cachedPendingQueue = { value: count ?? null, updatedAt: agora };
+  } catch {
+    cachedPendingQueue = { value: cachedPendingQueue.value, updatedAt: agora };
+  }
+  return cachedPendingQueue.value;
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -80,21 +121,17 @@ async function workerSlot(slotIndex) {
 
 const healthServer = http.createServer(async (req, res) => {
   if (req.url === '/health' || req.url === '/') {
-    let pendingCount = null;
-    try {
-      const { count } = await supabase
-        .from('video_jobs')
-        .select('id', { count: 'exact', head: true })
-        .eq('status', 'pending');
-      pendingCount = count ?? null;
-    } catch {}
+    if (!autorizarHealthRequest(req)) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
+      return;
+    }
 
-    const mem = process.memoryUsage();
+    const pendingCount = await obterPendingQueueComCache();
     res.writeHead(shuttingDown ? 503 : 200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         ok: !shuttingDown,
-        workerId,
         concurrency: WORKER_CONCURRENCY,
         activeJobs,
         pendingQueue: pendingCount,
@@ -105,9 +142,6 @@ const healthServer = http.createServer(async (req, res) => {
           metrics.completedJobs > 0
             ? Math.round(metrics.totalDurationMs / metrics.completedJobs)
             : 0,
-        lastError: metrics.lastError,
-        cpuLoadAvg1m: Number(os.loadavg()[0].toFixed(2)),
-        memoryRssMb: Math.round(mem.rss / 1024 / 1024),
         uptimeSeconds: Math.round(process.uptime()),
       })
     );
@@ -117,8 +151,8 @@ const healthServer = http.createServer(async (req, res) => {
   res.end();
 });
 
-healthServer.listen(HEALTH_PORT, () => {
-  log('info', 'Healthcheck HTTP ativo', { port: HEALTH_PORT });
+healthServer.listen(HEALTH_PORT, HEALTH_HOST, () => {
+  log('info', 'Healthcheck HTTP ativo', { host: HEALTH_HOST, port: HEALTH_PORT });
 });
 
 async function shutdown(signal) {

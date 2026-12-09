@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
-import { isValidUuid } from '@/lib/validators';
+import { contemRtspMascarada, isValidUuid, mascararUrlRtsp } from '@/lib/validators';
 
 function validarUrlRtsp(url) {
   if (!url) return true;
@@ -26,6 +26,12 @@ export async function PATCH(request) {
     }
 
     const cameraUrl = typeof body?.camera_url === 'string' ? body.camera_url.trim() || null : null;
+    if (cameraUrl && contemRtspMascarada(cameraUrl)) {
+      return NextResponse.json(
+        { error: 'Informe a URL RTSP completa com a senha real (não envie credenciais mascaradas).' },
+        { status: 400 }
+      );
+    }
     if (cameraUrl && !validarUrlRtsp(cameraUrl)) {
       return NextResponse.json(
         { error: 'URL RTSP inválida. Deve iniciar com rtsp:// ou rtsps:// sem espaços ou aspas.' },
@@ -46,7 +52,12 @@ export async function PATCH(request) {
       return NextResponse.json({ error: 'Falha ao atualizar dispositivo.' }, { status: 400 });
     }
 
-    return NextResponse.json({ dispositivo: data });
+    return NextResponse.json({
+      dispositivo: {
+        ...data,
+        camera_url: mascararUrlRtsp(data.camera_url),
+      },
+    });
   } catch (err) {
     console.error('Erro em PATCH /api/admin/dispositivos:', err);
     return NextResponse.json({ error: 'Erro interno ao atualizar dispositivo.' }, { status: 500 });
@@ -64,16 +75,16 @@ export async function DELETE(request) {
   try {
     const { searchParams } = new URL(request.url);
     const id = (searchParams.get('id') || '').trim();
-    if (!id) {
-      return NextResponse.json({ error: 'Parâmetro id do dispositivo é obrigatório.' }, { status: 400 });
+    if (!isValidUuid(id)) {
+      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
     const { error } = await supabaseAdmin.from('dispositivos').delete().eq('id', id);
 
     if (error) {
-      console.error('Erro Supabase em PATCH /api/admin/dispositivos:', error);
-      return NextResponse.json({ error: 'Falha ao atualizar dispositivo.' }, { status: 400 });
+      console.error('Erro Supabase em DELETE /api/admin/dispositivos:', error);
+      return NextResponse.json({ error: 'Falha ao desvincular dispositivo.' }, { status: 400 });
     }
 
     return NextResponse.json({ ok: true });

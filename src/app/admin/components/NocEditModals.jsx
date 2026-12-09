@@ -188,12 +188,20 @@ export default function NocEditModals({
             <p className="text-[11px] text-zinc-400">
               O Raspberry Pi aplicará a nova URL RTSP automaticamente no próximo heartbeat (até 60 segundos).
             </p>
+            {dispEditando.camera_url && (
+              <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-400 break-all">
+                <span className="text-zinc-500 block text-[10px] uppercase font-sans font-bold mb-0.5">
+                  URL Atual (mascarada):
+                </span>
+                {dispEditando.camera_url}
+              </div>
+            )}
             <form onSubmit={onSalvarCameraDisp} className="space-y-4">
               <input
                 type="text"
                 value={editCameraUrl}
                 onChange={(e) => setEditCameraUrl(e.target.value)}
-                placeholder="rtsp://admin:senha@192.168.4.137:554/Streaming/Channels/101"
+                placeholder="Informe a nova URL completa (ex: rtsp://admin:senha@192.168.4.137:554/...)"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-amber-500"
               />
               <button

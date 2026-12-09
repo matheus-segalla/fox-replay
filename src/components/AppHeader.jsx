@@ -67,8 +67,8 @@ export default function AppHeader({
     }
 
     supabase.auth
-      .getSession()
-      .then(({ data: { session } }) => carregarPapel(session?.user || null))
+      .getUser()
+      .then(({ data: { user } }) => carregarPapel(user || null))
       .catch(() => {
         if (!cancelado) setSessaoChecada(true);
       });

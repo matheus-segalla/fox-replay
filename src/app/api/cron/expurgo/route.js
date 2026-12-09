@@ -65,11 +65,36 @@ async function executarExpurgo(request) {
         .lt('criado_em', limiteJobs);
     } catch {}
 
+    // 4. Expurga logs antigos de telemetria dos totens (padrão: 30 dias)
+    const diasRetencaoParsed = parseInt(process.env.TOTEM_LOGS_RETENTION_DAYS || '30', 10);
+    const diasRetencaoLogs =
+      Number.isInteger(diasRetencaoParsed) && diasRetencaoParsed >= 1 && diasRetencaoParsed <= 365
+        ? diasRetencaoParsed
+        : 30;
+    const limiteTotemLogs = new Date(
+      Date.now() - diasRetencaoLogs * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    let totemLogsLimpos = 0;
+    try {
+      const { count, error: errTotemLogs } = await supabaseAdmin
+        .from('totem_logs')
+        .delete({ count: 'exact' })
+        .lt('criado_em', limiteTotemLogs);
+
+      if (errTotemLogs && errTotemLogs.code !== '42P01') {
+        console.error('Erro ao expurgar totem_logs:', errTotemLogs);
+      } else {
+        totemLogsLimpos = count || 0;
+      }
+    } catch {}
+
     return NextResponse.json({
       ok: true,
       replaysRemovidos: listaRemovidos.length,
       arquivosRemovidosStorage,
       pareamentosLimpos: pareamentosRemovidos?.length || 0,
+      totemLogsLimpos,
     });
   } catch (err) {
     console.error('Erro em /api/cron/expurgo:', err);

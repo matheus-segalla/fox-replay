@@ -14,6 +14,7 @@ Melhorias v2:
 """
 
 import os
+import re
 import sys
 import time
 import json
@@ -63,6 +64,33 @@ KIOSK_HTTP_HOST = "127.0.0.1"
 KIOSK_HTTP_PORT = int(os.environ.get("FOX_KIOSK_PORT", "8080"))
 
 BASE_WEB_URL = os.environ.get("FOX_WEB_URL", "https://www.foxreplay.com.br").rstrip("/")
+
+MIN_VIDEO_BYTES = 50_000
+MAX_VIDEO_BYTES = 100 * 1024 * 1024
+_REGEX_CREDENCIAIS_RTSP = re.compile(
+    r"(rtsps?://)([^:@/\s]+):([^@/\s]+)@",
+    re.IGNORECASE,
+)
+
+
+def sanitizar_credenciais_rtsp(texto):
+    """Mascara credenciais embutidas em URLs RTSP/RTSPS (user:pass@ -> ***:***@)."""
+    if texto is None:
+        return ""
+    return _REGEX_CREDENCIAIS_RTSP.sub(r"\1***:***@", str(texto))
+
+
+def _sanitizar_estrutura(valor):
+    """Sanitiza recursivamente strings dentro de dicts, listas e tuplas."""
+    if isinstance(valor, str):
+        return sanitizar_credenciais_rtsp(valor)
+    if isinstance(valor, dict):
+        return {k: _sanitizar_estrutura(v) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [_sanitizar_estrutura(item) for item in valor]
+    if isinstance(valor, tuple):
+        return tuple(_sanitizar_estrutura(item) for item in valor)
+    return valor
 
 
 class KioskHTTPHandler(BaseHTTPRequestHandler):
@@ -294,7 +322,7 @@ class TotemFox:
             for linha_bytes in iter(processo.stderr.readline, b""):
                 if not linha_bytes:
                     break
-                linha = linha_bytes.decode("utf-8", errors="ignore").strip()
+                linha = sanitizar_credenciais_rtsp(linha_bytes.decode("utf-8", errors="ignore").strip())
                 if not linha:
                     continue
                 # Filtra ruído contínuo inofensivo de streams RTSP para não poluir o journald
@@ -374,8 +402,8 @@ class TotemFox:
         evento = {
             "categoria": categoria,
             "nivel": nivel,
-            "mensagem": str(mensagem)[:500],
-            "detalhes": detalhes if isinstance(detalhes, dict) else None,
+            "mensagem": sanitizar_credenciais_rtsp(mensagem)[:500],
+            "detalhes": _sanitizar_estrutura(detalhes) if isinstance(detalhes, dict) else None,
             "criado_em": datetime.now(timezone.utc).isoformat(),
         }
         with self.lock_eventos:
@@ -417,7 +445,7 @@ class TotemFox:
                     else:
                         motivo = "stream RTSP congelado"
 
-                    stderr_recente = list(self.ultimas_linhas_ffmpeg)
+                    stderr_recente = [sanitizar_credenciais_rtsp(l) for l in self.ultimas_linhas_ffmpeg]
                     print(f"⚠️ [WATCHDOG] Falha na câmera ({motivo}). Reiniciando em {backoff}s...")
                     self.registrar_evento(
                         "camera",
@@ -562,7 +590,7 @@ class TotemFox:
                     "command_result": {
                         "id": cmd_id,
                         "status": status_cmd,
-                        "output": str(output_texto or "")[:8000],
+                        "output": sanitizar_credenciais_rtsp(output_texto or "")[:8000],
                     },
                 },
                 timeout=10,
@@ -604,7 +632,7 @@ class TotemFox:
                     text=True,
                     timeout=10,
                 )
-                out = (r.stdout or r.stderr or "Sem logs disponíveis.").strip()
+                out = sanitizar_credenciais_rtsp((r.stdout or r.stderr or "Sem logs disponíveis.").strip())
                 self._enviar_resultado_comando(cmd_id, "completed", out)
 
             elif action == "restart_camera":
@@ -720,13 +748,22 @@ class TotemFox:
             "Authorization": f"Bearer {self.token_autenticacao}",
             "Content-Type": "application/json",
         }
+        video_size = Path(caminho_video).stat().st_size
         tem_thumb = bool(caminho_thumb and Path(caminho_thumb).exists())
+        thumb_size = Path(caminho_thumb).stat().st_size if tem_thumb else None
+
+        payload_url = {
+            "incluirThumbnail": tem_thumb,
+            "video_size_bytes": video_size,
+        }
+        if tem_thumb:
+            payload_url["thumbnail_size_bytes"] = thumb_size
 
         # 1. Solicitar Signed Upload URLs ao backend
         res_url = requests.post(
             f"{BASE_WEB_URL}/api/totem/upload-url",
             headers=headers_auth,
-            json={"incluirThumbnail": tem_thumb},
+            json=payload_url,
             timeout=20,
         )
         if res_url.status_code != 200:
@@ -737,7 +774,10 @@ class TotemFox:
         thumb_info = dados_url.get("thumbnail")
 
         # 2. Upload do MP4 via Signed URL (Supabase ou Cloudflare R2)
-        headers_vid = {"Content-Type": "video/mp4"}
+        headers_vid = {
+            "Content-Type": "video/mp4",
+            "Content-Length": str(video_size),
+        }
         if video_info.get("provider") != "r2" and "r2.cloudflarestorage.com" not in video_info["signedUrl"]:
             headers_vid["x-upsert"] = "false"
 
@@ -755,7 +795,10 @@ class TotemFox:
         thumb_public_url = None
         if tem_thumb and thumb_info:
             try:
-                headers_th = {"Content-Type": "image/jpeg"}
+                headers_th = {
+                    "Content-Type": "image/jpeg",
+                    "Content-Length": str(thumb_size),
+                }
                 if thumb_info.get("provider") != "r2" and "r2.cloudflarestorage.com" not in thumb_info["signedUrl"]:
                     headers_th["x-upsert"] = "false"
 
@@ -916,8 +959,13 @@ class TotemFox:
 
     def _validar_mp4_bruto(self, caminho_video):
         """Valida com ffprobe se o MP4 bruto concatenado possui stream de vídeo íntegro antes do upload."""
-        if not caminho_video.exists() or caminho_video.stat().st_size < 50_000:
-            raise RuntimeError("Arquivo MP4 bruto ausente ou menor que 50 KB.")
+        if not caminho_video.exists():
+            raise RuntimeError("Arquivo MP4 bruto ausente.")
+        tamanho_bytes = caminho_video.stat().st_size
+        if tamanho_bytes < MIN_VIDEO_BYTES:
+            raise RuntimeError("Arquivo MP4 bruto menor que 50 KB.")
+        if tamanho_bytes > MAX_VIDEO_BYTES:
+            raise RuntimeError("Arquivo MP4 bruto excede o limite máximo de 100 MB.")
 
         res = subprocess.run(
             [

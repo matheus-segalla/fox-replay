@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
 import { isSuperAdmin, sanitizarRedirect } from '../../lib/auth';
+import { MIN_PASSWORD_LENGTH, validarNovaSenha } from '../../lib/validators';
 import CustomSelect from '@/components/CustomSelect';
 
 const IconMail = ({ className = 'w-4 h-4' }) => (
@@ -45,7 +46,7 @@ function FormularioEntrarUnificado() {
   const redirectParam = searchParams.get('redirect');
   const motivo = searchParams.get('motivo');
 
-  const [modo, setModo] = useState('login'); // 'login' | 'cadastro' (cadastro aberto só para atletas)
+  const [modo, setModo] = useState('login'); // 'login' | 'cadastro' | 'recuperar'
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -119,10 +120,10 @@ function FormularioEntrarUnificado() {
     let cancelado = false;
     async function verificarSessao() {
       const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (session?.user && !cancelado) {
-        const destino = await resolverDestinoPorPapel(session.user);
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user && !cancelado) {
+        const destino = await resolverDestinoPorPapel(user);
         if (!cancelado) router.replace(destino);
       }
     }
@@ -139,6 +140,23 @@ function FormularioEntrarUnificado() {
     setCarregando(true);
 
     try {
+      if (modo === 'recuperar') {
+        const res = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(json?.error || 'Não foi possível processar a solicitação.');
+        }
+        setSucesso(
+          json?.message ||
+            'Se o e-mail estiver cadastrado, enviaremos um link para redefinir sua senha.'
+        );
+        return;
+      }
+
       if (modo === 'login') {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
@@ -155,6 +173,8 @@ function FormularioEntrarUnificado() {
       } else {
         // Cadastro público exclusivo para Atletas
         if (!nome.trim()) throw new Error('Por favor, informe seu nome completo.');
+        const validacaoSenha = validarNovaSenha(senha);
+        if (!validacaoSenha.valido) throw new Error(validacaoSenha.erro);
 
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
@@ -219,13 +239,25 @@ function FormularioEntrarUnificado() {
           {/* TOPO DO CARD */}
           <div className="text-center space-y-1.5">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 bg-amber-500/10 px-3 py-1 rounded-full">
-              <span>{modo === 'login' ? 'Acesso Único Fox Replay' : 'Conta Gratuita de Atleta'}</span>
+              <span>
+                {modo === 'recuperar'
+                  ? 'Recuperação de Acesso'
+                  : modo === 'login'
+                  ? 'Acesso Único Fox Replay'
+                  : 'Conta Gratuita de Atleta'}
+              </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-zinc-900 tracking-tight uppercase">
-              {modo === 'login' ? 'Entrar na Plataforma' : 'Crie seu Perfil de Atleta'}
+              {modo === 'recuperar'
+                ? 'Recuperar Minha Senha'
+                : modo === 'login'
+                ? 'Entrar na Plataforma'
+                : 'Crie seu Perfil de Atleta'}
             </h1>
             <p className="text-xs text-zinc-500 font-normal">
-              {modo === 'login'
+              {modo === 'recuperar'
+                ? 'Informe seu e-mail cadastrado para receber um link seguro de redefinição.'
+                : modo === 'login'
                 ? 'Atletas, gestores de arena e administradores entram aqui — você será levado automaticamente ao seu painel.'
                 : 'Seus replays favoritados ficam permanentemente salvos na sua conta.'}
             </p>
@@ -349,24 +381,45 @@ function FormularioEntrarUnificado() {
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="block text-[10px] font-bold uppercase text-zinc-500 tracking-wider">
-                Senha
-              </label>
-              <div className="relative">
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete={modo === 'login' ? 'current-password' : 'new-password'}
-                  value={senha}
-                  onChange={(e) => setSenha(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs font-medium focus:outline-none focus:border-amber-500 focus:bg-white transition-all min-h-[42px]"
-                />
-                <IconLock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            {modo !== 'recuperar' && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="block text-[10px] font-bold uppercase text-zinc-500 tracking-wider">
+                    Senha
+                  </label>
+                  {modo === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModo('recuperar');
+                        setErro('');
+                        setSucesso('');
+                      }}
+                      className="text-[11px] font-bold text-amber-700 hover:text-amber-800 underline cursor-pointer"
+                    >
+                      Esqueci minha senha
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <input
+                    type="password"
+                    required
+                    minLength={modo === 'cadastro' ? MIN_PASSWORD_LENGTH : undefined}
+                    autoComplete={modo === 'login' ? 'current-password' : 'new-password'}
+                    value={senha}
+                    onChange={(e) => setSenha(e.target.value)}
+                    placeholder={
+                      modo === 'cadastro'
+                        ? `Mínimo ${MIN_PASSWORD_LENGTH} caracteres`
+                        : 'Sua senha'
+                    }
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs font-medium focus:outline-none focus:border-amber-500 focus:bg-white transition-all min-h-[42px]"
+                  />
+                  <IconLock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                </div>
               </div>
-            </div>
+            )}
 
             <button
               type="submit"
@@ -374,10 +427,30 @@ function FormularioEntrarUnificado() {
               className="w-full py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md active:scale-95 flex items-center justify-center gap-2 mt-2 disabled:opacity-60 cursor-pointer min-h-[48px]"
             >
               <span>
-                {carregando ? 'Processando...' : modo === 'login' ? 'Entrar' : 'Criar Meu Perfil'}
+                {carregando
+                  ? 'Processando...'
+                  : modo === 'recuperar'
+                  ? 'Enviar Link de Recuperação'
+                  : modo === 'login'
+                  ? 'Entrar'
+                  : 'Criar Meu Perfil'}
               </span>
               <IconArrowRight className="w-3.5 h-3.5" />
             </button>
+
+            {modo === 'recuperar' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModo('login');
+                  setErro('');
+                  setSucesso('');
+                }}
+                className="w-full py-2 text-xs font-bold text-zinc-600 hover:text-zinc-900 cursor-pointer"
+              >
+                ← Voltar para o login
+              </button>
+            )}
           </form>
 
           {modo === 'cadastro' && (

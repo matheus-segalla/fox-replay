@@ -47,15 +47,21 @@ function getR2Client() {
   return { client: cachedR2Client, cfg };
 }
 
-export async function createR2SignedUploadUrl(objectKey, contentType) {
+export async function createR2SignedUploadUrl(objectKey, contentType, contentLength = null) {
   const { client, cfg } = getR2Client();
   const cleanKey = objectKey.replace(/^\/+/, '');
 
-  const command = new PutObjectCommand({
+  const putParams = {
     Bucket: cfg.bucketName,
     Key: cleanKey,
     ContentType: contentType,
-  });
+  };
+
+  if (Number.isInteger(contentLength) && contentLength > 0) {
+    putParams.ContentLength = contentLength;
+  }
+
+  const command = new PutObjectCommand(putParams);
 
   const signedUrl = await getSignedUrl(client, command, { expiresIn: 900 });
   return {
@@ -64,6 +70,7 @@ export async function createR2SignedUploadUrl(objectKey, contentType) {
     signedUrl,
     publicUrl: `${cfg.publicUrl}/${cleanKey}`,
     provider: 'r2',
+    contentLength: putParams.ContentLength ?? null,
   };
 }
 

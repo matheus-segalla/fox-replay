@@ -1,11 +1,23 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from './supabaseAdmin';
+import { createSupabaseServerClient } from './supabase/server';
 import { isSuperAdmin } from './auth';
 
 /**
- * Valida o JWT do usuário autenticado enviado em `Authorization: Bearer <access_token>`.
+ * Valida a sessão do usuário autenticado via cookies SSR (`getUser()`)
+ * com fallback para `Authorization: Bearer <access_token>`.
  */
 export async function autenticarUsuarioApi(request) {
+  try {
+    const supabaseServer = await createSupabaseServerClient();
+    const { data, error } = await supabaseServer.auth.getUser();
+    if (!error && data?.user) {
+      return { user: data.user, errorResponse: null };
+    }
+  } catch {
+    // Segue para fallback por Bearer token quando aplicável
+  }
+
   const authHeader = request.headers.get('authorization') || '';
   if (!authHeader.startsWith('Bearer ')) {
     return {

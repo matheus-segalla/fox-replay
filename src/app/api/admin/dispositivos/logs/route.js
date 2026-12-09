@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import { isValidUuid } from '@/lib/validators';
 
 /**
  * GET /api/admin/dispositivos/logs?dispositivoId=<uuid>
@@ -14,8 +15,8 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const dispositivoId = (searchParams.get('dispositivoId') || '').trim();
 
-    if (!dispositivoId) {
-      return NextResponse.json({ error: 'dispositivoId obrigatório.' }, { status: 400 });
+    if (!isValidUuid(dispositivoId)) {
+      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
@@ -30,7 +31,8 @@ export async function GET(request) {
       if (error.code === '42P01') {
         return NextResponse.json({
           logs: [],
-          aviso: 'Tabela totem_logs ainda não criada. Execute supabase_migration_v4_totem_logs.sql no Supabase.',
+          aviso:
+            'Tabela totem_logs ainda não criada. Execute supabase/migrations/004_totem_logs.sql no Supabase.',
         });
       }
       throw error;
@@ -40,7 +42,7 @@ export async function GET(request) {
   } catch (err) {
     console.error('Erro em GET /api/admin/dispositivos/logs:', err);
     return NextResponse.json(
-      { error: err.message || 'Erro ao buscar logs do dispositivo.' },
+      { error: 'Erro interno ao buscar logs do dispositivo.' },
       { status: 500 }
     );
   }
@@ -58,27 +60,43 @@ export async function DELETE(request) {
     const { searchParams } = new URL(request.url);
     const dispositivoId = (searchParams.get('dispositivoId') || '').trim();
 
-    if (!dispositivoId) {
-      return NextResponse.json({ error: 'dispositivoId obrigatório.' }, { status: 400 });
+    if (!isValidUuid(dispositivoId)) {
+      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
 
-    await supabaseAdmin
+    const { error: errLogs } = await supabaseAdmin
       .from('totem_logs')
       .delete()
       .eq('dispositivo_id', dispositivoId);
 
-    await supabaseAdmin
+    if (errLogs && errLogs.code !== '42P01') {
+      console.error('Erro Supabase ao excluir totem_logs:', errLogs);
+      return NextResponse.json(
+        { error: 'Falha ao limpar logs do dispositivo.' },
+        { status: 500 }
+      );
+    }
+
+    const { error: errDisp } = await supabaseAdmin
       .from('dispositivos')
       .update({ ultimo_erro: null, ultimo_erro_em: null })
       .eq('id', dispositivoId);
+
+    if (errDisp && errDisp.code !== '42703') {
+      console.error('Erro Supabase ao limpar ultimo_erro em dispositivos:', errDisp);
+      return NextResponse.json(
+        { error: 'Falha ao atualizar status de erro do dispositivo.' },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Erro em DELETE /api/admin/dispositivos/logs:', err);
     return NextResponse.json(
-      { error: err.message || 'Erro ao limpar logs do dispositivo.' },
+      { error: 'Erro interno ao limpar logs do dispositivo.' },
       { status: 500 }
     );
   }

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
+import { extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
 import { createR2SignedDownloadUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { isValidUuid } from '@/lib/validators';
@@ -11,7 +12,7 @@ import { isValidUuid } from '@/lib/validators';
  * Mantém compatibilidade com replays legados pré-V6 que não possuem `raw_key`.
  */
 export async function GET(request, context) {
-  const rl = verificarRateLimit(request, {
+  const rl = await verificarRateLimit(request, {
     chave: 'replay_download_get',
     limite: 30,
     janelaMs: 60_000,
@@ -63,6 +64,15 @@ export async function GET(request, context) {
 
     const { data: exportRow } = await qExp.maybeSingle();
 
+    const registrarDownloadServidor = async () => {
+      try {
+        const { error: errDown } = await supabaseAdmin.rpc('incrementar_download', {
+          replay_id: replay.id,
+        });
+        if (errDown) console.error('Erro ao incrementar download:', errDown);
+      } catch {}
+    };
+
     if (exportRow) {
       if (exportRow.status !== 'ready' || !exportRow.output_key) {
         return NextResponse.json(
@@ -73,6 +83,7 @@ export async function GET(request, context) {
 
       if (isR2Configured()) {
         const signedUrl = await createR2SignedDownloadUrl(exportRow.output_key, filename);
+        await registrarDownloadServidor();
         return NextResponse.redirect(signedUrl, 302);
       }
     }
@@ -93,7 +104,19 @@ export async function GET(request, context) {
     const r2Key = isR2Configured() ? extractR2Key(replay.video_url) : null;
     if (r2Key) {
       const signedUrl = await createR2SignedDownloadUrl(r2Key, filename);
+      await registrarDownloadServidor();
       return NextResponse.redirect(signedUrl, 302);
+    }
+
+    const sbPath = extrairCaminhoBucketReplays(replay.video_url);
+    if (sbPath) {
+      const { data: signedSb, error: errSignedSb } = await supabaseAdmin.storage
+        .from('replays')
+        .createSignedUrl(sbPath, 300, { download: filename });
+      if (!errSignedSb && signedSb?.signedUrl) {
+        await registrarDownloadServidor();
+        return NextResponse.redirect(signedSb.signedUrl, 302);
+      }
     }
 
     const url = new URL(replay.video_url);
@@ -101,6 +124,7 @@ export async function GET(request, context) {
       url.searchParams.set('download', filename);
     }
 
+    await registrarDownloadServidor();
     return NextResponse.redirect(url.toString(), 302);
   } catch (err) {
     console.error('Erro em GET /api/replays/[replayId]/download:', err);

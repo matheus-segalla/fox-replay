@@ -60,15 +60,15 @@ export default function HomeClient({ arenasIniciais = [] }) {
     async function carregarArenas() {
       try {
         let { data, error } = await supabase
-          .from('arenas')
+          .from('public_arenas')
           .select('id, nome, cidade, estado, slug')
-          .eq('ativa', true)
           .order('nome', { ascending: true });
 
-        if (error && (error.code === '42703' || String(error.message || '').includes('ativa'))) {
+        if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
           const fallback = await supabase
             .from('arenas')
             .select('id, nome, cidade, estado, slug')
+            .eq('ativa', true)
             .order('nome', { ascending: true });
           data = fallback.data;
           error = fallback.error;

@@ -3,6 +3,7 @@
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
 import { supabase } from '@/lib/supabase';
+import { isOptimizableImageUrl } from '@/lib/validators';
 import { validarUrlHttp } from '@/lib/auth';
 
 const TIPOS_PERMITIDOS = ['image/png', 'image/jpeg', 'image/webp'];
@@ -99,7 +100,7 @@ export default function ImageUploadField({
       <div className="flex items-center gap-2.5">
         {temPreviewValido && (
           <div className="w-10 h-10 rounded-xl border border-zinc-200 bg-white p-1 shrink-0 relative overflow-hidden">
-            <Image src={value} alt={label} fill unoptimized className="object-contain p-0.5" />
+            <Image src={value} alt={label} fill unoptimized={!isOptimizableImageUrl(value)} className="object-contain p-0.5" />
           </div>
         )}
 

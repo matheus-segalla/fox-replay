@@ -1,9 +1,19 @@
 'use client';
 
-import React from 'react';
-import { QRCodeSVG } from 'qrcode.react';
+import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import ReplayThumbnail from '@/components/ReplayThumbnail';
 import { IconTrash } from '@/components/icons';
+
+const QRCodeSVG = dynamic(
+  () => import('qrcode.react').then((mod) => mod.QRCodeSVG),
+  {
+    ssr: false,
+    loading: () => <div className="w-[84px] h-[84px] rounded bg-zinc-100 animate-pulse" />,
+  }
+);
+
+const ITENS_POR_PAGINA = 10;
 
 export default function ModerationModal({
   quadraSelecionada,
@@ -16,7 +26,23 @@ export default function ModerationModal({
   excluindoReplayId,
   onExcluirReplay,
 }) {
+  const [estadoPaginacao, setEstadoPaginacao] = useState({ chave: '', pagina: 1 });
+  const [qrAbertoId, setQrAbertoId] = useState(null);
+
   if (!quadraSelecionada) return null;
+
+  const chaveContexto = `${quadraSelecionada.id}-${filtroDiasModeracao}`;
+  const paginaAtual = estadoPaginacao.chave === chaveContexto ? estadoPaginacao.pagina : 1;
+  const totalPaginas = Math.max(1, Math.ceil(replaysQuadra.length / ITENS_POR_PAGINA));
+  const paginaSegura = Math.min(paginaAtual, totalPaginas);
+  const inicio = (paginaSegura - 1) * ITENS_POR_PAGINA;
+  const replaysPagina = replaysQuadra.slice(inicio, inicio + ITENS_POR_PAGINA);
+
+  const irParaPagina = (novaPagina) => {
+    const alvo = Math.max(1, Math.min(totalPaginas, novaPagina));
+    setEstadoPaginacao({ chave: chaveContexto, pagina: alvo });
+    setQrAbertoId(null);
+  };
 
   return (
     <div
@@ -44,7 +70,10 @@ export default function ModerationModal({
             <div className="flex bg-zinc-100 p-0.5 rounded-lg text-[11px] font-bold">
               <button
                 type="button"
-                onClick={() => onMudarFiltroDias('1')}
+                onClick={() => {
+                  setQrAbertoId(null);
+                  onMudarFiltroDias('1');
+                }}
                 className={`px-3 py-1.5 rounded-md cursor-pointer min-h-[36px] active:scale-95 transition-all ${
                   filtroDiasModeracao === '1' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500'
                 }`}
@@ -53,7 +82,10 @@ export default function ModerationModal({
               </button>
               <button
                 type="button"
-                onClick={() => onMudarFiltroDias('5')}
+                onClick={() => {
+                  setQrAbertoId(null);
+                  onMudarFiltroDias('5');
+                }}
                 className={`px-3 py-1.5 rounded-md cursor-pointer min-h-[36px] active:scale-95 transition-all ${
                   filtroDiasModeracao === '5' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500'
                 }`}
@@ -82,7 +114,7 @@ export default function ModerationModal({
               Nenhum replay encontrado neste período para esta quadra.
             </p>
           ) : (
-            replaysQuadra.map((replay) => {
+            replaysPagina.map((replay) => {
               const dt = new Date(replay.criado_em);
               const dataStr = dt.toLocaleDateString('pt-BR');
               const horaStr = dt.toLocaleTimeString('pt-BR', {
@@ -90,58 +122,101 @@ export default function ModerationModal({
                 minute: '2-digit',
               });
               const linkJogador = `${urlBaseSistema}/jogada?id=${replay.id}`;
+              const qrVisivel = qrAbertoId === replay.id;
 
               return (
                 <div
                   key={replay.id}
-                  className="p-3 rounded-xl bg-zinc-50 border border-zinc-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="p-3 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2.5"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-24 aspect-video rounded-lg overflow-hidden bg-black shrink-0 border border-zinc-200">
-                      <ReplayThumbnail
-                        thumbnailUrl={replay.thumbnail_url}
-                        videoUrl={replay.video_url}
-                        alt={`Replay ${dataStr} ${horaStr}`}
-                      />
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-24 aspect-video rounded-lg overflow-hidden bg-black shrink-0 border border-zinc-200">
+                        <ReplayThumbnail
+                          thumbnailUrl={replay.thumbnail_url}
+                          alt={`Replay ${dataStr} ${horaStr}`}
+                        />
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-bold text-zinc-900">
+                          {dataStr} às {horaStr}
+                        </p>
+                        <p className="text-[11px] text-zinc-500">
+                          {replay.visualizacoes || 0} views &bull; {replay.downloads || 0} downloads
+                        </p>
+                        <a
+                          href={linkJogador}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] text-amber-600 hover:underline font-bold inline-block"
+                        >
+                          Abrir Página do Atleta ➔
+                        </a>
+                      </div>
                     </div>
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-xs font-bold text-zinc-900">
-                        {dataStr} às {horaStr}
-                      </p>
-                      <p className="text-[11px] text-zinc-500">
-                        {replay.visualizacoes || 0} views &bull; {replay.downloads || 0} downloads
-                      </p>
-                      <a
-                        href={linkJogador}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11px] text-amber-600 hover:underline font-bold inline-block"
+
+                    <div className="flex items-center justify-end gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setQrAbertoId(qrVisivel ? null : replay.id)}
+                        className="px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 text-xs font-bold cursor-pointer"
                       >
-                        Abrir Página do Atleta ➔
-                      </a>
+                        {qrVisivel ? 'Ocultar QR' : 'Ver QR'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={excluindoReplayId === replay.id}
+                        onClick={() => onExcluirReplay(replay)}
+                        className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        title="Excluir vídeo permanentemente"
+                      >
+                        <IconTrash className="w-3.5 h-3.5" />
+                        <span>{excluindoReplayId === replay.id ? '...' : 'Excluir'}</span>
+                      </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 shrink-0">
-                    <div className="bg-white p-1.5 rounded-lg border border-zinc-200">
-                      <QRCodeSVG value={linkJogador} size={42} />
+                  {qrVisivel && (
+                    <div className="pt-2 border-t border-zinc-200/80 flex items-center gap-3 animate-fadeIn">
+                      <div className="bg-white p-2 rounded-xl border border-zinc-200 shrink-0">
+                        <QRCodeSVG value={linkJogador} size={84} />
+                      </div>
+                      <p className="text-[11px] text-zinc-500 leading-relaxed">
+                        Escaneie este QR Code para abrir o replay diretamente no celular do atleta.
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={excluindoReplayId === replay.id}
-                      onClick={() => onExcluirReplay(replay)}
-                      className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                      title="Excluir vídeo permanentemente"
-                    >
-                      <IconTrash className="w-3.5 h-3.5" />
-                      <span>{excluindoReplayId === replay.id ? '...' : 'Excluir'}</span>
-                    </button>
-                  </div>
+                  )}
                 </div>
               );
             })
           )}
         </div>
+
+        {!carregandoReplays && totalPaginas > 1 && (
+          <div className="pt-3 mt-3 border-t border-zinc-200 flex items-center justify-between gap-2 shrink-0">
+            <span className="text-[11px] text-zinc-500 font-medium">
+              Página {paginaSegura} de {totalPaginas} ({replaysQuadra.length} gravações)
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={paginaSegura <= 1}
+                onClick={() => irParaPagina(paginaSegura - 1)}
+                className="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 disabled:opacity-40 text-xs font-bold text-zinc-700 cursor-pointer"
+              >
+                ‹ Anterior
+              </button>
+              <button
+                type="button"
+                disabled={paginaSegura >= totalPaginas}
+                onClick={() => irParaPagina(paginaSegura + 1)}
+                className="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 disabled:opacity-40 text-xs font-bold text-zinc-700 cursor-pointer"
+              >
+                Próxima ›
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

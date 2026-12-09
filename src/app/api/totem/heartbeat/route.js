@@ -1,9 +1,34 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { autenticarTotem } from '@/lib/totemAuth';
+import { verificarRateLimit } from '@/lib/rateLimit';
+import { isValidUuid } from '@/lib/validators';
 
 const NIVEIS_VALIDOS = new Set(['error', 'warn', 'info']);
 const CATEGORIAS_VALIDAS = new Set(['camera', 'upload', 'serial', 'heartbeat', 'sistema']);
+const MAX_DETALHES_BYTES = 4096;
+
+function limitarDetalhesEvento(detalhes) {
+  if (!detalhes || typeof detalhes !== 'object') return null;
+
+  try {
+    const serializado = JSON.stringify(detalhes);
+    if (!serializado) return null;
+
+    const byteLen = Buffer.byteLength(serializado, 'utf8');
+    if (byteLen <= MAX_DETALHES_BYTES) {
+      return JSON.parse(serializado);
+    }
+
+    return {
+      _truncated: true,
+      original_bytes: byteLen,
+      preview: serializado.slice(0, 1024),
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * POST /api/totem/heartbeat
@@ -14,6 +39,19 @@ export async function POST(request) {
   try {
     const { dispositivo, errorResponse } = await autenticarTotem(request);
     if (errorResponse) return errorResponse;
+
+    const rl = await verificarRateLimit(request, {
+      chave: 'totem_heartbeat_post',
+      identificador: dispositivo.id,
+      limite: 15,
+      janelaMs: 60_000,
+    });
+    if (!rl.permitido) {
+      return NextResponse.json(
+        { error: 'Muitas requisições de heartbeat. Aguarde um instante.' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+      );
+    }
 
     const body = await request.json().catch(() => ({}));
     const cameraOnline = typeof body?.camera_online === 'boolean' ? body.camera_online : true;
@@ -28,7 +66,7 @@ export async function POST(request) {
         nivel: NIVEIS_VALIDOS.has(ev.nivel) ? ev.nivel : 'error',
         categoria: CATEGORIAS_VALIDAS.has(ev.categoria) ? ev.categoria : 'sistema',
         mensagem: ev.mensagem.trim().slice(0, 500),
-        detalhes: ev.detalhes && typeof ev.detalhes === 'object' ? ev.detalhes : null,
+        detalhes: limitarDetalhesEvento(ev.detalhes),
         criado_em:
           typeof ev.criado_em === 'string' && !Number.isNaN(Date.parse(ev.criado_em))
             ? ev.criado_em
@@ -85,11 +123,11 @@ export async function POST(request) {
 
     // Recebe resultado de comando remoto executado pelo totem (se houver)
     const cmdRes = body?.command_result;
-    if (cmdRes && typeof cmdRes.id === 'string' && cmdRes.id.trim()) {
+    if (cmdRes && isValidUuid(cmdRes.id)) {
       const statusFinal = cmdRes.status === 'failed' ? 'failed' : 'completed';
       const outputTexto = typeof cmdRes.output === 'string' ? cmdRes.output.slice(0, 8000) : '';
       try {
-        await supabaseAdmin
+        const { error: errCmdRes } = await supabaseAdmin
           .from('totem_commands')
           .update({
             status: statusFinal,
@@ -98,7 +136,12 @@ export async function POST(request) {
           })
           .eq('id', cmdRes.id.trim())
           .eq('dispositivo_id', dispositivo.id);
-      } catch {}
+        if (errCmdRes && errCmdRes.code !== '42P01') {
+          console.error('Erro ao salvar resultado de comando remoto:', errCmdRes);
+        }
+      } catch (err) {
+        console.error('Exceção ao salvar resultado de comando remoto:', err);
+      }
     }
 
     // Busca próximo comando pendente (janela de 15 min) para o totem executar
@@ -116,14 +159,20 @@ export async function POST(request) {
         .maybeSingle();
 
       if (!errCmd && cmdPendente) {
-        await supabaseAdmin
+        const { error: errClaimCmd } = await supabaseAdmin
           .from('totem_commands')
           .update({ status: 'running' })
           .eq('id', cmdPendente.id)
           .eq('status', 'pending');
-        pendingCommand = { id: cmdPendente.id, action: cmdPendente.action };
+        if (!errClaimCmd) {
+          pendingCommand = { id: cmdPendente.id, action: cmdPendente.action };
+        } else {
+          console.error('Erro ao marcar comando remoto como running:', errClaimCmd);
+        }
       }
-    } catch {}
+    } catch (err) {
+      console.error('Exceção ao consultar comandos remotos pendentes:', err);
+    }
 
     return NextResponse.json({
       ok: true,

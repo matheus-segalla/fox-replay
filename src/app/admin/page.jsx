@@ -133,6 +133,8 @@ export default function SuperAdminNOCPage() {
   const [limpandoLogs, setLimpandoLogs] = useState(false);
   const [pausandoArenaId, setPausandoArenaId] = useState(null);
   const [desvinculandoDispId, setDesvinculandoDispId] = useState(null);
+  const [rotacionandoDispId, setRotacionandoDispId] = useState(null);
+  const [tokenRotacionadoModal, setTokenRotacionadoModal] = useState(null);
 
   // Central LGPD (Busca e Exclusão por ID)
   const [lgpdReplayId, setLgpdReplayId] = useState('');
@@ -160,13 +162,6 @@ export default function SuperAdminNOCPage() {
       }
     };
   }, []);
-
-  const getAccessToken = async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    return session?.access_token || '';
-  };
 
   const recarregarDados = useCallback(async () => {
     setAtualizando(true);
@@ -226,13 +221,13 @@ export default function SuperAdminNOCPage() {
     async function verificarSuperAdmin() {
       try {
         const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (!session?.user) {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user) {
           router.replace('/entrar?redirect=/admin&motivo=gestor');
           return;
         }
-        if (!isSuperAdmin(session.user)) {
+        if (!isSuperAdmin(user)) {
           router.replace('/');
           return;
         }
@@ -253,17 +248,11 @@ export default function SuperAdminNOCPage() {
     e.preventDefault();
     setCriandoArena(true);
     try {
-      const token = await getAccessToken();
-      const res = await fetch('/api/admin/arenas', {
+      const json = await fetchComToken('/api/admin/arenas', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(novaArenaForm),
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Erro ao criar arena.');
 
       setAcessoGerado(json);
       setNovaArenaForm({
@@ -296,11 +285,9 @@ export default function SuperAdminNOCPage() {
     }
     return (
       `🏟️ *Bem-vindo à Fox Replay — ${info.arena.nome}!*\n\n` +
-      `Seu Painel Administrativo já está ativo:\n` +
-      `🔗 *Link:* ${origem}/entrar\n` +
-      `📧 *E-mail:* ${info.gestor.email}\n` +
-      `🔑 *Senha temporária:* ${info.gestor.senhaTemporaria}\n\n` +
-      `Recomendamos alterar sua senha após o primeiro acesso (em Meu Perfil > Editar perfil e senha).`
+      `Sua conta de Gestor (${info.gestor.email}) foi criada!\n` +
+      `Use o link exclusivo abaixo para definir sua senha e ativar seu acesso:\n` +
+      `🔗 ${info.gestor.linkAtivacao || `${origem}/entrar`}`
     );
   };
 
@@ -323,17 +310,11 @@ export default function SuperAdminNOCPage() {
     if (!arenaEditando) return;
     setSalvandoArena(true);
     try {
-      const token = await getAccessToken();
-      const res = await fetch('/api/admin/arenas', {
+      await fetchComToken('/api/admin/arenas', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: arenaEditando.id, ...editArenaForm }),
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Erro ao atualizar arena.');
 
       setArenaEditando(null);
       await recarregarDados();
@@ -349,17 +330,11 @@ export default function SuperAdminNOCPage() {
     const novoStatus = arena.ativa === false;
     setPausandoArenaId(arena.id);
     try {
-      const token = await getAccessToken();
-      const res = await fetch('/api/admin/arenas', {
+      await fetchComToken('/api/admin/arenas', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: arena.id, ativa: novoStatus }),
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Erro ao alterar status.');
 
       await recarregarDados();
       exibirToast(novoStatus ? `Arena "${arena.nome}" reativada!` : `Arena "${arena.nome}" pausada (pausa suave).`);
@@ -402,23 +377,17 @@ export default function SuperAdminNOCPage() {
     }
   };
 
-  // 4. Editar RTSP ou Desvincular Dispositivo
+  // 4. Editar RTSP, Rotacionar/Revogar Token ou Desvincular Dispositivo
   const handleSalvarCameraDisp = async (e) => {
     e.preventDefault();
     if (!dispEditando) return;
     setSalvandoDisp(true);
     try {
-      const token = await getAccessToken();
-      const res = await fetch('/api/admin/dispositivos', {
+      await fetchComToken('/api/admin/dispositivos', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: dispEditando.id, camera_url: editCameraUrl.trim() }),
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Erro ao atualizar RTSP.');
 
       setDispEditando(null);
       await recarregarDados();
@@ -430,19 +399,49 @@ export default function SuperAdminNOCPage() {
     }
   };
 
+  const handleGerenciarTokenDisp = async (disp, acao) => {
+    const msgConfirm =
+      acao === 'revogar'
+        ? 'Revogar o token deste totem? Ele perderá acesso à API imediatamente até ser rotacionado ou repareado.'
+        : 'Rotacionar o token deste totem? O token anterior deixará de funcionar imediatamente e será necessário atualizar o config.json do Raspberry Pi.';
+
+    if (!window.confirm(msgConfirm)) return;
+
+    setRotacionandoDispId(disp.id);
+    try {
+      const json = await fetchComToken('/api/admin/dispositivos/rotate-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: disp.id, acao }),
+      });
+
+      if (acao === 'rotacionar' && json?.novo_token) {
+        setTokenRotacionadoModal({
+          dispositivoId: disp.id,
+          novoToken: json.novo_token,
+          tokenSufixo: json.token_sufixo,
+        });
+      } else {
+        exibirToast('Token revogado com sucesso.');
+      }
+
+      await recarregarDados();
+    } catch (err) {
+      exibirToast(err.message || 'Falha ao atualizar token do dispositivo.');
+    } finally {
+      setRotacionandoDispId(null);
+    }
+  };
+
   const handleDesvincularDispositivo = async (disp) => {
     if (!window.confirm('Desvincular este totem da quadra? Ele deixará de enviar vídeos até ser pareado novamente.')) {
       return;
     }
     setDesvinculandoDispId(disp.id);
     try {
-      const token = await getAccessToken();
-      const res = await fetch(`/api/admin/dispositivos?id=${encodeURIComponent(disp.id)}`, {
+      await fetchComToken(`/api/admin/dispositivos?id=${encodeURIComponent(disp.id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Falha ao desvincular.');
 
       await recarregarDados();
       exibirToast('Totem desvinculado! A quadra está livre para novo pareamento.');
@@ -461,12 +460,7 @@ export default function SuperAdminNOCPage() {
     setLgpdBuscando(true);
     setLgpdResultado(null);
     try {
-      const token = await getAccessToken();
-      const res = await fetch(`/api/replays/${encodeURIComponent(idLimpo)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Replay não encontrado.');
+      const json = await fetchComToken(`/api/replays/${encodeURIComponent(idLimpo)}`);
       setLgpdResultado(json.replay);
     } catch (err) {
       exibirToast(err.message || 'Replay não encontrado.');
@@ -480,13 +474,9 @@ export default function SuperAdminNOCPage() {
     if (!window.confirm('Excluir este vídeo permanentemente do banco e do Storage (LGPD)?')) return;
     setLgpdExcluindo(true);
     try {
-      const token = await getAccessToken();
-      const res = await fetch(`/api/replays/${encodeURIComponent(lgpdResultado.id)}`, {
+      await fetchComToken(`/api/replays/${encodeURIComponent(lgpdResultado.id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Erro ao excluir replay.');
 
       setLgpdResultado(null);
       setLgpdReplayId('');
@@ -1030,9 +1020,9 @@ export default function SuperAdminNOCPage() {
                           (arena.quadras || []).map((quadra) => {
                             const disp = quadra.dispositivos?.[0] || null;
                             const saude = avaliarSaudeTotem(disp);
-                            const tokenCurto = disp?.token_autenticacao
-                              ? `...${disp.token_autenticacao.slice(-8)}`
-                              : '';
+                            const tokenCurto = disp?.token_sufixo
+                              ? `...${disp.token_sufixo}`
+                              : 'Revogado';
 
                             return (
                               <div
@@ -1102,17 +1092,33 @@ export default function SuperAdminNOCPage() {
                                     )}
 
                                     <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          navigator.clipboard?.writeText(disp.token_autenticacao);
-                                          exibirToast('Token copiado!');
-                                        }}
-                                        title={disp.token_autenticacao}
-                                        className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-300 px-2.5 py-1 rounded-lg cursor-pointer"
+                                      <span
+                                        className={`text-[10px] font-mono font-bold border px-2.5 py-1 rounded-lg ${
+                                          disp.token_sufixo
+                                            ? 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                                            : 'bg-red-500/10 border-red-500/30 text-red-400'
+                                        }`}
                                       >
                                         Token ({tokenCurto})
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={rotacionandoDispId === disp.id}
+                                        onClick={() => handleGerenciarTokenDisp(disp, 'rotacionar')}
+                                        className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-emerald-400 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50"
+                                      >
+                                        {rotacionandoDispId === disp.id ? 'Atualizando...' : 'Rotacionar Token'}
                                       </button>
+                                      {disp.token_sufixo && (
+                                        <button
+                                          type="button"
+                                          disabled={rotacionandoDispId === disp.id}
+                                          onClick={() => handleGerenciarTokenDisp(disp, 'revogar')}
+                                          className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-orange-400 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50"
+                                        >
+                                          Revogar
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => abrirLogsDispositivo(disp, quadra.nome)}
@@ -1124,7 +1130,7 @@ export default function SuperAdminNOCPage() {
                                         type="button"
                                         onClick={() => {
                                           setDispEditando(disp);
-                                          setEditCameraUrl(disp.camera_url || '');
+                                          setEditCameraUrl('');
                                         }}
                                         className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-amber-400 px-2.5 py-1 rounded-lg cursor-pointer"
                                       >
@@ -1206,12 +1212,17 @@ export default function SuperAdminNOCPage() {
                       Este e-mail já possuía conta (ex.: atleta). A arena foi vinculada ao mesmo login sem alterar a senha atual.
                     </p>
                   ) : (
-                    <p className="text-zinc-300">
-                      <strong>Senha Temporária:</strong>{' '}
-                      <code className="bg-zinc-900 px-2 py-0.5 rounded text-amber-400 font-bold select-all">
-                        {acessoGerado.gestor.senhaTemporaria}
+                    <div className="space-y-1.5">
+                      <p className="text-zinc-300">
+                        <strong>Link de Ativação Único:</strong>
+                      </p>
+                      <code className="block bg-zinc-900 px-2.5 py-1.5 rounded-lg text-amber-400 font-mono text-[11px] break-all select-all">
+                        {acessoGerado.gestor.linkAtivacao || 'Convite gerado'}
                       </code>
-                    </p>
+                      <p className="text-[11px] text-zinc-400">
+                        O gestor definirá sua própria senha (mín. 10 caracteres) ao abrir o link.
+                      </p>
+                    </div>
                   )}
                 </div>
 
@@ -1414,6 +1425,60 @@ export default function SuperAdminNOCPage() {
         onRecarregar={() => dispLogs && abrirLogsDispositivo(dispLogs, dispLogs.quadraNome)}
         onLimpar={limparLogsDispositivo}
       />
+
+      {/* MODAL DE EXIBIÇÃO ÚNICA DO NOVO TOKEN ROTACIONADO */}
+      {tokenRotacionadoModal && (
+        <div
+          className="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setTokenRotacionadoModal(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="bg-zinc-900 border border-emerald-500/40 rounded-3xl p-6 w-full max-w-md space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center">
+              <h3 className="font-black text-xs uppercase tracking-wider text-emerald-400">
+                Novo Token Gerado (Exibição Única)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTokenRotacionadoModal(null)}
+                aria-label="Fechar modal"
+                className="text-zinc-400 hover:text-white w-9 h-9 rounded-xl bg-zinc-800 flex items-center justify-center text-xs cursor-pointer"
+              >
+                <IconX className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[11px] text-zinc-300 leading-relaxed">
+              Copie agora o novo token abaixo e atualize <code className="text-amber-400">/etc/foxreplay/config.json</code> no Raspberry Pi. Por segurança, ele não será exibido novamente.
+            </p>
+            <code className="block p-3 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-amber-400 break-all select-all">
+              {tokenRotacionadoModal.novoToken}
+            </code>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(tokenRotacionadoModal.novoToken);
+                  exibirToast('Novo token copiado!');
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs uppercase cursor-pointer"
+              >
+                Copiar Token
+              </button>
+              <button
+                type="button"
+                onClick={() => setTokenRotacionadoModal(null)}
+                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs uppercase cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

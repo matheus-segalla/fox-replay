@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
+import { fetchComToken } from '../../lib/apiClient';
+import { MIN_PASSWORD_LENGTH, validarNovaSenha } from '../../lib/validators';
 import AppHeader from '@/components/AppHeader';
 import ReplayThumbnail from '@/components/ReplayThumbnail';
 import CustomSelect from '@/components/CustomSelect';
@@ -99,15 +101,33 @@ export default function PerfilPage() {
   const [modalEditarAberto, setModalEditarAberto] = useState(false);
   const [editNome, setEditNome] = useState('');
   const [editEsporte, setEditEsporte] = useState('Beach Tennis');
+  const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [salvandoPerfil, setSalvandoPerfil] = useState(false);
   const [erroPerfil, setErroPerfil] = useState('');
 
+  const toastTimerRef = useRef(null);
+
   const exibirToast = (msg) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3200);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!modalEditarAberto) return;
@@ -123,85 +143,51 @@ export default function PerfilPage() {
     async function carregarDados() {
       try {
         const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (session?.user) {
-          setUsuario(session.user);
-          setEditNome(session.user.user_metadata?.nome_completo || '');
-          setEditEsporte(session.user.user_metadata?.esporte_favorito || 'Beach Tennis');
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          setUsuario(user);
+          setEditNome(user.user_metadata?.nome_completo || '');
+          setEditEsporte(user.user_metadata?.esporte_favorito || 'Beach Tennis');
         }
 
         const lancesLocais = JSON.parse(localStorage.getItem('fox_lances_salvos') || '[]');
         setLances(Array.isArray(lancesLocais) ? lancesLocais : []);
 
-        if (session?.user) {
+        if (user) {
           try {
-            let { data: favoritosData, error } = await supabase
+            const { data: favRows } = await supabase
               .from('favoritos')
-              .select(`
-                replay_id,
-                replays (
-                  id,
-                  video_url,
-                  thumbnail_url,
-                  criado_em,
-                  quadras (
-                    id,
-                    nome,
-                    arenas (
-                      id,
-                      nome,
-                      cidade
-                    )
-                  )
-                )
-              `)
-              .eq('usuario_id', session.user.id);
+              .select('replay_id')
+              .eq('usuario_id', user.id);
 
-            if (error && (error.code === '42703' || String(error.message || '').includes('thumbnail_url'))) {
-              const fallback = await supabase
-                .from('favoritos')
-                .select(`
-                  replay_id,
-                  replays (
-                    id,
-                    video_url,
-                    criado_em,
-                    quadras (
-                      id,
-                      nome,
-                      arenas (
-                        id,
-                        nome,
-                        cidade
-                      )
-                    )
-                  )
-                `)
-                .eq('usuario_id', session.user.id);
-              favoritosData = fallback.data;
-            }
+            const replayIds = (favRows || []).map((f) => f.replay_id).filter(Boolean);
 
-            if (favoritosData && favoritosData.length > 0) {
-              const formatados = favoritosData
-                .map((f) => f.replays)
-                .filter(Boolean)
-                .map((r) => ({
+            if (replayIds.length > 0) {
+              const { data: publicReplays } = await supabase
+                .from('public_replays')
+                .select('id, thumbnail_url, criado_em, quadra_nome, arena_nome')
+                .in('id', replayIds);
+
+              if (publicReplays && publicReplays.length > 0) {
+                const formatados = publicReplays.map((r) => ({
                   id: r.id,
-                  videoUrl: r.video_url,
                   thumbnailUrl: r.thumbnail_url || null,
                   criadoEm: r.criado_em,
-                  nomeQuadra: r.quadras?.nome || 'Quadra',
-                  nomeArena: r.quadras?.arenas?.nome || 'Arena Parceira',
+                  nomeQuadra: r.quadra_nome || 'Quadra',
+                  nomeArena: r.arena_nome || 'Arena Parceira',
                 }));
 
-              const mapa = new Map();
-              [...formatados, ...(Array.isArray(lancesLocais) ? lancesLocais : [])].forEach((item) => {
-                if (item?.id && !mapa.has(item.id)) {
-                  mapa.set(item.id, item);
-                }
-              });
-              setLances(Array.from(mapa.values()));
+                const mapa = new Map();
+                [...formatados, ...(Array.isArray(lancesLocais) ? lancesLocais : [])].forEach(
+                  (item) => {
+                    if (item?.id && !mapa.has(item.id)) {
+                      mapa.set(item.id, item);
+                    }
+                  }
+                );
+                setLances(Array.from(mapa.values()));
+              }
             }
           } catch {}
         }
@@ -247,8 +233,13 @@ export default function PerfilPage() {
     }
 
     if (novaSenha) {
-      if (novaSenha.length < 6) {
-        setErroPerfil('A nova senha precisa ter no mínimo 6 caracteres.');
+      if (!senhaAtual) {
+        setErroPerfil('Informe sua senha atual para alterar a senha.');
+        return;
+      }
+      const validacaoSenha = validarNovaSenha(novaSenha);
+      if (!validacaoSenha.valido) {
+        setErroPerfil(validacaoSenha.erro);
         return;
       }
       if (novaSenha !== confirmarSenha) {
@@ -259,23 +250,27 @@ export default function PerfilPage() {
 
     setSalvandoPerfil(true);
     try {
-      const payload = {
+      if (novaSenha) {
+        await fetchComToken('/api/auth/change-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ senhaAtual, novaSenha }),
+        });
+      }
+
+      const { data, error } = await supabase.auth.updateUser({
         data: {
           ...usuario.user_metadata,
           nome_completo: editNome.trim(),
           esporte_favorito: editEsporte,
         },
-      };
-      if (novaSenha) {
-        payload.password = novaSenha;
-      }
-
-      const { data, error } = await supabase.auth.updateUser(payload);
+      });
       if (error) throw error;
 
       if (data?.user) {
         setUsuario(data.user);
       }
+      setSenhaAtual('');
       setNovaSenha('');
       setConfirmarSenha('');
       setModalEditarAberto(false);
@@ -673,23 +668,35 @@ export default function PerfilPage() {
                 </span>
                 <input
                   type="password"
-                  minLength={6}
+                  minLength={MIN_PASSWORD_LENGTH}
                   autoComplete="new-password"
                   value={novaSenha}
                   onChange={(e) => setNovaSenha(e.target.value)}
-                  placeholder="Nova senha (mín. 6 caracteres)"
+                  placeholder={`Nova senha (mín. ${MIN_PASSWORD_LENGTH} caracteres)`}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
                 />
                 {novaSenha && (
-                  <input
-                    type="password"
-                    minLength={6}
-                    autoComplete="new-password"
-                    value={confirmarSenha}
-                    onChange={(e) => setConfirmarSenha(e.target.value)}
-                    placeholder="Confirme a nova senha"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
-                  />
+                  <>
+                    <input
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      value={senhaAtual}
+                      onChange={(e) => setSenhaAtual(e.target.value)}
+                      placeholder="Senha atual (obrigatória)"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={MIN_PASSWORD_LENGTH}
+                      autoComplete="new-password"
+                      value={confirmarSenha}
+                      onChange={(e) => setConfirmarSenha(e.target.value)}
+                      placeholder="Confirme a nova senha"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                    />
+                  </>
                 )}
               </div>
 

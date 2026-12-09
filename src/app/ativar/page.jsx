@@ -28,10 +28,10 @@ function ConteudoAtivarTecnico() {
     async function carregarTecnico() {
       try {
         const {
-          data: { session },
-        } = await supabase.auth.getSession();
+          data: { user },
+        } = await supabase.auth.getUser();
 
-        if (!session?.user) {
+        if (!user) {
           if (codigoUrl) sessionStorage.setItem('fox_codigo_ativacao', codigoUrl);
           const destino = codigoUrl
             ? `/ativar?codigo=${encodeURIComponent(codigoUrl)}`
@@ -40,7 +40,7 @@ function ConteudoAtivarTecnico() {
           return;
         }
 
-        if (!isSuperAdmin(session.user)) {
+        if (!isSuperAdmin(user)) {
           router.replace('/perfil');
           return;
         }

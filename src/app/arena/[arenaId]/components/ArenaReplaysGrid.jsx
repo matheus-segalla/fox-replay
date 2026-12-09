@@ -74,7 +74,7 @@ export default function ArenaReplaysGrid({
               ? dataLance.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
               : 'Recente';
 
-            const nomeQuadra = replay.quadras?.nome || 'Quadra';
+            const nomeQuadra = replay.quadra_nome || replay.quadras?.nome || 'Quadra';
 
             return (
               <div
