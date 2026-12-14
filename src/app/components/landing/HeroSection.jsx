@@ -78,14 +78,6 @@ export default function HeroSection({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-center">
         {/* LADO ESQUERDO — EDITORIAL + BUSCA UNIFICADA */}
         <div className="lg:col-span-6 relative z-30 space-y-3.5 sm:space-y-5 text-left animate-fadeIn min-w-0">
-          {/* Identificador */}
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F7EBD7]/80 border border-[#FF9900]/25">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#FF9900] animate-pulse shrink-0" />
-            <span className="text-[10px] sm:text-[11px] font-bold tracking-[0.16em] uppercase text-[#111111]">
-              TECNOLOGIA PARA ESPORTES
-            </span>
-          </div>
-
           {/* Headline Principal com clamp() */}
           <h1 className="text-[clamp(1.85rem,8vw,3.75rem)] font-black tracking-tight uppercase leading-[0.95] text-[#111111] break-words">
             <span className="block">SEUS LANCES</span>
@@ -94,11 +86,6 @@ export default function HeroSection({
               LIMITES DA QUADRA.
             </span>
           </h1>
-
-          {/* Descrição */}
-          <p className="text-[#68666B] text-[13px] sm:text-base max-w-lg leading-relaxed font-normal">
-            Aperte o botão físico na quadra, encontre sua arena e reviva seus melhores momentos em poucos segundos.
-          </p>
 
           {/* COMPONENTE DE BUSCA UNIFICADO */}
           <div ref={buscaWrapperRef} className="relative z-40 pt-1 max-w-xl">
@@ -272,6 +259,11 @@ export default function HeroSection({
               </Link>
             </div>
           )}
+
+          {/* Descrição */}
+          <p className="text-[#68666B] text-[13px] sm:text-base max-w-lg leading-relaxed font-normal">
+            Aperte o botão físico na quadra, encontre sua arena e reviva seus melhores momentos em poucos segundos.
+          </p>
         </div>
 
         {/* LADO DIREITO — FOTOGRAFIA BEACH TENNIS + MOCKUP REPLAY */}
