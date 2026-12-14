@@ -1,41 +1,56 @@
 /*
  * ==============================================================================
- * FOX REPLAY — Firmware do Botão de Quadra para Arduino (Nano / Uno)
+ * FOX REPLAY — Firmware dos Botões de Quadra para Arduino (Nano / Uno) v3
  * ==============================================================================
- * 
- * Função:
- * - Monitora o botão físico instalado na grade/poste da quadra (contato seco NA).
- * - Realiza debounce por hardware/software (50ms) para anular repiques mecânicos.
- * - Implementa trava de cooldown de 5s para evitar envios repetitivos instantâneos.
- * - Pisca o LED indicador da placa (Pino 13) ao registrar o toque.
- * - Envia o sinal "FOX_BOTAO_PRESSIONADO" via USB Serial (115200 bps) para o
- *   Raspberry Pi 3, mantendo o Raspberry eletricamente isolado e seguro.
  *
- * Pinagem Padrão:
- * - Pino Digital 2 (D2): Entrada do sinal do botão (ou saída do Optoacoplador PC817)
- * - Pino GND: Referência de terra
+ * Função:
+ * - Monitora de 1 a 4 botões físicos instalados nas quadras (contato seco NA
+ *   ou saída de optoacopladores PC817).
+ * - Realiza debounce independente por pino (50ms) para anular repiques.
+ * - Implementa trava de cooldown independente de 5s por canal.
+ * - Pisca o LED indicador da placa (Pino 13) de forma não bloqueante ao registrar
+ *   qualquer toque, evitando perder acionamentos simultâneos em outras quadras.
+ * - Protocolo USB Serial (115200 bps) 100% retrocompatível:
+ *     Canal 1 (D2) -> "FOX_BOTAO_PRESSIONADO"
+ *     Canal 2 (D3) -> "FOX_BOTAO_PRESSIONADO:2"
+ *     Canal 3 (D4) -> "FOX_BOTAO_PRESSIONADO:3"
+ *     Canal 4 (D5) -> "FOX_BOTAO_PRESSIONADO:4"
+ *
+ * Pinagem Padrão (INPUT_PULLUP; botão fecha para GND):
+ * - Pino Digital 2 (D2): Canal 1 (obrigatório / legado single-camera)
+ * - Pino Digital 3 (D3): Canal 2 (opcional multi-câmera)
+ * - Pino Digital 4 (D4): Canal 3 (opcional multi-câmera)
+ * - Pino Digital 5 (D5): Canal 4 (opcional multi-câmera)
+ * - Pino GND: Referência de terra comum
  * - Pino 13: LED integrado para diagnóstico visual em campo
  * ==============================================================================
  */
 
-const int PINO_BOTAO = 2;          // Pino com suporte a interrupção externa
-const int LED_STATUS = 13;         // LED onboard
-const unsigned long DEBOUNCE_MS = 50;   // Filtro de ruído mecânico e elétrico
-const unsigned long COOLDOWN_MS = 5000; // Intervalo mínimo entre envios (5 segundos)
+const int NUM_CANAIS = 4;
+const int PINOS_BOTAO[NUM_CANAIS] = {2, 3, 4, 5}; // D2=Canal 1 .. D5=Canal 4
+const int LED_STATUS = 13;                        // LED onboard
+const unsigned long DEBOUNCE_MS = 50;             // Filtro de ruído mecânico/elétrico
+const unsigned long COOLDOWN_MS = 5000;           // Intervalo mínimo por canal (5s)
+const unsigned long LED_PULSE_MS = 150;           // Duração do pulso visual no LED
 
-unsigned long ultimoAcionamento = 0;
-int ultimoEstadoEstavel = HIGH;
-int ultimoEstadoLido = HIGH;
-unsigned long tempoUltimaMudanca = 0;
+unsigned long ultimoAcionamento[NUM_CANAIS] = {0, 0, 0, 0};
+int ultimoEstadoEstavel[NUM_CANAIS] = {HIGH, HIGH, HIGH, HIGH};
+int ultimoEstadoLido[NUM_CANAIS] = {HIGH, HIGH, HIGH, HIGH};
+unsigned long tempoUltimaMudanca[NUM_CANAIS] = {0, 0, 0, 0};
+bool canalJaAcionado[NUM_CANAIS] = {false, false, false, false};
+
+unsigned long ledDesligarEm = 0;
 
 void setup() {
   // Inicializa comunicação Serial a 115200 bps
   Serial.begin(115200);
 
-  // Ativa resistor pull-up interno de 20k-50k do ATmega328P.
-  // O botão conecta entre o pino D2 e o GND (contato fechado = nível lógico LOW).
-  pinMode(PINO_BOTAO, INPUT_PULLUP);
-  
+  // Ativa resistor pull-up interno do ATmega328P em todos os 4 pinos.
+  // Pinos não conectados permanecem em HIGH sem disparar falsos positivos.
+  for (int i = 0; i < NUM_CANAIS; i++) {
+    pinMode(PINOS_BOTAO[i], INPUT_PULLUP);
+  }
+
   pinMode(LED_STATUS, OUTPUT);
   digitalWrite(LED_STATUS, LOW);
 
@@ -45,33 +60,46 @@ void setup() {
 }
 
 void loop() {
-  int leituraAtual = digitalRead(PINO_BOTAO);
+  unsigned long agora = millis();
 
-  // Se a leitura mudou, reseta o temporizador de debounce
-  if (leituraAtual != ultimoEstadoLido) {
-    tempoUltimaMudanca = millis();
+  // Desliga LED de feedback após o pulso não bloqueante
+  if (ledDesligarEm != 0 && (long)(agora - ledDesligarEm) >= 0) {
+    digitalWrite(LED_STATUS, LOW);
+    ledDesligarEm = 0;
   }
-  ultimoEstadoLido = leituraAtual;
 
-  // Se o sinal permaneceu estável pelo tempo de debounce, consideramos a leitura válida
-  if ((millis() - tempoUltimaMudanca) > DEBOUNCE_MS) {
-    if (leituraAtual != ultimoEstadoEstavel) {
-      ultimoEstadoEstavel = leituraAtual;
+  for (int i = 0; i < NUM_CANAIS; i++) {
+    int leituraAtual = digitalRead(PINOS_BOTAO[i]);
 
-      // Botão foi pressionado (nível LOW quando fecha com o GND)
-      if (ultimoEstadoEstavel == LOW) {
-        // Verifica se já passou o tempo de cooldown
-        if ((millis() - ultimoAcionamento) > COOLDOWN_MS) {
-          ultimoAcionamento = millis();
+    // Se a leitura mudou, reseta o temporizador de debounce deste canal
+    if (leituraAtual != ultimoEstadoLido[i]) {
+      tempoUltimaMudanca[i] = agora;
+    }
+    ultimoEstadoLido[i] = leituraAtual;
 
-          // Feedback visual imediato no LED do Arduino
-          digitalWrite(LED_STATUS, HIGH);
+    // Se o sinal permaneceu estável pelo tempo de debounce, processa transição
+    if ((agora - tempoUltimaMudanca[i]) > DEBOUNCE_MS) {
+      if (leituraAtual != ultimoEstadoEstavel[i]) {
+        ultimoEstadoEstavel[i] = leituraAtual;
 
-          // Envia comando limpo e padronizado ao Raspberry Pi
-          Serial.println("FOX_BOTAO_PRESSIONADO");
+        // Botão pressionado (nível LOW quando fecha para GND)
+        if (ultimoEstadoEstavel[i] == LOW) {
+          if (!canalJaAcionado[i] || (agora - ultimoAcionamento[i]) > COOLDOWN_MS) {
+            canalJaAcionado[i] = true;
+            ultimoAcionamento[i] = agora;
 
-          delay(150);
-          digitalWrite(LED_STATUS, LOW);
+            // Feedback visual imediato sem bloquear leitura dos outros canais
+            digitalWrite(LED_STATUS, HIGH);
+            ledDesligarEm = agora + LED_PULSE_MS;
+
+            // Canal 1 mantém formato legado exato; Canais 2..4 incluem sufixo :<n>
+            if (i == 0) {
+              Serial.println("FOX_BOTAO_PRESSIONADO");
+            } else {
+              Serial.print("FOX_BOTAO_PRESSIONADO:");
+              Serial.println(i + 1);
+            }
+          }
         }
       }
     }

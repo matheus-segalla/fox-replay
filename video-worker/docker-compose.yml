@@ -5,6 +5,10 @@ services:
       dockerfile: Dockerfile
     container_name: fox-video-worker
     restart: unless-stopped
+    # Tuning recomendado no .env para arenas multi-câmera (VPS >= 4 vCPU):
+    # WORKER_CONCURRENCY=2 (auto-ajusta FFMPEG_THREADS=floor(vCPU/concurrency))
+    # POLL_INTERVAL_MS=500 | FFMPEG_PRESET=superfast | FFMPEG_CRF=23
+    # No ambiente do Web App (Next.js): AUTO_PRERENDER_MAX_PENDING=30
     env_file:
       - .env
     ports:

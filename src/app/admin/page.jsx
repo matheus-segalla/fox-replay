@@ -70,6 +70,248 @@ function avaliarSaudeTotem(disp) {
   return { status: 'online', label: 'Online' };
 }
 
+const CHANNEL_ACCENT_DOT = {
+  1: 'bg-amber-400',
+  2: 'bg-emerald-400',
+  3: 'bg-blue-400',
+  4: 'bg-purple-400',
+  5: 'bg-red-400',
+  6: 'bg-cyan-400',
+  7: 'bg-lime-400',
+  8: 'bg-pink-400',
+};
+
+function formatarHostCurto(hostId) {
+  if (!hostId || typeof hostId !== 'string') return '';
+  return hostId.length > 12 ? hostId.slice(0, 12) : hostId;
+}
+
+function agruparQuadrasPorHost(quadras) {
+  const lista = Array.isArray(quadras) ? quadras : [];
+  const porHost = new Map();
+
+  lista.forEach((quadra) => {
+    const hostId = quadra.dispositivos?.[0]?.host_id || null;
+    if (!hostId) return;
+    if (!porHost.has(hostId)) porHost.set(hostId, []);
+    porHost.get(hostId).push(quadra);
+  });
+
+  const gruposMulti = [];
+  const hostsMultiSet = new Set();
+
+  porHost.forEach((items, hostId) => {
+    if (items.length >= 2) {
+      hostsMultiSet.add(hostId);
+      const ordenadas = [...items].sort((a, b) => {
+        const ca = a.dispositivos?.[0]?.canal_indice ?? 99;
+        const cb = b.dispositivos?.[0]?.canal_indice ?? 99;
+        return ca - cb;
+      });
+      let online = 0;
+      let alertas = 0;
+      ordenadas.forEach((q) => {
+        const st = avaliarSaudeTotem(q.dispositivos?.[0]).status;
+        if (st === 'online') online += 1;
+        else if (st === 'offline' || st === 'camera_off') alertas += 1;
+      });
+      gruposMulti.push({ hostId, quadras: ordenadas, online, alertas });
+    }
+  });
+
+  if (gruposMulti.length === 0) {
+    return { modoAgrupado: false, gruposMulti: [], individuais: lista };
+  }
+
+  gruposMulti.sort((a, b) => a.hostId.localeCompare(b.hostId));
+  const individuais = lista.filter((q) => {
+    const hostId = q.dispositivos?.[0]?.host_id || null;
+    return !hostId || !hostsMultiSet.has(hostId);
+  });
+
+  return { modoAgrupado: true, gruposMulti, individuais };
+}
+
+function NocQuadraCard({
+  quadra,
+  arenaId,
+  omitHostInBadge,
+  latestTotemRelease,
+  rotacionandoDispId,
+  desvinculandoDispId,
+  onGerenciarToken,
+  onAbrirLogs,
+  onEditarRtsp,
+  onDesvincular,
+  onAbrirPareamento,
+}) {
+  const disp = quadra.dispositivos?.[0] || null;
+  const saude = avaliarSaudeTotem(disp);
+  const tokenCurto = disp?.token_sufixo ? `...${disp.token_sufixo}` : 'Revogado';
+  const temMetaMulti = Boolean(disp && (disp.host_id || disp.canal_indice));
+  const partesMeta = [];
+  if (disp?.canal_indice) partesMeta.push(`Canal ${disp.canal_indice}`);
+  if (disp?.gpio_pin) partesMeta.push(`GPIO ${disp.gpio_pin}`);
+  if (disp?.host_id && !omitHostInBadge) {
+    partesMeta.push(formatarHostCurto(disp.host_id));
+  }
+  const dotCanal = CHANNEL_ACCENT_DOT[disp?.canal_indice] || 'bg-sky-400';
+
+  return (
+    <div
+      className={`p-3.5 rounded-2xl border space-y-2.5 ${
+        saude.status === 'online'
+          ? 'bg-zinc-950/80 border-emerald-500/25'
+          : saude.status === 'camera_off'
+          ? 'bg-zinc-950/80 border-red-500/35'
+          : 'bg-zinc-950/40 border-zinc-800'
+      }`}
+    >
+      <div className="flex justify-between items-start gap-2">
+        <div className="min-w-0 space-y-1">
+          <span className="text-[9px] font-mono uppercase text-zinc-500 block">
+            Quadra
+          </span>
+          <h4 className="text-xs font-black text-white uppercase truncate">
+            {quadra.nome}
+          </h4>
+          {temMetaMulti && partesMeta.length > 0 && (
+            <span
+              title={disp.host_id ? `Host: ${disp.host_id}` : undefined}
+              className="inline-flex items-center gap-1.5 text-[10px] font-mono text-zinc-300 bg-zinc-900/90 border border-zinc-700/80 px-2 py-0.5 rounded-md max-w-full truncate"
+            >
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCanal}`} />
+              <span className="truncate">{partesMeta.join(' • ')}</span>
+            </span>
+          )}
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1.5 text-[9px] font-bold uppercase px-2 py-0.5 rounded-full border shrink-0 ${
+            saude.status === 'online'
+              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+              : saude.status === 'camera_off'
+              ? 'bg-red-500/10 text-red-400 border-red-500/30'
+              : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+          }`}
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              saude.status === 'online'
+                ? 'bg-emerald-400 animate-pulse'
+                : saude.status === 'camera_off'
+                ? 'bg-red-400 animate-ping'
+                : 'bg-amber-400'
+            }`}
+          />
+          <span>{saude.label}</span>
+        </span>
+      </div>
+
+      {disp ? (
+        <div className="space-y-2">
+          <div className="text-[10px] font-mono text-zinc-400 space-y-1">
+            <p className="truncate">
+              RTSP: <span className="text-zinc-200">{disp.camera_url || 'Padrão local'}</span>
+            </p>
+            <p className="text-zinc-500">
+              Ping: <span className="text-zinc-300">{formatarTempoRelativo(disp.ultimo_heartbeat)}</span>
+              {disp.fila_offline_qtd > 0 && (
+                <span className="text-amber-400 font-bold">
+                  {' '}
+                  &bull; {disp.fila_offline_qtd} na fila offline
+                </span>
+              )}
+            </p>
+            <p className="text-zinc-500">
+              Versão:{' '}
+              {latestTotemRelease?.sha256 &&
+              disp.daemon_sha256 === latestTotemRelease.sha256 &&
+              disp.daemon_version === latestTotemRelease.version ? (
+                <span className="text-emerald-400 font-bold">
+                  v{disp.daemon_version} ✓
+                </span>
+              ) : (
+                <span className="text-amber-400 font-bold">
+                  {disp.daemon_version ? `v${disp.daemon_version} (Desatualizado)` : 'pré-OTA'}
+                </span>
+              )}
+            </p>
+          </div>
+
+          {disp.ultimo_erro && (
+            <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/25 text-[10px] text-red-300 leading-snug break-words">
+              <span className="font-black uppercase text-red-400">Último erro: </span>
+              <span>{disp.ultimo_erro}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            <span
+              className={`text-[10px] font-mono font-bold border px-2.5 py-1 rounded-lg ${
+                disp.token_sufixo
+                  ? 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                  : 'bg-red-500/10 border-red-500/30 text-red-400'
+              }`}
+            >
+              Token ({tokenCurto})
+            </span>
+            <button
+              type="button"
+              disabled={rotacionandoDispId === disp.id}
+              onClick={() => onGerenciarToken(disp, 'rotacionar')}
+              className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-emerald-400 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              {rotacionandoDispId === disp.id ? 'Atualizando...' : 'Rotacionar Token'}
+            </button>
+            {disp.token_sufixo && (
+              <button
+                type="button"
+                disabled={rotacionandoDispId === disp.id}
+                onClick={() => onGerenciarToken(disp, 'revogar')}
+                className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-orange-400 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                Revogar
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onAbrirLogs(disp, quadra.nome)}
+              className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 px-2.5 py-1 rounded-lg cursor-pointer"
+            >
+              Logs
+            </button>
+            <button
+              type="button"
+              onClick={() => onEditarRtsp(disp)}
+              className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-amber-400 px-2.5 py-1 rounded-lg cursor-pointer"
+            >
+              Editar RTSP
+            </button>
+            <button
+              type="button"
+              disabled={desvinculandoDispId === disp.id}
+              onClick={() => onDesvincular(disp)}
+              className="text-[10px] font-bold bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              {desvinculandoDispId === disp.id ? 'Desvinculando...' : 'Desvincular'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onAbrirPareamento(arenaId, quadra.id)}
+          className="w-full py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <IconRadio className="w-3 h-3" />
+          <span>Vincular Totem</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function SuperAdminNOCPage() {
   const router = useRouter();
 
@@ -537,6 +779,7 @@ export default function SuperAdminNOCPage() {
     let cameraOff = 0;
     let semTotem = 0;
     let filaOffline = 0;
+    const contagemPorHost = new Map();
 
     quadras.forEach((q) => {
       const disp = q.dispositivos?.[0];
@@ -544,11 +787,19 @@ export default function SuperAdminNOCPage() {
         semTotem += 1;
         return;
       }
+      if (disp.host_id) {
+        contagemPorHost.set(disp.host_id, (contagemPorHost.get(disp.host_id) || 0) + 1);
+      }
       if (disp.fila_offline_qtd > 0) filaOffline += disp.fila_offline_qtd;
       const saude = avaliarSaudeTotem(disp);
       if (saude.status === 'online') online += 1;
       else if (saude.status === 'camera_off') cameraOff += 1;
       else offline += 1;
+    });
+
+    let hostsMultiCanal = 0;
+    contagemPorHost.forEach((qtd) => {
+      if (qtd >= 2) hostsMultiCanal += 1;
     });
 
     const temAlerta = arena.ativa !== false && (offline > 0 || cameraOff > 0 || filaOffline > 0);
@@ -560,6 +811,8 @@ export default function SuperAdminNOCPage() {
       semTotem,
       filaOffline,
       temAlerta,
+      hostsUnicos: contagemPorHost.size,
+      hostsMultiCanal,
     };
   }, []);
 
@@ -593,7 +846,11 @@ export default function SuperAdminNOCPage() {
       }
 
       if (!t) return true;
+      const bateHost = (a.quadras || []).some((q) =>
+        (q.dispositivos?.[0]?.host_id || '').toLowerCase().includes(t)
+      );
       return (
+        bateHost ||
         (a.nome || '').toLowerCase().includes(t) ||
         (a.cidade || '').toLowerCase().includes(t) ||
         (a.gestor_email || '').toLowerCase().includes(t) ||
@@ -818,7 +1075,7 @@ export default function SuperAdminNOCPage() {
                   type="text"
                   value={buscaArena}
                   onChange={(e) => setBuscaArena(e.target.value)}
-                  placeholder="Buscar arena, cidade, e-mail ou telefone..."
+                  placeholder="Buscar arena, cidade, gestor ou host_id..."
                   className="w-full sm:w-72 px-3.5 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500"
                 />
                 {arenasFiltradas.length > 0 && (
@@ -870,6 +1127,8 @@ export default function SuperAdminNOCPage() {
                 const saudeArena = analisarSaudeArena(arena);
                 const expandida = Boolean(arenasExpandidas[arena.id]);
                 const whatsappLimpo = limparTelefoneWhatsapp(arena.gestor_telefone);
+                const quadrasLista = arena.quadras || [];
+                const agrupamentoHost = expandida ? agruparQuadrasPorHost(quadrasLista) : null;
 
                 return (
                   <div key={arena.id} className="p-4 sm:p-5 space-y-3 hover:bg-zinc-900/40 transition-colors">
@@ -924,6 +1183,16 @@ export default function SuperAdminNOCPage() {
                               {saudeArena.online}/{totalQuadrasArena} Online
                               {saudeArena.cameraOff > 0 ? ` • ${saudeArena.cameraOff} Câm Off` : ''}
                               {saudeArena.offline > 0 ? ` • ${saudeArena.offline} Off` : ''}
+                            </span>
+                          )}
+                          {saudeArena.hostsMultiCanal > 0 && (
+                            <span
+                              title={`${saudeArena.hostsUnicos} Raspberry Pi(s) identificado(s) nesta arena`}
+                              className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border bg-sky-500/10 text-sky-300 border-sky-500/25"
+                            >
+                              {saudeArena.hostsUnicos === 1
+                                ? '1 Pi Multi-Canal'
+                                : `${saudeArena.hostsUnicos} Pis`}
                             </span>
                           )}
                         </div>
@@ -1033,174 +1302,138 @@ export default function SuperAdminNOCPage() {
                       </div>
                     </div>
 
-                    {/* QUADRAS & DISPOSITIVOS (ACORDEÃO EXPANSÍVEL) */}
-                    {expandida && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 pl-0 sm:pl-6 animate-fadeIn">
-                        {(arena.quadras || []).length === 0 ? (
-                          <div className="col-span-full p-4 rounded-2xl bg-zinc-950/40 border border-dashed border-zinc-800 text-center text-xs text-zinc-500">
-                            Nenhuma quadra cadastrada ainda. Use &quot;Dashboard&quot; ou aguarde o gestor nomear as quadras.
-                          </div>
-                        ) : (
-                          (arena.quadras || []).map((quadra) => {
-                            const disp = quadra.dispositivos?.[0] || null;
-                            const saude = avaliarSaudeTotem(disp);
-                            const tokenCurto = disp?.token_sufixo
-                              ? `...${disp.token_sufixo}`
-                              : 'Revogado';
+                    {/* QUADRAS & DISPOSITIVOS (ACORDEÃO EXPANSÍVEL, COM AGRUPAMENTO POR HOST QUANDO MULTI-CANAL) */}
+                    {expandida && quadrasLista.length === 0 && (
+                      <div className="pt-2 pl-0 sm:pl-6 animate-fadeIn">
+                        <div className="p-4 rounded-2xl bg-zinc-950/40 border border-dashed border-zinc-800 text-center text-xs text-zinc-500">
+                          Nenhuma quadra cadastrada ainda. Use &quot;Dashboard&quot; ou aguarde o gestor nomear as quadras.
+                        </div>
+                      </div>
+                    )}
 
-                            return (
-                              <div
-                                key={quadra.id}
-                                className={`p-3.5 rounded-2xl border space-y-2.5 ${
-                                  saude.status === 'online'
-                                    ? 'bg-zinc-950/80 border-emerald-500/25'
-                                    : saude.status === 'camera_off'
-                                    ? 'bg-zinc-950/80 border-red-500/35'
-                                    : 'bg-zinc-950/40 border-zinc-800'
+                    {expandida && quadrasLista.length > 0 && !agrupamentoHost?.modoAgrupado && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 pl-0 sm:pl-6 animate-fadeIn">
+                        {quadrasLista.map((quadra) => (
+                          <NocQuadraCard
+                            key={quadra.id}
+                            quadra={quadra}
+                            arenaId={arena.id}
+                            omitHostInBadge={false}
+                            latestTotemRelease={latestTotemRelease}
+                            rotacionandoDispId={rotacionandoDispId}
+                            desvinculandoDispId={desvinculandoDispId}
+                            onGerenciarToken={handleGerenciarTokenDisp}
+                            onAbrirLogs={abrirLogsDispositivo}
+                            onEditarRtsp={(disp) => {
+                              setDispEditando(disp);
+                              setEditCameraUrl('');
+                            }}
+                            onDesvincular={handleDesvincularDispositivo}
+                            onAbrirPareamento={(aId, qId) => {
+                              setArenaSelModal(aId);
+                              setQuadraSelModal(qId);
+                              setModalPareamento(true);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {expandida && quadrasLista.length > 0 && agrupamentoHost?.modoAgrupado && (
+                      <div className="space-y-3 pt-2 pl-0 sm:pl-6 animate-fadeIn">
+                        {agrupamentoHost.gruposMulti.map((grupo) => (
+                          <div
+                            key={grupo.hostId}
+                            className="p-3 rounded-2xl bg-zinc-950/50 border border-zinc-800/90 space-y-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(grupo.hostId);
+                                    exibirToast(`Host ID copiado: ${grupo.hostId}`);
+                                  }}
+                                  title={`Clique para copiar: ${grupo.hostId}`}
+                                  className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 px-2.5 py-0.5 rounded-lg transition-colors cursor-pointer"
+                                >
+                                  <span>Raspberry Pi</span>
+                                  <span className="text-zinc-500">&bull;</span>
+                                  <span>{formatarHostCurto(grupo.hostId)}</span>
+                                </button>
+                                <span className="text-[10px] font-mono text-zinc-400">
+                                  {grupo.quadras.length} canais compartilhando este host
+                                </span>
+                              </div>
+                              <span
+                                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+                                  grupo.alertas > 0
+                                    ? 'bg-red-500/10 text-red-300 border-red-500/30'
+                                    : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
                                 }`}
                               >
-                                <div className="flex justify-between items-start gap-2">
-                                  <div className="min-w-0">
-                                    <span className="text-[9px] font-mono uppercase text-zinc-500 block">
-                                      Quadra
-                                    </span>
-                                    <h4 className="text-xs font-black text-white uppercase truncate">
-                                      {quadra.nome}
-                                    </h4>
-                                  </div>
+                                {grupo.online}/{grupo.quadras.length} Online
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                              {grupo.quadras.map((quadra) => (
+                                <NocQuadraCard
+                                  key={quadra.id}
+                                  quadra={quadra}
+                                  arenaId={arena.id}
+                                  omitHostInBadge={true}
+                                  latestTotemRelease={latestTotemRelease}
+                                  rotacionandoDispId={rotacionandoDispId}
+                                  desvinculandoDispId={desvinculandoDispId}
+                                  onGerenciarToken={handleGerenciarTokenDisp}
+                                  onAbrirLogs={abrirLogsDispositivo}
+                                  onEditarRtsp={(disp) => {
+                                    setDispEditando(disp);
+                                    setEditCameraUrl('');
+                                  }}
+                                  onDesvincular={handleDesvincularDispositivo}
+                                  onAbrirPareamento={(aId, qId) => {
+                                    setArenaSelModal(aId);
+                                    setQuadraSelModal(qId);
+                                    setModalPareamento(true);
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
 
-                                  <span
-                                    className={`inline-flex items-center gap-1.5 text-[9px] font-bold uppercase px-2 py-0.5 rounded-full border shrink-0 ${
-                                      saude.status === 'online'
-                                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                                        : saude.status === 'camera_off'
-                                        ? 'bg-red-500/10 text-red-400 border-red-500/30'
-                                        : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`w-1.5 h-1.5 rounded-full ${
-                                        saude.status === 'online'
-                                          ? 'bg-emerald-400 animate-pulse'
-                                          : saude.status === 'camera_off'
-                                          ? 'bg-red-400 animate-ping'
-                                          : 'bg-amber-400'
-                                      }`}
-                                    />
-                                    <span>{saude.label}</span>
-                                  </span>
-                                </div>
-
-                                {disp ? (
-                                  <div className="space-y-2">
-                                    <div className="text-[10px] font-mono text-zinc-400 space-y-1">
-                                      <p className="truncate">
-                                        RTSP: <span className="text-zinc-200">{disp.camera_url || 'Padrão local'}</span>
-                                      </p>
-                                      <p className="text-zinc-500">
-                                        Ping: <span className="text-zinc-300">{formatarTempoRelativo(disp.ultimo_heartbeat)}</span>
-                                        {disp.fila_offline_qtd > 0 && (
-                                          <span className="text-amber-400 font-bold">
-                                            {' '}
-                                            &bull; {disp.fila_offline_qtd} na fila offline
-                                          </span>
-                                        )}
-                                      </p>
-                                      <p className="text-zinc-500">
-                                        Versão:{' '}
-                                        {latestTotemRelease?.sha256 &&
-                                        disp.daemon_sha256 === latestTotemRelease.sha256 &&
-                                        disp.daemon_version === latestTotemRelease.version ? (
-                                          <span className="text-emerald-400 font-bold">
-                                            v{disp.daemon_version} ✓
-                                          </span>
-                                        ) : (
-                                          <span className="text-amber-400 font-bold">
-                                            {disp.daemon_version ? `v${disp.daemon_version} (Desatualizado)` : 'pré-OTA'}
-                                          </span>
-                                        )}
-                                      </p>
-                                    </div>
-
-                                    {disp.ultimo_erro && (
-                                      <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/25 text-[10px] text-red-300 leading-snug break-words">
-                                        <span className="font-black uppercase text-red-400">Último erro: </span>
-                                        <span>{disp.ultimo_erro}</span>
-                                      </div>
-                                    )}
-
-                                    <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                      <span
-                                        className={`text-[10px] font-mono font-bold border px-2.5 py-1 rounded-lg ${
-                                          disp.token_sufixo
-                                            ? 'bg-zinc-900 border-zinc-700 text-zinc-400'
-                                            : 'bg-red-500/10 border-red-500/30 text-red-400'
-                                        }`}
-                                      >
-                                        Token ({tokenCurto})
-                                      </span>
-                                      <button
-                                        type="button"
-                                        disabled={rotacionandoDispId === disp.id}
-                                        onClick={() => handleGerenciarTokenDisp(disp, 'rotacionar')}
-                                        className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-emerald-400 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50"
-                                      >
-                                        {rotacionandoDispId === disp.id ? 'Atualizando...' : 'Rotacionar Token'}
-                                      </button>
-                                      {disp.token_sufixo && (
-                                        <button
-                                          type="button"
-                                          disabled={rotacionandoDispId === disp.id}
-                                          onClick={() => handleGerenciarTokenDisp(disp, 'revogar')}
-                                          className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-orange-400 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50"
-                                        >
-                                          Revogar
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() => abrirLogsDispositivo(disp, quadra.nome)}
-                                        className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 px-2.5 py-1 rounded-lg cursor-pointer"
-                                      >
-                                        Logs
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setDispEditando(disp);
-                                          setEditCameraUrl('');
-                                        }}
-                                        className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-amber-400 px-2.5 py-1 rounded-lg cursor-pointer"
-                                      >
-                                        Editar RTSP
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={desvinculandoDispId === disp.id}
-                                        onClick={() => handleDesvincularDispositivo(disp)}
-                                        className="text-[10px] font-bold bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50"
-                                      >
-                                        {desvinculandoDispId === disp.id ? 'Desvinculando...' : 'Desvincular'}
-                                      </button>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setArenaSelModal(arena.id);
-                                      setQuadraSelModal(quadra.id);
-                                      setModalPareamento(true);
-                                    }}
-                                    className="w-full py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                                  >
-                                    <IconRadio className="w-3 h-3" />
-                                    <span>Vincular Totem</span>
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })
+                        {agrupamentoHost.individuais.length > 0 && (
+                          <div className="space-y-2">
+                            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 px-1 block">
+                              Quadras individuais / Outros totens
+                            </span>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                              {agrupamentoHost.individuais.map((quadra) => (
+                                <NocQuadraCard
+                                  key={quadra.id}
+                                  quadra={quadra}
+                                  arenaId={arena.id}
+                                  omitHostInBadge={false}
+                                  latestTotemRelease={latestTotemRelease}
+                                  rotacionandoDispId={rotacionandoDispId}
+                                  desvinculandoDispId={desvinculandoDispId}
+                                  onGerenciarToken={handleGerenciarTokenDisp}
+                                  onAbrirLogs={abrirLogsDispositivo}
+                                  onEditarRtsp={(disp) => {
+                                    setDispEditando(disp);
+                                    setEditCameraUrl('');
+                                  }}
+                                  onDesvincular={handleDesvincularDispositivo}
+                                  onAbrirPareamento={(aId, qId) => {
+                                    setArenaSelModal(aId);
+                                    setQuadraSelModal(qId);
+                                    setModalPareamento(true);
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          </div>
                         )}
                       </div>
                     )}
