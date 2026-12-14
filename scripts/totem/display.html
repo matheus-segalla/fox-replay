@@ -257,6 +257,202 @@
             font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         }
         footer strong { color: #e4e4e7; }
+
+        /* --- MULTI-CAMERA KIOSK (TASK-06) --- */
+        .channels-strip {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 14px;
+            margin-bottom: 10px;
+        }
+        .channel-pill {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #141418;
+            border: 1px solid #27272a;
+            border-left: 4px solid #f59e0b;
+            border-radius: 12px;
+            padding: 8px 16px;
+            min-width: 190px;
+        }
+        .channel-pill-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 9999px;
+            background: #10b981;
+            flex-shrink: 0;
+        }
+        .channel-pill-dot.recording {
+            background: #f59e0b;
+            animation: pulse 1s infinite;
+        }
+        .channel-pill-dot.offline {
+            background: #ef4444;
+        }
+        .channel-pill-dot.pairing {
+            background: #3b82f6;
+            animation: pulse 1.4s infinite;
+        }
+        .channel-pill-name {
+            font-size: 13px;
+            font-weight: 800;
+            color: #f4f4f5;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .channel-pill-state {
+            font-size: 11px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            color: #a1a1aa;
+            text-transform: uppercase;
+            margin-left: auto;
+        }
+
+        .multi-grid {
+            display: grid;
+            gap: 24px;
+            width: 100%;
+            max-width: 1240px;
+            align-items: stretch;
+        }
+        .multi-grid.grid-1 {
+            grid-template-columns: 1fr;
+            max-width: 1040px;
+        }
+        .multi-grid.grid-2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .multi-grid.grid-2x2 {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+        }
+        .multi-card {
+            background: #111115;
+            border: 1px solid #27272a;
+            border-top: 4px solid #f59e0b;
+            border-radius: 22px;
+            padding: 24px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        }
+        .multi-grid.grid-1 .multi-card {
+            padding: 36px 44px;
+            gap: 48px;
+        }
+        .multi-grid.grid-2x2 .multi-card {
+            padding: 16px 20px;
+            gap: 18px;
+        }
+        .multi-card-info {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .multi-grid.grid-2x2 .multi-card-info {
+            gap: 8px;
+        }
+        .multi-card-badge {
+            display: inline-flex;
+            align-items: center;
+            align-self: flex-start;
+            gap: 8px;
+            font-size: 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            padding: 5px 13px;
+            border-radius: 9999px;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            color: #fbbf24;
+        }
+        .multi-card-title {
+            font-size: 32px;
+            font-weight: 900;
+            text-transform: uppercase;
+            line-height: 1.08;
+            letter-spacing: -0.01em;
+            color: #ffffff;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .multi-grid.grid-1 .multi-card-title {
+            font-size: 46px;
+        }
+        .multi-grid.grid-2x2 .multi-card-title {
+            font-size: 24px;
+        }
+        .multi-card-sub {
+            font-size: 14px;
+            color: #d4d4d8;
+            line-height: 1.4;
+        }
+        .multi-grid.grid-2x2 .multi-card-sub {
+            font-size: 12px;
+        }
+        .multi-card-timer {
+            font-size: 11px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            color: #a1a1aa;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+        .multi-card-qr-wrap {
+            background: #ffffff;
+            padding: 14px;
+            border-radius: 18px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex-shrink: 0;
+        }
+        .multi-grid.grid-1 .multi-card-qr-wrap {
+            padding: 20px;
+            border-radius: 22px;
+        }
+        .multi-card-qr {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #18181b;
+            font-size: 11px;
+            text-align: center;
+        }
+        .multi-card-qr-caption {
+            margin-top: 8px;
+            font-size: 10px;
+            font-weight: 900;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #18181b;
+        }
+        .multi-progress-track {
+            width: 100%;
+            height: 7px;
+            border-radius: 9999px;
+            background: #1f1f25;
+            overflow: hidden;
+        }
+        .multi-progress-fill {
+            height: 100%;
+            width: 100%;
+            transform-origin: left center;
+            transition: transform 0.45s linear;
+        }
+
         @keyframes pulse {
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.45; transform: scale(0.92); }
@@ -289,7 +485,7 @@
         <!-- 1. PAREAMENTO -->
         <section id="painel-pareamento" class="panel hidden">
             <div class="col-text">
-                <span class="badge">Novo Totem Detectado</span>
+                <span id="badge-pareamento" class="badge">Novo Totem Detectado</span>
                 <h2>Conecte esta quadra à sua <span>Arena</span></h2>
                 <p class="lead">
                     Aponte a câmera do celular para o QR Code ao lado ou acesse o painel administrativo e informe o código abaixo:
@@ -354,7 +550,13 @@
             <h2>Reconectando <span>Câmera da Quadra</span></h2>
             <p id="mensagem-offline" class="lead">Verificando conexão de rede com a câmera IP. O sistema retornará automaticamente.</p>
         </section>
+
+        <!-- 6. MULTI-QR SPLIT GRID (2 a 4 QUADRAS) -->
+        <section id="painel-multi-replay" class="multi-grid grid-1 hidden"></section>
     </main>
+
+    <!-- STRIP DE STATUS MULTI-QUADRA (visível apenas quando multi_camera === true) -->
+    <div id="channels-strip" class="channels-strip hidden"></div>
 
     <footer>
         <div><strong>BOTÃO NA GRADE:</strong> Aperte imediatamente após um grande ponto para gravar os últimos 30 segundos.</div>
@@ -365,16 +567,37 @@
         var ultimaAssinatura = null;
         var timerRetornoStandby = null;
         var urlArenaRenderizada = null;
+        var codigoPareamentoRenderizado = null;
+        var ultimoStatusMulti = null;
+        var qrsRenderizados = new Map();
+        var coresCanalPadrao = ['#f59e0b', '#10b981', '#3b82f6', '#a855f7', '#ef4444', '#06b6d4', '#84cc16', '#ec4899'];
 
         function esconderTodosPaineis() {
-            ['painel-pareamento', 'painel-pronto', 'painel-gravando', 'painel-replay', 'painel-offline']
-                .forEach(function (id) {
-                    document.getElementById(id).classList.add('hidden');
-                });
+            [
+                'painel-pareamento',
+                'painel-pronto',
+                'painel-gravando',
+                'painel-replay',
+                'painel-offline',
+                'painel-multi-replay'
+            ].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.classList.add('hidden');
+            });
         }
 
-        function renderizarQR(elementId, texto, tamanho) {
-            var container = document.getElementById(elementId);
+        function corDoCanal(channelIndex, accentColor) {
+            if (accentColor && /^#[0-9a-fA-F]{3,8}$/.test(accentColor)) {
+                return accentColor;
+            }
+            var idx = Math.max(0, (Number(channelIndex) || 1) - 1) % coresCanalPadrao.length;
+            return coresCanalPadrao[idx];
+        }
+
+        function renderizarQR(elementIdOrEl, texto, tamanho) {
+            var container = typeof elementIdOrEl === 'string'
+                ? document.getElementById(elementIdOrEl)
+                : elementIdOrEl;
             if (!container) return;
             container.innerHTML = '';
             if (typeof QRCode === 'undefined' || !texto) {
@@ -417,6 +640,246 @@
             }
         }
 
+        function labelEstadoCanal(canal) {
+            if (!canal) return { texto: 'Online', classe: '' };
+            if (canal.estado === 'pareando') return { texto: 'Pareando', classe: 'pairing' };
+            if (canal.estado === 'gravando') return { texto: 'Recortando...', classe: 'recording' };
+            if (canal.estado === 'enviando') return { texto: 'Enviando...', classe: 'recording' };
+            if (canal.estado === 'camera_offline' || canal.camera_online === false) {
+                return { texto: 'Câmera Off', classe: 'offline' };
+            }
+            return { texto: 'Online', classe: '' };
+        }
+
+        function renderizarStripCanais(canais) {
+            var strip = document.getElementById('channels-strip');
+            if (!Array.isArray(canais) || canais.length === 0) {
+                strip.classList.add('hidden');
+                return;
+            }
+            strip.classList.remove('hidden');
+            strip.innerHTML = '';
+            canais.forEach(function (canal) {
+                var cor = corDoCanal(canal.channel_index, canal.accent_color);
+                var st = labelEstadoCanal(canal);
+
+                var pill = document.createElement('div');
+                pill.className = 'channel-pill';
+                pill.style.borderLeftColor = cor;
+
+                var dot = document.createElement('span');
+                dot.className = 'channel-pill-dot' + (st.classe ? ' ' + st.classe : '');
+
+                var name = document.createElement('span');
+                name.className = 'channel-pill-name';
+                name.textContent = canal.nome_quadra || ('Quadra ' + canal.channel_index);
+
+                var state = document.createElement('span');
+                state.className = 'channel-pill-state';
+                state.textContent = st.texto;
+
+                pill.appendChild(dot);
+                pill.appendChild(name);
+                pill.appendChild(state);
+                strip.appendChild(pill);
+            });
+        }
+
+        function renderizarMultiReplays(replaysAtivos) {
+            var grid = document.getElementById('painel-multi-replay');
+            var qtd = replaysAtivos.length;
+            var classeGrid = qtd === 1 ? 'grid-1' : (qtd === 2 ? 'grid-2' : 'grid-2x2');
+            var qrSize = qtd === 1 ? 210 : (qtd === 2 ? 185 : 165);
+
+            grid.className = 'multi-grid ' + classeGrid;
+
+            var chavesAtivas = new Set();
+            replaysAtivos.forEach(function (rep) {
+                var cardKey = 'ch-' + rep.channel_index;
+                chavesAtivas.add(cardKey);
+
+                var card = grid.querySelector('[data-card-key="' + cardKey + '"]');
+                var cor = corDoCanal(rep.channel_index, rep.accent_color);
+
+                if (!card) {
+                    card = document.createElement('article');
+                    card.className = 'multi-card';
+                    card.setAttribute('data-card-key', cardKey);
+                    card.style.borderTopColor = cor;
+
+                    var info = document.createElement('div');
+                    info.className = 'multi-card-info';
+
+                    var badge = document.createElement('span');
+                    badge.className = 'multi-card-badge';
+                    badge.style.color = cor;
+                    badge.style.borderColor = cor;
+
+                    var title = document.createElement('h3');
+                    title.className = 'multi-card-title';
+
+                    var sub = document.createElement('p');
+                    sub.className = 'multi-card-sub';
+                    sub.textContent = 'Aponte a câmera do celular para assistir, baixar e compartilhar seu lance.';
+
+                    var timerLabel = document.createElement('span');
+                    timerLabel.className = 'multi-card-timer';
+
+                    var track = document.createElement('div');
+                    track.className = 'multi-progress-track';
+                    var fill = document.createElement('div');
+                    fill.className = 'multi-progress-fill';
+                    fill.style.background = cor;
+                    track.appendChild(fill);
+
+                    info.appendChild(badge);
+                    info.appendChild(title);
+                    info.appendChild(sub);
+                    info.appendChild(timerLabel);
+                    info.appendChild(track);
+
+                    var qrWrap = document.createElement('div');
+                    qrWrap.className = 'multi-card-qr-wrap';
+                    var qrBox = document.createElement('div');
+                    qrBox.className = 'multi-card-qr';
+                    var qrCap = document.createElement('span');
+                    qrCap.className = 'multi-card-qr-caption';
+                    qrCap.textContent = 'Escaneie Agora';
+                    qrWrap.appendChild(qrBox);
+                    qrWrap.appendChild(qrCap);
+
+                    card.appendChild(info);
+                    card.appendChild(qrWrap);
+                    grid.appendChild(card);
+                }
+
+                card.dataset.criadoEm = String(rep.criado_em_ms || Date.now());
+                card.dataset.expiraEm = String(rep.expira_display_em_ms || (Date.now() + 90000));
+
+                var badgeEl = card.querySelector('.multi-card-badge');
+                var titleEl = card.querySelector('.multi-card-title');
+                badgeEl.textContent = 'Canal ' + rep.channel_index + ' • Replay Pronto';
+                titleEl.textContent = rep.nome_quadra || ('Quadra ' + rep.channel_index);
+
+                var qrAssinatura = String(rep.id_replay || '') + '|' + String(qrSize);
+                if (qrsRenderizados.get(cardKey) !== qrAssinatura) {
+                    qrsRenderizados.set(cardKey, qrAssinatura);
+                    var qrBoxEl = card.querySelector('.multi-card-qr');
+                    qrBoxEl.style.width = qrSize + 'px';
+                    qrBoxEl.style.height = qrSize + 'px';
+                    renderizarQR(qrBoxEl, rep.url_jogada, qrSize);
+                }
+            });
+
+            // Remove cards expirados ou que saíram da janela de 90s
+            Array.from(grid.querySelectorAll('.multi-card')).forEach(function (cardEl) {
+                var key = cardEl.getAttribute('data-card-key');
+                if (!chavesAtivas.has(key)) {
+                    cardEl.remove();
+                    qrsRenderizados.delete(key);
+                }
+            });
+
+            atualizarBarrasMultiReplay();
+        }
+
+        function atualizarBarrasMultiReplay() {
+            var grid = document.getElementById('painel-multi-replay');
+            if (!grid || grid.classList.contains('hidden')) return;
+            var agora = Date.now();
+            var expirouAlgum = false;
+
+            Array.from(grid.querySelectorAll('.multi-card')).forEach(function (card) {
+                var criado = Number(card.dataset.criadoEm || agora);
+                var expira = Number(card.dataset.expiraEm || agora);
+                var total = Math.max(1000, expira - criado);
+                var restante = Math.max(0, expira - agora);
+                var proporcao = Math.max(0, Math.min(1, restante / total));
+
+                var fill = card.querySelector('.multi-progress-fill');
+                if (fill) {
+                    fill.style.transform = 'scaleX(' + proporcao.toFixed(4) + ')';
+                }
+                var timerLabel = card.querySelector('.multi-card-timer');
+                if (timerLabel) {
+                    timerLabel.textContent = 'Na tela por mais ' + Math.ceil(restante / 1000) + 's';
+                }
+                if (restante <= 0) {
+                    expirouAlgum = true;
+                }
+            });
+
+            if (expirouAlgum && ultimoStatusMulti) {
+                renderizarModoMulti(ultimoStatusMulti);
+            }
+        }
+
+        function renderizarModoMulti(status) {
+            ultimoStatusMulti = status;
+            var agora = Date.now();
+            var canais = Array.isArray(status.canais) ? status.canais : [];
+            renderizarStripCanais(canais);
+
+            var replaysAtivos = (Array.isArray(status.replays_recentes) ? status.replays_recentes : [])
+                .filter(function (r) {
+                    return r && r.id_replay && r.url_jogada && Number(r.expira_display_em_ms || 0) > agora;
+                });
+
+            if (replaysAtivos.length >= 1) {
+                esconderTodosPaineis();
+                document.getElementById('painel-multi-replay').classList.remove('hidden');
+                atualizarChip(
+                    replaysAtivos.length === 1 ? 'REPLAY DISPONÍVEL' : (replaysAtivos.length + ' REPLAYS DISPONÍVEIS'),
+                    ''
+                );
+                renderizarMultiReplays(replaysAtivos);
+                return;
+            }
+
+            // Limpa mapa de QRs quando volta ao standby/pareamento
+            if (qrsRenderizados.size > 0) {
+                document.getElementById('painel-multi-replay').innerHTML = '';
+                qrsRenderizados.clear();
+            }
+
+            if (status.pareamento_ativo && status.pareamento_ativo.codigo) {
+                var p = status.pareamento_ativo;
+                esconderTodosPaineis();
+                document.getElementById('painel-pareamento').classList.remove('hidden');
+                atualizarChip('PAREANDO CANAL ' + p.channel_index + '/' + (p.total_canais || canais.length), 'amber');
+                document.getElementById('badge-pareamento').textContent =
+                    'Canal ' + p.channel_index + ' de ' + (p.total_canais || canais.length) +
+                    (p.gpio_pin ? (' (GPIO ' + p.gpio_pin + ')') : '');
+                document.getElementById('codigo-ativacao').textContent = p.codigo;
+                if (codigoPareamentoRenderizado !== p.codigo) {
+                    codigoPareamentoRenderizado = p.codigo;
+                    renderizarQR(
+                        'qrcode-pareamento',
+                        p.url_ativacao || ('https://www.foxreplay.com.br/ativar?codigo=' + p.codigo),
+                        210
+                    );
+                }
+                return;
+            }
+
+            mostrarStandby({
+                mensagem: 'Pressione o botão da sua quadra logo após a jogada para salvar os últimos 30 segundos em alta definição.',
+                url_arena: status.url_arena
+            });
+
+            var canaisOffline = canais.filter(function (c) { return c.camera_online === false; }).length;
+            var canaisGravando = canais.filter(function (c) { return c.estado === 'gravando' || c.estado === 'enviando'; }).length;
+            if (canaisGravando > 0) {
+                atualizarChip('PROCESSANDO LANCE (' + canaisGravando + ')', 'amber');
+            } else if (canaisOffline > 0 && canaisOffline === canais.length) {
+                atualizarChip('RECONECTANDO CÂMERAS', 'red');
+            } else if (canaisOffline > 0) {
+                atualizarChip((canais.length - canaisOffline) + '/' + canais.length + ' QUADRAS ONLINE', 'amber');
+            } else {
+                atualizarChip(canais.length + ' QUADRAS PRONTAS', '');
+            }
+        }
+
         async function atualizarTela() {
             try {
                 var res = await fetch('/status.json?t=' + Date.now(), { cache: 'no-store' });
@@ -427,6 +890,20 @@
                     document.getElementById('subtitulo-quadra').textContent =
                         status.nome_quadra + ' • Sistema Autônomo de Quadra';
                 }
+
+                // MODO MULTI-CÂMERA (TASK-06)
+                if (status.multi_camera === true) {
+                    if (timerRetornoStandby) {
+                        clearTimeout(timerRetornoStandby);
+                        timerRetornoStandby = null;
+                    }
+                    renderizarModoMulti(status);
+                    return;
+                }
+
+                // MODO LEGADO SINGLE-CÂMERA (100% preservado)
+                document.getElementById('channels-strip').classList.add('hidden');
+                document.getElementById('badge-pareamento').textContent = 'Novo Totem Detectado';
 
                 var assinatura = [
                     status.modo || '',
@@ -491,6 +968,8 @@
                 // Polling contínuo
             }
         }
+
+        setInterval(atualizarBarrasMultiReplay, 500);
 
         var pollingEmAndamento = false;
         var timerPolling = null;
