@@ -51,6 +51,7 @@ function FormularioEntrarUnificado() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [esporte, setEsporte] = useState('Beach Tennis');
+  const [aceitouTermos, setAceitouTermos] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
@@ -175,6 +176,11 @@ function FormularioEntrarUnificado() {
         if (!nome.trim()) throw new Error('Por favor, informe seu nome completo.');
         const validacaoSenha = validarNovaSenha(senha);
         if (!validacaoSenha.valido) throw new Error(validacaoSenha.erro);
+        if (!aceitouTermos) {
+          throw new Error(
+            'Você precisa ler e aceitar os Termos de Uso e a Política de Privacidade para criar sua conta.'
+          );
+        }
 
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
@@ -184,6 +190,7 @@ function FormularioEntrarUnificado() {
               nome_completo: nome.trim(),
               esporte_favorito: esporte,
               tipo_usuario: 'atleta',
+              termos_aceitos_em: new Date().toISOString(),
             },
           },
         });
@@ -419,6 +426,39 @@ function FormularioEntrarUnificado() {
                   <IconLock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 </div>
               </div>
+            )}
+
+            {modo === 'cadastro' && (
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-[11px] text-zinc-600 leading-relaxed cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={aceitouTermos}
+                  onChange={(e) => setAceitouTermos(e.target.checked)}
+                  required
+                  className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-amber-600 focus:ring-amber-500 shrink-0 cursor-pointer accent-amber-500"
+                />
+                <span>
+                  Li e aceito os{' '}
+                  <Link
+                    href="/termos"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-amber-700 hover:underline font-bold"
+                  >
+                    Termos de Uso
+                  </Link>{' '}
+                  e a{' '}
+                  <Link
+                    href="/privacidade"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-amber-700 hover:underline font-bold"
+                  >
+                    Política de Privacidade (LGPD)
+                  </Link>
+                  .
+                </span>
+              </label>
             )}
 
             <button

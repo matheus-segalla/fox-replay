@@ -43,6 +43,12 @@ export default function Footer() {
                     >
                         Suporte Comercial
                     </a>
+                    <Link href="/termos" className="hover:text-[#111111] transition-colors">
+                        Termos de Uso
+                    </Link>
+                    <Link href="/privacidade" className="hover:text-[#111111] transition-colors">
+                        Política de Privacidade
+                    </Link>
                 </nav>
 
                 <p className="text-[11px] text-[#68666B] font-medium">

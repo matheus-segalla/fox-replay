@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../../lib/supabase';
 import { isOptimizableImageUrl } from '@/lib/validators';
@@ -984,9 +985,20 @@ function ConteudoPortalArena({
                     mudarPagina={mudarPagina}
                 />
 
-                <p className="text-[9px] text-zinc-400 text-center tracking-widest uppercase font-bold pt-8">
-                    Powered by <span className="font-black text-zinc-600 tracking-normal">FOX <span className="text-amber-500">REPLAY</span></span>
-                </p>
+                <footer className="pt-8 text-center space-y-2">
+                    <nav aria-label="Links legais" className="flex items-center justify-center gap-4 text-[11px] font-medium text-zinc-500">
+                        <Link href="/termos" className="hover:text-zinc-900 underline-offset-2 hover:underline transition-colors">
+                            Termos de Uso
+                        </Link>
+                        <span className="text-zinc-300" aria-hidden="true">•</span>
+                        <Link href="/privacidade" className="hover:text-zinc-900 underline-offset-2 hover:underline transition-colors">
+                            Política de Privacidade
+                        </Link>
+                    </nav>
+                    <p className="text-[9px] text-zinc-400 tracking-widest uppercase font-bold">
+                        Powered by <span className="font-black text-zinc-600 tracking-normal">FOX <span className="text-amber-500">REPLAY</span></span>
+                    </p>
+                </footer>
             </main>
         </div>
     );

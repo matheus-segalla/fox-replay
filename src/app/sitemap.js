@@ -52,6 +52,18 @@ export default async function sitemap() {
       changeFrequency: 'weekly',
       priority: 0.9,
     },
+    {
+      url: `${BASE_URL}/termos`,
+      lastModified: agora,
+      changeFrequency: 'monthly',
+      priority: 0.4,
+    },
+    {
+      url: `${BASE_URL}/privacidade`,
+      lastModified: agora,
+      changeFrequency: 'monthly',
+      priority: 0.4,
+    },
   ];
 
   const arenas = await listarArenasPublicas();

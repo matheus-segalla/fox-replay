@@ -57,9 +57,15 @@ export default function QrPrintFlyer({ arenaNome, linkPortalPublico }) {
         </p>
       </div>
 
-      <p className="text-[10px] text-neutral-400 font-bold tracking-widest uppercase m-0 mt-8">
-        SISTEMA AUTOMÁTICO DE REPLAYS ESPORTIVOS
-      </p>
+      <div className="mt-8 space-y-1.5 text-center max-w-xl">
+        <p className="text-[10px] text-neutral-400 font-bold tracking-widest uppercase m-0">
+          SISTEMA AUTOMÁTICO DE REPLAYS ESPORTIVOS
+        </p>
+        <p className="text-[9px] text-neutral-500 font-medium leading-snug m-0">
+          Aviso LGPD: esta quadra possui captação sob demanda de imagens esportivas (30s ao acionar o botão físico), com retenção de 5 dias para lances gerais. Solicite remoção ou consulte direitos em{' '}
+          <strong className="text-neutral-700">foxreplay.com.br/privacidade</strong>.
+        </p>
+      </div>
     </div>
   );
 }

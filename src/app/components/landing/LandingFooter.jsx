@@ -34,6 +34,12 @@ export default function LandingFooter() {
           <Link href="/para-arenas#faq" className="hover:text-[#111111] transition-colors">
             Suporte e Dúvidas
           </Link>
+          <Link href="/termos" className="hover:text-[#111111] transition-colors">
+            Termos de Uso
+          </Link>
+          <Link href="/privacidade" className="hover:text-[#111111] transition-colors">
+            Política de Privacidade
+          </Link>
         </nav>
 
         {/* Direitos reservados */}

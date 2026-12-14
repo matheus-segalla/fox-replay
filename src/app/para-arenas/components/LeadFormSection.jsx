@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { montarUrlWhatsAppSuporte } from '@/lib/auth';
 import CustomSelect from '@/components/CustomSelect';
 
@@ -266,6 +267,14 @@ export default function LeadFormSection() {
                     >
                         {enviando ? 'Preparando solicitação...' : 'Solicitar avaliação da minha arena'}
                     </button>
+
+                    <p className="text-[11px] text-[#68666B] text-center leading-relaxed">
+                        Os dados informados serão utilizados exclusivamente para contato comercial e diagnóstico técnico da sua arena, conforme nossa{' '}
+                        <Link href="/privacidade" className="text-[#111111] font-semibold underline hover:text-[#FF9900] transition-colors">
+                            Política de Privacidade
+                        </Link>
+                        .
+                    </p>
                 </form>
             </div>
         </section>
