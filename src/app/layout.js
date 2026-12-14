@@ -5,12 +5,25 @@ import "./globals.css";
 const geistSans = Geist({
   variable: "--font-sans",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-mono",
   subsets: ["latin"],
+  display: "swap",
 });
+
+function resolverOrigemSegura(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
 
 const BASE_URL = "https://www.foxreplay.com.br";
 
@@ -88,11 +101,24 @@ export const viewport = {
 };
 
 export default function RootLayout({ children }) {
+  const preconnectOrigins = Array.from(
+    new Set(
+      [
+        resolverOrigemSegura(process.env.R2_PUBLIC_URL || process.env.NEXT_PUBLIC_R2_PUBLIC_URL),
+        resolverOrigemSegura(process.env.NEXT_PUBLIC_SUPABASE_URL),
+      ].filter(Boolean)
+    )
+  );
+
   return (
     <html lang="pt-BR" className="min-h-full scroll-smooth">
       <head>
-        <link rel="preconnect" href="https://pub-ec7ebae098ab4ace83cad22be6d4b711.r2.dev" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://pub-ec7ebae098ab4ace83cad22be6d4b711.r2.dev" />
+        {preconnectOrigins.map((origin) => (
+          <link key={`preconnect-${origin}`} rel="preconnect" href={origin} crossOrigin="anonymous" />
+        ))}
+        {preconnectOrigins.map((origin) => (
+          <link key={`dns-${origin}`} rel="dns-prefetch" href={origin} />
+        ))}
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-dvh bg-[#0d0d0d] text-white`}>
         <NavigationProgress />

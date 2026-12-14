@@ -1,27 +1,31 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
 import { isOptimizableImageUrl } from '@/lib/validators';
 
 /**
  * Renderiza miniatura ultra-leve de replay sem sobrecarregar decodificadores ou tráfego de vídeo:
  * - Se houver `thumbnailUrl`, exibe a imagem JPEG leve (~25KB) com lazy loading nativo.
- * - Se não houver `thumbnailUrl` (replays legados ou sem imagem gerada), exibe um poster
- *   esportivo elegante em SVG/CSS, ELIMINANDO completamente o carregamento de arquivos MP4
- *   pesados na listagem de lances e poupando megabytes de transferência/egress do servidor.
+ * - Se não houver `thumbnailUrl` (replays legados ou sem imagem gerada) ou se houver erro
+ *   de rede no 4G, exibe um poster esportivo elegante em SVG/CSS, ELIMINANDO completamente
+ *   o carregamento de arquivos MP4 pesados na listagem de lances.
  */
 export default function ReplayThumbnail({ thumbnailUrl, alt = 'Miniatura do lance' }) {
+  const [urlComErro, setUrlComErro] = useState(null);
+  const erroImagem = Boolean(thumbnailUrl && urlComErro === thumbnailUrl);
+
   return (
     <div className="w-full h-full relative bg-zinc-950 overflow-hidden select-none">
-      {thumbnailUrl ? (
+      {thumbnailUrl && !erroImagem ? (
         <Image
           src={thumbnailUrl}
           alt={alt}
           fill
           unoptimized={!isOptimizableImageUrl(thumbnailUrl)}
           loading="lazy"
-          sizes="(max-width: 640px) 100vw, 50vw"
+          onError={() => setUrlComErro(thumbnailUrl)}
+          sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
           className="object-cover opacity-90 group-hover:scale-105 transition-transform duration-300"
         />
       ) : (

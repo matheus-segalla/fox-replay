@@ -41,11 +41,23 @@ export default function ArenaReplaysGrid({
   return (
     <div ref={feedTopRef} className="space-y-5 scroll-mt-4">
       {carregandoReplays ? (
-        <div className="py-16 text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="animate-pulse text-zinc-400 font-bold text-xs uppercase tracking-wider">
-            Carregando replays...
-          </p>
+        <div
+          aria-busy="true"
+          aria-label="Carregando replays"
+          className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"
+        >
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div
+              key={`skeleton-${idx}`}
+              className="bg-white border border-zinc-200/90 rounded-2xl overflow-hidden shadow-xs animate-pulse flex flex-col"
+            >
+              <div className="p-3.5 pb-2.5 flex justify-between items-center gap-2">
+                <div className="h-5 w-24 rounded-full bg-zinc-200/80" />
+                <div className="h-4 w-14 rounded-md bg-zinc-200/70" />
+              </div>
+              <div className="w-full aspect-video bg-zinc-200/80" />
+            </div>
+          ))}
         </div>
       ) : replaysFiltrados.length === 0 ? (
         <div className="max-w-xl mx-auto bg-white border-2 border-dashed border-zinc-200 rounded-3xl p-10 text-center space-y-3 shadow-sm">

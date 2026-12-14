@@ -1,5 +1,6 @@
 import React from 'react';
 import { createClient } from '@supabase/supabase-js';
+import { cacheGetJson, cacheSetJson } from '@/lib/redisCache';
 import HomeClient from './components/HomeClient';
 
 export const revalidate = 60;
@@ -29,6 +30,11 @@ export const metadata = {
 };
 
 async function buscarArenasServidor() {
+  const cached = await cacheGetJson('cache:arenas:publicas');
+  if (Array.isArray(cached)) {
+    return cached;
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return [];
@@ -53,7 +59,11 @@ async function buscarArenasServidor() {
     }
 
     if (error) return [];
-    return data || [];
+    const lista = data || [];
+    if (lista.length > 0) {
+      await cacheSetJson('cache:arenas:publicas', lista, 120);
+    }
+    return lista;
   } catch {
     return [];
   }

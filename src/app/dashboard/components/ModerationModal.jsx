@@ -21,7 +21,10 @@ export default function ModerationModal({
   filtroDiasModeracao,
   onMudarFiltroDias,
   carregandoReplays,
+  carregandoMaisReplays = false,
   replaysQuadra,
+  totalReplaysQuadra = 0,
+  onCarregarMaisReplays,
   urlBaseSistema,
   excluindoReplayId,
   onExcluirReplay,
@@ -192,10 +195,27 @@ export default function ModerationModal({
           )}
         </div>
 
+        {!carregandoReplays && replaysQuadra.length < totalReplaysQuadra && onCarregarMaisReplays && (
+          <div className="pt-3 mt-2 border-t border-zinc-200/80 flex items-center justify-between gap-3 shrink-0">
+            <span className="text-[11px] text-zinc-500 font-medium">
+              Exibindo {replaysQuadra.length} de {totalReplaysQuadra} gravações
+            </span>
+            <button
+              type="button"
+              disabled={carregandoMaisReplays}
+              onClick={onCarregarMaisReplays}
+              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 text-xs font-black uppercase tracking-wider cursor-pointer transition-all"
+            >
+              {carregandoMaisReplays ? 'Carregando...' : 'Carregar mais lances'}
+            </button>
+          </div>
+        )}
+
         {!carregandoReplays && totalPaginas > 1 && (
           <div className="pt-3 mt-3 border-t border-zinc-200 flex items-center justify-between gap-2 shrink-0">
             <span className="text-[11px] text-zinc-500 font-medium">
-              Página {paginaSegura} de {totalPaginas} ({replaysQuadra.length} gravações)
+              Página {paginaSegura} de {totalPaginas} ({replaysQuadra.length}
+              {totalReplaysQuadra > replaysQuadra.length ? ` de ${totalReplaysQuadra}` : ''} gravações)
             </span>
             <div className="flex items-center gap-1.5">
               <button

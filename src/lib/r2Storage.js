@@ -131,6 +131,8 @@ export async function createR2SignedGetUrl(objectKey, expiresInSeconds = 1800) {
   const command = new GetObjectCommand({
     Bucket: cfg.bucketName,
     Key: cleanKey,
+    ResponseCacheControl: 'private, max-age=1800',
+    ResponseContentType: 'video/mp4',
   });
 
   return getSignedUrl(client, command, { expiresIn: expiresInSeconds });

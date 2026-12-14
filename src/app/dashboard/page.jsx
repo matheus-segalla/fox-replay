@@ -48,6 +48,10 @@ const PERIODOS_METRICAS = [
   { id: 'total', label: 'Total', dias: null, textoRelatorio: 'Todo o período' },
 ];
 
+const ARENA_DASHBOARD_COLUMNS =
+  'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores, limite_quadras, plano_nome, ativa, criado_em';
+const TAMANHO_PAGINA_MODERACAO = 24;
+
 function ConteudoDashboardArena() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -75,7 +79,9 @@ function ConteudoDashboardArena() {
   // Moderação de gravações (últimos 5 dias)
   const [quadraSelecionada, setQuadraSelecionada] = useState(null);
   const [replaysQuadra, setReplaysQuadra] = useState([]);
+  const [totalReplaysQuadra, setTotalReplaysQuadra] = useState(0);
   const [carregandoReplays, setCarregandoReplays] = useState(false);
+  const [carregandoMaisReplays, setCarregandoMaisReplays] = useState(false);
   const [filtroDiasModeracao, setFiltroDiasModeracao] = useState('5'); // '1' (hoje) ou '5'
   const [excluindoReplayId, setExcluindoReplayId] = useState(null);
 
@@ -203,7 +209,7 @@ function ConteudoDashboardArena() {
         if (!dadosArena || dadosArena.id !== arenaId) {
           const { data, error: erroArena } = await supabase
             .from('arenas')
-            .select('*')
+            .select(ARENA_DASHBOARD_COLUMNS)
             .eq('id', arenaId)
             .single();
 
@@ -291,7 +297,7 @@ function ConteudoDashboardArena() {
 
         const { data: arenasPropriasData } = await supabase
           .from('arenas')
-          .select('*')
+          .select(ARENA_DASHBOARD_COLUMNS)
           .eq('usuario_id', user.id)
           .order('nome', { ascending: true });
         const arenasProprias = arenasPropriasData || [];
@@ -310,7 +316,7 @@ function ConteudoDashboardArena() {
 
           const { data: arenaSuporte } = await supabase
             .from('arenas')
-            .select('*')
+            .select(ARENA_DASHBOARD_COLUMNS)
             .eq('id', arenaQueryId)
             .single();
 
@@ -402,6 +408,12 @@ function ConteudoDashboardArena() {
 
       if (errDb) throw errDb;
 
+      fetchComToken('/api/cache/revalidate-arena', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ arenaId: arena.id }),
+      }).catch(() => {});
+
       setArena((prev) =>
         prev ? { ...prev, logo_url: logoLimpa, patrocinadores: patrocinadoresInput } : prev
       );
@@ -470,11 +482,22 @@ function ConteudoDashboardArena() {
     window.open(montarUrlWhatsAppSuporte(msg), '_blank', 'noopener,noreferrer');
   };
 
-  // Moderação de gravações (últimos 5 dias ou hoje)
-  const carregarReplaysDaQuadra = async (quadra, diasStr = filtroDiasModeracao) => {
-    setReplaysQuadra([]);
-    setQuadraSelecionada(quadra);
-    setCarregandoReplays(true);
+  // Moderação de gravações (últimos 5 dias ou hoje) com paginação incremental
+  const carregarReplaysDaQuadra = async (
+    quadra,
+    diasStr = filtroDiasModeracao,
+    { offset = 0, append = false } = {}
+  ) => {
+    if (!quadra?.id) return;
+
+    if (!append) {
+      setReplaysQuadra([]);
+      setTotalReplaysQuadra(0);
+      setQuadraSelecionada(quadra);
+      setCarregandoReplays(true);
+    } else {
+      setCarregandoMaisReplays(true);
+    }
 
     try {
       const inicio = new Date();
@@ -485,33 +508,70 @@ function ConteudoDashboardArena() {
         inicio.setHours(0, 0, 0, 0);
       }
 
-      let { data, error } = await supabase
+      const fimRange = offset + TAMANHO_PAGINA_MODERACAO - 1;
+
+      let { data, error, count } = await supabase
         .from('replays')
-        .select('id, quadra_id, video_url, thumbnail_url, visualizacoes, downloads, criado_em')
+        .select('id, quadra_id, video_url, thumbnail_url, visualizacoes, downloads, criado_em', {
+          count: 'exact',
+        })
         .eq('quadra_id', quadra.id)
         .gte('criado_em', inicio.toISOString())
         .order('criado_em', { ascending: false })
-        .limit(60);
+        .range(offset, fimRange);
 
       if (error && (error.code === '42703' || String(error.message || '').includes('thumbnail_url'))) {
         const fallback = await supabase
           .from('replays')
-          .select('id, quadra_id, video_url, visualizacoes, downloads, criado_em')
+          .select('id, quadra_id, video_url, visualizacoes, downloads, criado_em', {
+            count: 'exact',
+          })
           .eq('quadra_id', quadra.id)
           .gte('criado_em', inicio.toISOString())
           .order('criado_em', { ascending: false })
-          .limit(60);
+          .range(offset, fimRange);
         data = fallback.data;
         error = fallback.error;
+        count = fallback.count;
       }
 
       if (error) throw error;
-      setReplaysQuadra(data || []);
+      const novos = Array.isArray(data) ? data : [];
+
+      if (append) {
+        setReplaysQuadra((prev) => {
+          const idsExistentes = new Set(prev.map((r) => r.id));
+          const filtrados = novos.filter((r) => !idsExistentes.has(r.id));
+          return [...prev, ...filtrados];
+        });
+      } else {
+        setReplaysQuadra(novos);
+      }
+
+      if (typeof count === 'number') {
+        setTotalReplaysQuadra(count);
+      } else if (!append) {
+        setTotalReplaysQuadra(novos.length);
+      }
     } catch (err) {
       console.error('Erro ao buscar replays da quadra:', err);
     } finally {
-      setCarregandoReplays(false);
+      if (append) {
+        setCarregandoMaisReplays(false);
+      } else {
+        setCarregandoReplays(false);
+      }
     }
+  };
+
+  const handleCarregarMaisReplays = () => {
+    if (!quadraSelecionada || carregandoMaisReplays || replaysQuadra.length >= totalReplaysQuadra) {
+      return;
+    }
+    carregarReplaysDaQuadra(quadraSelecionada, filtroDiasModeracao, {
+      offset: replaysQuadra.length,
+      append: true,
+    });
   };
 
   const handleExcluirReplay = (replay) => {
@@ -526,6 +586,7 @@ function ConteudoDashboardArena() {
           });
 
           setReplaysQuadra((prev) => prev.filter((r) => r.id !== replay.id));
+          setTotalReplaysQuadra((prev) => Math.max(0, prev - 1));
           if (arena?.id) carregarMetricas(arena.id, periodoMetricas);
           mostrarAviso('Replay Excluído', 'O vídeo foi removido permanentemente do sistema e do armazenamento.');
         } catch (err) {
@@ -566,6 +627,12 @@ function ConteudoDashboardArena() {
       ]);
 
       if (erroQuadra) throw erroQuadra;
+
+      fetchComToken('/api/cache/revalidate-arena', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ arenaId: arena.id }),
+      }).catch(() => {});
 
       setNomeQuadra('');
       setFotoUrl('');
@@ -609,6 +676,12 @@ function ConteudoDashboardArena() {
 
       if (error) throw error;
 
+      fetchComToken('/api/cache/revalidate-arena', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ arenaId: arena.id }),
+      }).catch(() => {});
+
       mostrarAviso('Atualizado', 'As alterações da quadra foram salvas com sucesso.');
       setModalEditarAberto(false);
       carregarDados(arena.id, arena);
@@ -628,6 +701,12 @@ function ConteudoDashboardArena() {
         try {
           const { error } = await supabase.from('quadras').delete().eq('id', idQuadra);
           if (error) throw error;
+
+          fetchComToken('/api/cache/revalidate-arena', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ arenaId: arena.id }),
+          }).catch(() => {});
 
           mostrarAviso('Removida', 'A quadra foi excluída com sucesso.');
           setModalEditarAberto(false);
@@ -995,7 +1074,10 @@ function ConteudoDashboardArena() {
             carregarReplaysDaQuadra(quadraSelecionada, dias);
           }}
           carregandoReplays={carregandoReplays}
+          carregandoMaisReplays={carregandoMaisReplays}
           replaysQuadra={replaysQuadra}
+          totalReplaysQuadra={totalReplaysQuadra}
+          onCarregarMaisReplays={handleCarregarMaisReplays}
           urlBaseSistema={urlBaseSistema}
           excluindoReplayId={excluindoReplayId}
           onExcluirReplay={handleExcluirReplay}

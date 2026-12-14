@@ -1,10 +1,17 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { getServerAppUrl } from '@/lib/appUrl';
 import { isValidUuid, mascararUrlRtsp } from '@/lib/validators';
+import { invalidarCacheArena } from '@/lib/redisCache';
+
+const ARENA_ADMIN_COLUMNS =
+  'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores, limite_quadras, plano_nome, ativa, criado_em';
+const ARENA_ADMIN_COLUMNS_LEGACY =
+  'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores, limite_quadras, plano_nome, criado_em';
 
 function gerarSlug(texto) {
   const base = texto
@@ -282,7 +289,7 @@ export async function POST(request) {
     let { data: arenaCriada, error: errArena } = await supabaseAdmin
       .from('arenas')
       .insert([payloadArena])
-      .select('*')
+      .select(ARENA_ADMIN_COLUMNS)
       .single();
 
     // Fallback caso a coluna `ativa` ainda não exista antes da migração V3
@@ -291,7 +298,7 @@ export async function POST(request) {
       const fallback = await supabaseAdmin
         .from('arenas')
         .insert([payloadArena])
-        .select('*')
+        .select(ARENA_ADMIN_COLUMNS_LEGACY)
         .single();
       arenaCriada = fallback.data;
       errArena = fallback.error;
@@ -300,6 +307,10 @@ export async function POST(request) {
     if (errArena || !arenaCriada) {
       throw errArena || new Error('Falha ao criar registro da arena.');
     }
+
+    await invalidarCacheArena(arenaCriada.id);
+    revalidatePath('/');
+    revalidatePath(`/arena/${arenaCriada.id}`);
 
     return NextResponse.json(
       {
@@ -388,7 +399,7 @@ export async function PATCH(request) {
         .from('arenas')
         .update(atualizacao)
         .eq('id', id)
-        .select('*')
+        .select(ARENA_ADMIN_COLUMNS)
         .single();
 
       if (error) {
@@ -402,7 +413,7 @@ export async function PATCH(request) {
     } else {
       const { data, error } = await supabaseAdmin
         .from('arenas')
-        .select('*')
+        .select(ARENA_ADMIN_COLUMNS)
         .eq('id', id)
         .single();
       if (error) {
@@ -435,6 +446,10 @@ export async function PATCH(request) {
         }
       }
     }
+
+    await invalidarCacheArena(arenaAtualizada.id);
+    revalidatePath('/');
+    revalidatePath(`/arena/${arenaAtualizada.id}`);
 
     return NextResponse.json({ arena: arenaAtualizada });
   } catch (err) {

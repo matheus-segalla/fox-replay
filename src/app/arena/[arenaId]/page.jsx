@@ -1,4 +1,6 @@
+import { cache } from 'react';
 import { createClient } from '@supabase/supabase-js';
+import { cacheGetJson, cacheSetJson } from '@/lib/redisCache';
 import ArenaClient from './ArenaClient';
 
 const TAMANHO_PAGINA_INICIAL = 12;
@@ -22,7 +24,7 @@ function getSupabasePublicoServidor() {
   });
 }
 
-async function buscarDadosIniciaisArena(arenaId) {
+const buscarDadosIniciaisArena = cache(async (arenaId) => {
   const initialDateStr = getHojeBrasiliaYmd();
   const vazio = {
     arena: null,
@@ -37,30 +39,39 @@ async function buscarDadosIniciaisArena(arenaId) {
   if (!supabaseServer) return vazio;
 
   try {
-    let resArena = await supabaseServer
-      .from('public_arenas')
-      .select('id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores')
-      .eq('id', arenaId)
-      .maybeSingle();
+    const cacheKey = `cache:arena:${arenaId}:meta`;
+    const cachedMeta = await cacheGetJson(cacheKey);
+    let arena = cachedMeta?.arena || null;
+    let quadras = Array.isArray(cachedMeta?.quadras) ? cachedMeta.quadras : null;
 
-    if (resArena.error && (resArena.error.code === '42P01' || resArena.error.code === 'PGRST205')) {
-      resArena = await supabaseServer
-        .from('arenas')
+    if (!arena || !quadras) {
+      let resArena = await supabaseServer
+        .from('public_arenas')
         .select('id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores')
         .eq('id', arenaId)
         .maybeSingle();
+
+      if (resArena.error && (resArena.error.code === '42P01' || resArena.error.code === 'PGRST205')) {
+        resArena = await supabaseServer
+          .from('arenas')
+          .select('id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores')
+          .eq('id', arenaId)
+          .maybeSingle();
+      }
+
+      arena = !resArena.error ? resArena.data : null;
+      if (!arena) return vazio;
+
+      const resQuadras = await supabaseServer
+        .from('quadras')
+        .select('id, nome, status, foto_url')
+        .eq('arena_id', arenaId)
+        .order('nome', { ascending: true });
+
+      quadras = !resQuadras.error && Array.isArray(resQuadras.data) ? resQuadras.data : [];
+      await cacheSetJson(cacheKey, { arena, quadras }, 60);
     }
 
-    const arena = !resArena.error ? resArena.data : null;
-    if (!arena) return vazio;
-
-    const resQuadras = await supabaseServer
-      .from('quadras')
-      .select('id, nome, status, foto_url')
-      .eq('arena_id', arenaId)
-      .order('nome', { ascending: true });
-
-    const quadras = !resQuadras.error && Array.isArray(resQuadras.data) ? resQuadras.data : [];
     const idsQuadras = quadras.map((q) => q.id).filter(Boolean);
 
     if (idsQuadras.length === 0) {
@@ -104,7 +115,7 @@ async function buscarDadosIniciaisArena(arenaId) {
   } catch {
     return vazio;
   }
-}
+});
 
 export async function generateMetadata({ params }) {
   const { arenaId } = await params;

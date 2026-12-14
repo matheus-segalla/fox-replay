@@ -163,7 +163,7 @@ export async function uploadExportVideo(supabase, supabaseUrl, outputKey, source
         Body: fileStream,
         ContentLength: stat.size,
         ContentType: 'video/mp4',
-        CacheControl: 'public, max-age=432000',
+        CacheControl: 'public, max-age=432000, immutable',
       })
     );
     return `${r2.publicUrl}/${outputKey}`;
@@ -172,7 +172,7 @@ export async function uploadExportVideo(supabase, supabaseUrl, outputKey, source
   const fileStream = createReadStream(sourceFilePath);
   const { error } = await supabase.storage.from(BUCKET).upload(outputKey, fileStream, {
     contentType: 'video/mp4',
-    cacheControl: 'public, max-age=432000',
+    cacheControl: 'public, max-age=432000, immutable',
     upsert: true,
     duplex: 'half',
   });

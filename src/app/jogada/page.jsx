@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase';
 import { isOptimizableImageUrl } from '@/lib/validators';
 import { IconDownload, IconShare } from '@/components/icons';
 import JogadaModals from './components/JogadaModals';
+import LoadingJogada from './loading';
 
 // Ícones SVG minimalistas padronizados com a página da Arena
 function IconArrowLeft({ className = "w-3.5 h-3.5" }) {
@@ -572,16 +573,7 @@ function ConteudoJogada() {
     };
 
     if (carregando) {
-        return (
-            <div className="flex items-center justify-center min-h-screen bg-zinc-50 text-zinc-900">
-                <div className="text-center space-y-3">
-                    <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
-                    <p className="animate-pulse text-zinc-500 font-bold tracking-widest text-xs uppercase">
-                        Buscando seu lance...
-                    </p>
-                </div>
-            </div>
-        );
+        return <LoadingJogada />;
     }
 
     if (erro) {
@@ -908,11 +900,7 @@ function ConteudoJogada() {
 // Suspense obrigatório para rotas Next.js que utilizam useSearchParams
 export default function PaginaJogada() {
     return (
-        <Suspense fallback={
-            <div className="flex items-center justify-center min-h-screen bg-zinc-50 text-zinc-900">
-                <p className="animate-pulse text-zinc-400 text-xs uppercase tracking-widest font-bold">Inicializando Player...</p>
-            </div>
-        }>
+        <Suspense fallback={<LoadingJogada />}>
             <ConteudoJogada />
         </Suspense>
     );
