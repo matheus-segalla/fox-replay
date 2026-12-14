@@ -36,7 +36,6 @@ export async function processSingleJob({
 }) {
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), `fox-export-${job.id}-`));
   const rawFilePath = path.join(workDir, 'raw.mp4');
-  const overlayFilePath = path.join(workDir, 'overlay.png');
   const finalFilePath = path.join(workDir, 'export.mp4');
   const startedAt = Date.now();
 
@@ -56,6 +55,8 @@ export async function processSingleJob({
       exportId: job.export_id || null,
       replayId: job.replay_id,
       tentativa: job.attempts || job.tentativas,
+      priority: job.priority ?? null,
+      triggerSource: job.trigger_source ?? null,
       rawPath: job.raw_path,
       outputKey,
       resolution: `${width}x${height}`,
@@ -66,41 +67,66 @@ export async function processSingleJob({
       error_message: null,
     });
 
+    const downloadStart = Date.now();
     await downloadRawVideo(supabase, job.raw_path, rawFilePath);
+    const downloadMs = Date.now() - downloadStart;
 
-    // Baixa overlay pré-composto da versão; fallback para geração local se job legado
-    let overlayReady = false;
+    // Baixa overlay pré-composto da versão direto no cache; fallback para geração local se job legado
+    const overlayStart = Date.now();
+    let overlayCacheHit = false;
+    let finalOverlayPath = null;
+    let overlayMatchesTarget = false;
     const overlayKey = job.branding_snapshot?.overlay_key;
     if (overlayKey) {
-      overlayReady = await downloadOverlayCached(overlayKey, overlayFilePath).catch(() => false);
+      finalOverlayPath = await downloadOverlayCached(overlayKey, null, {
+        onCacheStatus: (hit) => {
+          overlayCacheHit = hit;
+        },
+      }).catch(() => null);
     }
 
-    let finalOverlayPath = overlayFilePath;
-    if (!overlayReady) {
-      const generated = await generateBrandingOverlays(job.branding_snapshot, workDir);
+    if (!finalOverlayPath) {
+      const generated = await generateBrandingOverlays(job.branding_snapshot, workDir, {
+        arenaId: job.arena_id ?? job.branding_snapshot?.arena_id ?? null,
+        quadraId: job.quadra_id ?? job.branding_snapshot?.quadra_id ?? null,
+        width,
+        height,
+        onCacheStatus: (hit) => {
+          overlayCacheHit = hit;
+        },
+      });
       finalOverlayPath = generated[0];
+      overlayMatchesTarget = true;
     }
+    const overlayMs = Date.now() - overlayStart;
 
-    await processVideoWithFfmpeg({
+    const ffmpegStart = Date.now();
+    const ffmpegInfo = await processVideoWithFfmpeg({
       rawFilePath,
       overlayPath: finalOverlayPath,
       outputFilePath: finalFilePath,
       width,
       height,
       timeoutMs: jobTimeoutMs,
+      overlayMatchesTarget,
     });
+    const ffmpegMs = Date.now() - ffmpegStart;
 
+    const validateStart = Date.now();
     const meta = await validateFinalMp4(finalFilePath, {
       expectedWidth: width,
       expectedHeight: height,
     });
+    const validateMs = Date.now() - validateStart;
 
+    const uploadStart = Date.now();
     try {
       await uploadExportVideo(supabase, supabaseUrl, outputKey, finalFilePath);
     } catch (uploadErr) {
       if (metrics) metrics.r2UploadFailures += 1;
       throw uploadErr;
     }
+    const uploadMs = Date.now() - uploadStart;
 
     await updateExportStatus(supabase, job.export_id, {
       status: 'ready',
@@ -129,12 +155,26 @@ export async function processSingleJob({
     if (metrics) {
       metrics.completedJobs += 1;
       metrics.totalDurationMs += durationMs;
+      if (job.trigger_source === 'prerender') {
+        metrics.prerenderCompleted = (metrics.prerenderCompleted || 0) + 1;
+      } else {
+        metrics.manualCompleted = (metrics.manualCompleted || 0) + 1;
+      }
     }
 
     log('info', 'Exportação concluída com sucesso', {
       jobId: job.id,
       exportId: job.export_id || null,
       replayId: job.replay_id,
+      priority: job.priority ?? null,
+      triggerSource: job.trigger_source ?? null,
+      overlayCacheHit,
+      audioMode: ffmpegInfo?.audioMode || null,
+      downloadMs,
+      overlayMs,
+      ffmpegMs,
+      validateMs,
+      uploadMs,
       durationMs,
       sizeBytes: meta.sizeBytes,
     });

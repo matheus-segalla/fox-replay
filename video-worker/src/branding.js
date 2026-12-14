@@ -11,8 +11,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FOX_LOGO_PATH = path.resolve(__dirname, '../assets/logo-fox-escudo.png');
 const CACHE_DIR = path.join(os.tmpdir(), 'fox-replay-image-cache');
 
-const WIDTH = 720;
-const HEIGHT = 1280;
+const DEFAULT_WIDTH = 1080;
+const DEFAULT_HEIGHT = 1920;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/png',
@@ -221,83 +221,138 @@ async function resizeContainPng(inputBuffer, maxWidth, maxHeight) {
   }
 }
 
-function buildBaseSvg({ arenaNome, hasArenaLogo }) {
+function normalizePatrocinadores(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  return rawList
+    .filter((p) => p && p.ativo !== false && (p.logo_url || p.nome))
+    .map((p) => ({
+      nome: typeof p.nome === 'string' ? p.nome.trim() : '',
+      logo_url: typeof p.logo_url === 'string' ? p.logo_url.trim() : '',
+    }));
+}
+
+function buildBaseSvg({ arenaNome, hasArenaLogo, width, height }) {
   const safeArena = escapeXml((arenaNome || 'Arena Parceira').toUpperCase().slice(0, 26));
+  const sx = width / 720;
+  const sy = height / 1280;
+  const s = Math.min(sx, sy);
 
   const arenaPill = hasArenaLogo
     ? ''
     : `
-      <rect x="430" y="170" width="266" height="72" rx="18" fill="#000000" fill-opacity="0.65" stroke="#ffffff" stroke-opacity="0.22" stroke-width="2" />
-      <text x="563" y="213" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="900">${safeArena}</text>
+      <rect x="${Math.round(430 * sx)}" y="${Math.round(170 * sy)}" width="${Math.round(266 * sx)}" height="${Math.round(72 * sy)}" rx="${Math.round(18 * s)}" fill="#000000" fill-opacity="0.65" stroke="#ffffff" stroke-opacity="0.22" stroke-width="${Math.max(1, Math.round(2 * s))}" />
+      <text x="${Math.round(563 * sx)}" y="${Math.round(213 * sy)}" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="${Math.round(20 * s)}" font-weight="900">${safeArena}</text>
     `;
 
   return Buffer.from(`
-    <svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+    <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
       ${arenaPill}
     </svg>
   `);
 }
 
 /**
- * Gera o overlay PNG transparente 720x1280 contendo apenas as logos do topo
- * (Fox Replay à esquerda + logo/nome da Arena à direita).
+ * Gera o overlay PNG transparente nas dimensões alvo (padrão 1080x1920)
+ * contendo as logos do topo (Fox Replay à esquerda + logo/nome da Arena à direita),
+ * com cache atômico em disco.
  */
-export async function generateBrandingOverlays(brandingSnapshot, workDir) {
+export async function generateBrandingOverlays(
+  brandingSnapshot,
+  _workDir,
+  {
+    arenaId = null,
+    quadraId = null,
+    width = DEFAULT_WIDTH,
+    height = DEFAULT_HEIGHT,
+    onCacheStatus = null,
+  } = {}
+) {
+  const targetWidth = Number.isFinite(width) && width > 0 ? Math.round(width) : DEFAULT_WIDTH;
+  const targetHeight = Number.isFinite(height) && height > 0 ? Math.round(height) : DEFAULT_HEIGHT;
   const arenaNome = brandingSnapshot?.arena_nome || 'Arena Parceira';
   const arenaLogoUrl = brandingSnapshot?.arena_logo_url || null;
+  const patrocinadores = normalizePatrocinadores(brandingSnapshot?.patrocinadores);
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
-  const overlayKey = crypto
-    .createHash('sha256')
-    .update(`${arenaNome}|${arenaLogoUrl || ''}`)
-    .digest('hex');
+  const canonicalKey = JSON.stringify({
+    arenaId: arenaId ?? brandingSnapshot?.arena_id ?? null,
+    quadraId: quadraId ?? brandingSnapshot?.quadra_id ?? null,
+    width: targetWidth,
+    height: targetHeight,
+    arenaNome,
+    arenaLogoUrl: arenaLogoUrl || null,
+    patrocinadores,
+  });
+  const overlayKey = crypto.createHash('sha256').update(canonicalKey).digest('hex');
   const cachedOverlayPath = path.join(CACHE_DIR, `overlay_top_${overlayKey}.png`);
-  const outPath = path.join(workDir, 'overlay_0.png');
 
   try {
     const stat = await fs.stat(cachedOverlayPath);
-    if (Date.now() - stat.mtimeMs < 3600_000) {
-      await fs.copyFile(cachedOverlayPath, outPath);
-      return [outPath];
+    if (stat.size > 100 && Date.now() - stat.mtimeMs < 3600_000) {
+      onCacheStatus?.(true);
+      return [cachedOverlayPath];
     }
   } catch {
     // Cache miss
   }
 
+  onCacheStatus?.(false);
+
+  const sx = targetWidth / 720;
+  const sy = targetHeight / 1280;
+  const s = Math.min(sx, sy);
+
   const foxRaw = await fs.readFile(FOX_LOGO_PATH).catch(() => null);
-  const foxPng = foxRaw ? await resizeContainPng(foxRaw, 118, 118) : null;
+  const foxSize = Math.round(118 * s);
+  const foxPng = foxRaw ? await resizeContainPng(foxRaw, foxSize, foxSize) : null;
 
   const arenaRaw = await fetchImageCached(arenaLogoUrl);
-  const arenaPng = arenaRaw ? await resizeContainPng(arenaRaw, 260, 118) : null;
+  const arenaPng = arenaRaw
+    ? await resizeContainPng(arenaRaw, Math.round(260 * sx), Math.round(118 * sy))
+    : null;
 
   const composites = [];
+  const marginX = Math.round(24 * sx);
 
   if (foxPng) {
-    composites.push({ input: foxPng, left: 24, top: 147 });
+    composites.push({ input: foxPng, left: marginX, top: Math.round(147 * sy) });
   }
 
   if (arenaPng) {
     const meta = await sharp(arenaPng).metadata();
-    const w = meta.width || 120;
-    const h = meta.height || 118;
+    const w = meta.width || Math.round(120 * sx);
+    const h = meta.height || Math.round(118 * sy);
     composites.push({
       input: arenaPng,
-      left: Math.max(24, WIDTH - 24 - w),
-      top: Math.round(143 + (128 - h) / 2),
+      left: Math.max(marginX, targetWidth - marginX - w),
+      top: Math.round(143 * sy + (128 * sy - h) / 2),
     });
   }
 
   const baseSvg = buildBaseSvg({
     arenaNome,
     hasArenaLogo: Boolean(arenaPng),
+    width: targetWidth,
+    height: targetHeight,
   });
 
-  await sharp(baseSvg).composite(composites).png().toFile(outPath);
-  await fs.copyFile(outPath, cachedOverlayPath).catch(() => {});
+  const tmpPath = `${cachedOverlayPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    await sharp(baseSvg).composite(composites).png().toFile(tmpPath);
+    const tmpStat = await fs.stat(tmpPath);
+    if (tmpStat.size <= 100) {
+      throw new Error(`Overlay PNG gerado inválido (${tmpStat.size} bytes).`);
+    }
+    await fs.rename(tmpPath, cachedOverlayPath);
+  } catch (err) {
+    await fs.unlink(tmpPath).catch(() => {});
+    throw err;
+  }
+
   await pruneCacheDir(CACHE_DIR, {
     maxBytes: 100 * 1024 * 1024,
     maxFiles: 200,
     maxAgeMs: 24 * 3600_000,
   });
-  return [outPath];
+  return [cachedOverlayPath];
 }

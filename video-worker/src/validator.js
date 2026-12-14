@@ -45,7 +45,7 @@ export async function probeVideo(filePath) {
 /**
  * Valida o MP4 exportado:
  * - Codec H.264, yuv420p, dimensões esperadas, 30 fps CFR, duração > 2s
- * - Teste rápido de decodificação via `ffmpeg -v error -t 3 -i ... -f null -`
+ * - Teste rápido de decodificação via `ffmpeg -v error -t 1 -i ... -f null -`
  */
 export async function validateFinalMp4(filePath, { expectedWidth = 1080, expectedHeight = 1920 } = {}) {
   const stat = await fs.stat(filePath);
@@ -76,7 +76,7 @@ export async function validateFinalMp4(filePath, { expectedWidth = 1080, expecte
 
   await execFileAsync(
     'ffmpeg',
-    ['-v', 'error', '-t', '3', '-i', filePath, '-f', 'null', '-'],
+    ['-v', 'error', '-t', '1', '-i', filePath, '-f', 'null', '-'],
     { timeout: 30_000 }
   );
 

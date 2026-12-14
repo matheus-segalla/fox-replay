@@ -8,7 +8,7 @@ import { processSingleJob } from './worker.js';
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const WORKER_CONCURRENCY = Math.max(1, parseInt(process.env.WORKER_CONCURRENCY || '1', 10));
-const POLL_INTERVAL_MS = Math.max(500, parseInt(process.env.POLL_INTERVAL_MS || '2000', 10));
+const POLL_INTERVAL_MS = Math.max(250, parseInt(process.env.POLL_INTERVAL_MS || '500', 10));
 const JOB_TIMEOUT_MS = Math.max(30_000, parseInt(process.env.JOB_TIMEOUT_MS || '240000', 10));
 const HEALTH_PORT = parseInt(process.env.PORT || '8080', 10);
 const HEALTH_HOST = (process.env.HEALTH_HOST || '127.0.0.1').trim();
@@ -30,6 +30,8 @@ let activeJobs = 0;
 
 const metrics = {
   completedJobs: 0,
+  prerenderCompleted: 0,
+  manualCompleted: 0,
   failedJobs: 0,
   r2UploadFailures: 0,
   totalDurationMs: 0,
@@ -80,6 +82,12 @@ function sleep(ms) {
 
 async function workerSlot(slotIndex) {
   const slotWorkerId = `${workerId}#${slotIndex}`;
+  if (WORKER_CONCURRENCY > 1 && slotIndex > 1) {
+    const staggerMs = Math.floor(((slotIndex - 1) * POLL_INTERVAL_MS) / WORKER_CONCURRENCY);
+    if (staggerMs > 0) {
+      await sleep(staggerMs);
+    }
+  }
   while (!shuttingDown) {
     try {
       const { data: jobs, error } = await supabase.rpc('claim_next_video_job', {
@@ -133,9 +141,12 @@ const healthServer = http.createServer(async (req, res) => {
       JSON.stringify({
         ok: !shuttingDown,
         concurrency: WORKER_CONCURRENCY,
+        pollIntervalMs: POLL_INTERVAL_MS,
         activeJobs,
         pendingQueue: pendingCount,
         completedJobs: metrics.completedJobs,
+        prerenderCompleted: metrics.prerenderCompleted,
+        manualCompleted: metrics.manualCompleted,
         failedJobs: metrics.failedJobs,
         r2UploadFailures: metrics.r2UploadFailures,
         avgExportMs:

@@ -63,6 +63,7 @@ function ConteudoJogada() {
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState(null);
     const [baixando, setBaixando] = useState(false);
+    const [downloadSolicitado, setDownloadSolicitado] = useState(false);
     const [downloadConcluido, setDownloadConcluido] = useState(false);
     const [toastMensagem, setToastMensagem] = useState(null);
     const [salvoFavorito, setSalvoFavorito] = useState(false);
@@ -304,6 +305,7 @@ function ConteudoJogada() {
                 if (!cancelado) {
                     setDados(dadosReplay);
                     setErroVideo(false);
+                    setDownloadSolicitado(false);
                     if (exportStatus) {
                         setExportState(exportStatus);
                     }
@@ -372,7 +374,9 @@ function ConteudoJogada() {
     const exportStatus = exportState?.status || null;
     const exportId = exportState?.exportId || null;
 
-    // Polling da exportação sob demanda com backoff, AbortController, pausa em aba oculta e timeout máximo
+    // Polling da exportação em dois modos:
+    // - Ativo (downloadSolicitado === true): backoff rápido a partir de 700ms e dispara download ao concluir
+    // - Silencioso (downloadSolicitado === false): acompanha pré-render em segundo plano sem baixar sozinho
     useEffect(() => {
         const emFila = exportStatus === 'pending' || exportStatus === 'processing';
         if (!dados?.id || !emFila) return;
@@ -382,14 +386,20 @@ function ConteudoJogada() {
         let activeController = null;
         let tentativas = 0;
         const inicioMs = Date.now();
-        const MAX_TENTATIVAS = 40;
-        const MAX_DURACAO_MS = 120_000;
+        const modoAtivo = downloadSolicitado;
+        const maxTentativas = modoAtivo ? 45 : 12;
+        const maxDuracaoMs = 120_000;
 
         const calcularAtrasoMs = (n) => {
-            if (n <= 4) return 1200;
-            if (n <= 10) return 2000;
-            if (n <= 20) return 3500;
-            return 5000;
+            const proximoTick = n + 1;
+            if (modoAtivo) {
+                if (proximoTick <= 6) return 700;
+                if (proximoTick <= 14) return 1200;
+                if (proximoTick <= 24) return 2000;
+                return 3500;
+            }
+            if (proximoTick <= 6) return 2500;
+            return 4000;
         };
 
         const agendarProximo = () => {
@@ -403,14 +413,17 @@ function ConteudoJogada() {
             if (typeof document !== 'undefined' && document.hidden) return;
 
             tentativas += 1;
-            if (tentativas > MAX_TENTATIVAS || Date.now() - inicioMs > MAX_DURACAO_MS) {
-                setBaixando(false);
-                setExportState((prev) => ({
-                    ...(prev || {}),
-                    status: 'failed',
-                    errorMessage: 'Tempo limite excedido ao preparar o vídeo. Tente novamente.',
-                }));
-                exibirToast('Tempo limite excedido ao preparar o vídeo. Tente novamente.');
+            if (tentativas > maxTentativas || Date.now() - inicioMs > maxDuracaoMs) {
+                if (modoAtivo) {
+                    setBaixando(false);
+                    setDownloadSolicitado(false);
+                    setExportState((prev) => ({
+                        ...(prev || {}),
+                        status: 'failed',
+                        errorMessage: 'Tempo limite excedido ao preparar o vídeo. Tente novamente.',
+                    }));
+                    exibirToast('Tempo limite excedido ao preparar o vídeo. Tente novamente.');
+                }
                 return;
             }
 
@@ -431,20 +444,27 @@ function ConteudoJogada() {
                 const payload = await res.json();
                 if (cancelado) return;
 
-                setExportState((prev) => ({ ...(prev || {}), ...payload }));
-
-                if (payload.status === 'ready' && payload.downloadUrl) {
-                    const arenaSanitizada = (dados.nomeArena || 'arena').toLowerCase().replace(/[^a-z0-9]/g, '-');
-                    const nomeArquivo = `fox-replay-${arenaSanitizada}-${dados.id.substring(0, 8)}.mp4`;
-                    dispararDownload(payload.downloadUrl, nomeArquivo);
-                    setBaixando(false);
-                    exibirToast('Exportação pronta! Download iniciado.');
+                if (payload.status === 'failed') {
+                    if (modoAtivo) {
+                        setExportState((prev) => ({ ...(prev || {}), ...payload }));
+                        setBaixando(false);
+                        setDownloadSolicitado(false);
+                        exibirToast(payload.errorMessage || 'Falha ao exportar vídeo. Tente novamente.');
+                    }
                     return;
                 }
 
-                if (payload.status === 'failed') {
-                    setBaixando(false);
-                    exibirToast(payload.errorMessage || 'Falha ao exportar vídeo. Tente novamente.');
+                setExportState((prev) => ({ ...(prev || {}), ...payload }));
+
+                if (payload.status === 'ready' && payload.downloadUrl) {
+                    if (modoAtivo) {
+                        const arenaSanitizada = (dados.nomeArena || 'arena').toLowerCase().replace(/[^a-z0-9]/g, '-');
+                        const nomeArquivo = `fox-replay-${arenaSanitizada}-${dados.id.substring(0, 8)}.mp4`;
+                        dispararDownload(payload.downloadUrl, nomeArquivo);
+                        setBaixando(false);
+                        setDownloadSolicitado(false);
+                        exibirToast('Exportação pronta! Download iniciado.');
+                    }
                     return;
                 }
 
@@ -476,7 +496,7 @@ function ConteudoJogada() {
             if (timerId) clearTimeout(timerId);
             if (activeController) activeController.abort();
         };
-    }, [dados?.id, dados?.nomeArena, exportStatus, exportId, exibirToast, dispararDownload]);
+    }, [dados?.id, dados?.nomeArena, exportStatus, exportId, downloadSolicitado, exibirToast, dispararDownload]);
 
     // Fecha modais e tela cheia simulada ao pressionar Escape
     useEffect(() => {
@@ -510,6 +530,7 @@ function ConteudoJogada() {
             return;
         }
 
+        setDownloadSolicitado(true);
         setBaixando(true);
         try {
             const res = await fetch(`/api/replays/${dados.id}/export`, {
@@ -528,12 +549,14 @@ function ConteudoJogada() {
             if (payload.status === 'ready' && payload.downloadUrl) {
                 dispararDownload(payload.downloadUrl, nomeArquivo);
                 setBaixando(false);
+                setDownloadSolicitado(false);
                 exibirToast('Download iniciado!');
             } else {
                 exibirToast('Preparando seu vídeo personalizado em HD...');
             }
         } catch (err) {
             setBaixando(false);
+            setDownloadSolicitado(false);
             exibirToast(err?.message || 'Erro ao solicitar exportação.');
         }
     };
@@ -625,8 +648,10 @@ function ConteudoJogada() {
         ? dataExpiracao.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
         : null;
 
-    const exportando =
-        baixando || exportState?.status === 'pending' || exportState?.status === 'processing';
+    const exportando = Boolean(
+        baixando ||
+        (downloadSolicitado && (exportState?.status === 'pending' || exportState?.status === 'processing'))
+    );
     const jaTemMarcasNoVideo = Boolean(dados?.videoUrl?.includes('/final/'));
     const topLogoPct = dados?.brandingVersion?.config?.fox_logo?.top_pct ?? 11.5;
     const patrocinadoresAtivos = Array.isArray(dados?.patrocinadores)
@@ -828,7 +853,7 @@ function ConteudoJogada() {
                                     : 'bg-[#FF9900] hover:bg-[#E68A00] text-[#111111] font-black shadow-lg shadow-amber-500/25'
                             } ${querBaixar && !exportando && !downloadConcluido ? 'ring-2 ring-zinc-900/20' : ''}`}
                         >
-                            {exportState?.status === 'processing' ? (
+                            {exportando && exportState?.status === 'processing' ? (
                                 <>
                                     <span className="w-4 h-4 border-2 border-[#111111] border-t-transparent rounded-full animate-spin shrink-0" />
                                     <span>Processando Vídeo em HD...</span>

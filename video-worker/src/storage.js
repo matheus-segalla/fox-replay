@@ -106,12 +106,14 @@ export async function downloadRawVideo(supabase, rawPath, destFilePath) {
 }
 
 /**
- * Baixa e cacheia em disco o overlay PNG pré-composto da versão de branding,
+ * Baixa e cacheia em disco (de forma atômica) o overlay PNG pré-composto da versão de branding,
  * aplicando eviction LRU/TTL periódica no diretório temporário.
+ * Se `destFilePath` for informado, copia para ele e retorna `true` (retrocompatível);
+ * se omitido (`null`), retorna diretamente o caminho `cacheFile`.
  */
-export async function downloadOverlayCached(overlayKey, destFilePath) {
+export async function downloadOverlayCached(overlayKey, destFilePath = null, { onCacheStatus } = {}) {
   const r2 = getR2();
-  if (!r2 || !overlayKey) return false;
+  if (!r2 || !overlayKey) return destFilePath ? false : null;
 
   await fs.mkdir(OVERLAY_CACHE_DIR, { recursive: true });
   const hash = crypto.createHash('sha256').update(overlayKey).digest('hex');
@@ -120,30 +122,52 @@ export async function downloadOverlayCached(overlayKey, destFilePath) {
   try {
     const stat = await fs.stat(cacheFile);
     if (stat.size > 100 && Date.now() - stat.mtimeMs < 24 * 3600_000) {
-      await fs.copyFile(cacheFile, destFilePath);
-      return true;
+      onCacheStatus?.(true);
+      if (destFilePath) {
+        await fs.copyFile(cacheFile, destFilePath);
+        return true;
+      }
+      return cacheFile;
     }
   } catch {
     // Cache miss
   }
 
+  onCacheStatus?.(false);
+
   const res = await r2.client.send(
     new GetObjectCommand({ Bucket: r2.bucketName, Key: overlayKey })
   );
-  if (!res.Body) return false;
+  if (!res.Body) return destFilePath ? false : null;
 
-  const readable =
-    typeof res.Body.transformToWebStream === 'function'
-      ? Readable.fromWeb(res.Body.transformToWebStream())
-      : res.Body;
-  await pipeline(readable, createByteLimitTransform(10 * 1024 * 1024), createWriteStream(cacheFile));
-  await fs.copyFile(cacheFile, destFilePath);
+  const tmpFile = `${cacheFile}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    const readable =
+      typeof res.Body.transformToWebStream === 'function'
+        ? Readable.fromWeb(res.Body.transformToWebStream())
+        : res.Body;
+    await pipeline(readable, createByteLimitTransform(10 * 1024 * 1024), createWriteStream(tmpFile));
+    const tmpStat = await fs.stat(tmpFile);
+    if (tmpStat.size <= 100) {
+      throw new Error(`Overlay baixado inválido ou vazio (${tmpStat.size} bytes).`);
+    }
+    await fs.rename(tmpFile, cacheFile);
+  } catch (err) {
+    await fs.unlink(tmpFile).catch(() => {});
+    throw err;
+  }
+
   await pruneCacheDir(OVERLAY_CACHE_DIR, {
     maxBytes: 100 * 1024 * 1024,
     maxFiles: 200,
     maxAgeMs: 24 * 3600_000,
   });
-  return true;
+
+  if (destFilePath) {
+    await fs.copyFile(cacheFile, destFilePath);
+    return true;
+  }
+  return cacheFile;
 }
 
 /**
