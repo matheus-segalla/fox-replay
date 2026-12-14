@@ -21,9 +21,10 @@ Execute no **SQL Editor** do Supabase exatamente nesta ordem:
 13. `013_performance_indexes.sql` — Índices compostos e parciais para listagem de arenas ativas, quadras por arena, feed de replays prontos, comandos NOC pendentes e favoritos do atleta (Auditoria V2 / TASK-05).
 14. `014_fast_download_priority_queue.sql` — Fila priorizada em `video_jobs` (`priority`, `trigger_source`, índice parcial `idx_video_jobs_priority_pending` e ordenação priorizada em `claim_next_video_job`) (FAST_DOWNLOAD_PLAN / TASK-01).
 15. `015_totem_ota_version.sql` — Colunas `daemon_version` e `daemon_sha256` em `dispositivos` para rastreamento de versão e atualização OTA da frota pelo NOC `/admin`.
+16. `016_multi_camera_host_metadata.sql` — Colunas opcionais `host_id`, `canal_indice` e `gpio_pin` + índice parcial `idx_dispositivos_host_id` em `dispositivos` para agrupamento de totens multi-câmera (`MULTI_CAMERA_PI3_PLAN` / `TASK-01`).
 
 ### Ambiente existente em produção
-- Execute **apenas** as migrações incrementais ainda não aplicadas (ex.: `010`..`015`). Todas as migrações são idempotentes.
+- Execute **apenas** as migrações incrementais ainda não aplicadas (ex.: `010`..`016`). Todas as migrações são idempotentes.
 
 ### Scripts administrativos manuais (`../scripts/`)
 - `supabase/scripts/criar_admin.sql` — Criação ou promoção manual de usuário Super Admin (substitua os placeholders antes de rodar).

@@ -20,6 +20,13 @@ const ALLOWED_ACTIONS = new Set([
   'reboot',
 ]);
 
+const HOST_SCOPED_ACTIONS = new Set([
+  'update_totem',
+  'reboot',
+  'restart_service',
+  'reconnect_wifi',
+]);
+
 const ALLOWED_SCOPES = new Set(['all', 'outdated', 'arena']);
 const ONLINE_THRESHOLD_MS = 3 * 60 * 1000;
 const DEDUP_WINDOW_MS = 15 * 60 * 1000;
@@ -155,8 +162,13 @@ export async function POST(request) {
 
       let resDisps = await supabaseAdmin
         .from('dispositivos')
-        .select('id, ultimo_heartbeat, daemon_version, daemon_sha256, quadras(arena_id)');
+        .select('id, ultimo_heartbeat, daemon_version, daemon_sha256, host_id, canal_indice, quadras(arena_id)');
 
+      if (resDisps.error && resDisps.error.code === '42703') {
+        resDisps = await supabaseAdmin
+          .from('dispositivos')
+          .select('id, ultimo_heartbeat, daemon_version, daemon_sha256, quadras(arena_id)');
+      }
       if (resDisps.error && resDisps.error.code === '42703') {
         resDisps = await supabaseAdmin
           .from('dispositivos')
@@ -184,6 +196,39 @@ export async function POST(request) {
         return true;
       });
 
+      // Deduplicação por host_id em comandos de host (ex.: 4 câmeras no mesmo Raspberry Pi)
+      const idsPorHost = new Map();
+      if (HOST_SCOPED_ACTIONS.has(action)) {
+        const semHost = [];
+        const representantesPorHost = new Map();
+
+        for (const d of alvos) {
+          const hostKey = typeof d.host_id === 'string' ? d.host_id.trim() : '';
+          if (!hostKey) {
+            semHost.push(d);
+            continue;
+          }
+
+          if (!idsPorHost.has(hostKey)) {
+            idsPorHost.set(hostKey, []);
+          }
+          idsPorHost.get(hostKey).push(d.id);
+
+          const atual = representantesPorHost.get(hostKey);
+          if (!atual) {
+            representantesPorHost.set(hostKey, d);
+          } else {
+            const idxNovo = typeof d.canal_indice === 'number' ? d.canal_indice : null;
+            const idxAtual = typeof atual.canal_indice === 'number' ? atual.canal_indice : null;
+            if (idxNovo !== null && (idxAtual === null || idxNovo < idxAtual)) {
+              representantesPorHost.set(hostKey, d);
+            }
+          }
+        }
+
+        alvos = [...semHost, ...representantesPorHost.values()];
+      }
+
       const totalTargets = alvos.length;
       if (totalTargets === 0) {
         return NextResponse.json({
@@ -197,13 +242,23 @@ export async function POST(request) {
         });
       }
 
-      // Evitar duplicação: pula dispositivos que já possuem este comando pending/running nos últimos 15 min
+      // Evitar duplicação: pula dispositivos (ou hosts em ações de host) que já possuem este comando pending/running nos últimos 15 min
       const limiteDedup = new Date(agoraMs - DEDUP_WINDOW_MS).toISOString();
-      const idsAlvo = alvos.map((d) => d.id);
+      const idsAlvoParaDedup = HOST_SCOPED_ACTIONS.has(action)
+        ? Array.from(
+            new Set(
+              alvos.flatMap((d) => {
+                const hostKey = typeof d.host_id === 'string' ? d.host_id.trim() : '';
+                return hostKey && idsPorHost.has(hostKey) ? idsPorHost.get(hostKey) : [d.id];
+              })
+            )
+          )
+        : alvos.map((d) => d.id);
+
       const { data: existentes, error: errExist } = await supabaseAdmin
         .from('totem_commands')
         .select('dispositivo_id')
-        .in('dispositivo_id', idsAlvo)
+        .in('dispositivo_id', idsAlvoParaDedup)
         .eq('action', action)
         .in('status', ['pending', 'running'])
         .gte('created_at', limiteDedup);
@@ -218,7 +273,16 @@ export async function POST(request) {
 
       const jaNaFila = new Set((existentes || []).map((r) => r.dispositivo_id));
       const paraInserir = alvos
-        .filter((d) => !jaNaFila.has(d.id))
+        .filter((d) => {
+          if (jaNaFila.has(d.id)) return false;
+          if (HOST_SCOPED_ACTIONS.has(action)) {
+            const hostKey = typeof d.host_id === 'string' ? d.host_id.trim() : '';
+            if (hostKey && idsPorHost.has(hostKey)) {
+              return !idsPorHost.get(hostKey).some((idIrmao) => jaNaFila.has(idIrmao));
+            }
+          }
+          return true;
+        })
         .map((d) => ({
           dispositivo_id: d.id,
           action,

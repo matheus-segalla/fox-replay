@@ -48,6 +48,9 @@ function sanitizarDispositivoNoc(disp) {
     ultimo_erro_em: disp.ultimo_erro_em || null,
     daemon_version: disp.daemon_version || null,
     daemon_sha256: disp.daemon_sha256 || null,
+    host_id: disp.host_id || null,
+    canal_indice: disp.canal_indice ?? null,
+    gpio_pin: disp.gpio_pin ?? null,
     criado_em: disp.criado_em,
   };
 }
@@ -138,9 +141,18 @@ export async function GET(request) {
     let resArenas = await supabaseAdmin
       .from('arenas')
       .select(
-        'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, daemon_version, daemon_sha256, criado_em))'
+        'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, daemon_version, daemon_sha256, host_id, canal_indice, gpio_pin, criado_em))'
       )
       .order('nome', { ascending: true });
+
+    if (resArenas.error && resArenas.error.code === '42703') {
+      resArenas = await supabaseAdmin
+        .from('arenas')
+        .select(
+          'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, daemon_version, daemon_sha256, criado_em))'
+        )
+        .order('nome', { ascending: true });
+    }
 
     if (resArenas.error && resArenas.error.code === '42703') {
       resArenas = await supabaseAdmin

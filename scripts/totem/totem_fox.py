@@ -19,6 +19,7 @@ import sys
 import time
 import json
 import glob
+import uuid
 import hashlib
 import random
 import shutil
@@ -62,6 +63,18 @@ REBOOT_SENTINEL_FILE = Path(os.environ.get("FOX_REBOOT_SENTINEL", "/var/lib/foxr
 MODO_SIMULACAO = os.environ.get("FOX_MODO_SIMULACAO", "0") == "1"
 
 PINO_BOTAO_GPIO = 17
+DEFAULT_GPIO_PINS = (17, 27, 22, 23, 24, 25, 5, 6)
+DEFAULT_ACCENT_COLORS = (
+    "#f59e0b",
+    "#10b981",
+    "#3b82f6",
+    "#a855f7",
+    "#ef4444",
+    "#06b6d4",
+    "#84cc16",
+    "#ec4899",
+)
+MAX_CHANNELS = 8
 DURACAO_REPLAY_SEGUNDOS = 30
 COOLDOWN_SEGUNDOS = 20
 LIMITE_FILA_BYTES = 2 * 1024 * 1024 * 1024  # Teto de 2GB para fila offline persistente
@@ -134,6 +147,424 @@ def _sanitizar_estrutura(valor):
     return valor
 
 
+def gerar_host_id():
+    """Gera host_id determinístico ('foxpi-<12 hex>') sem expor machine-id ou serial bruto."""
+    raw = ""
+    try:
+        machine_id_path = Path("/etc/machine-id")
+        if machine_id_path.exists():
+            raw = machine_id_path.read_text(encoding="utf-8", errors="ignore").strip()
+    except Exception:
+        raw = ""
+
+    if not raw:
+        try:
+            cpuinfo_path = Path("/proc/cpuinfo")
+            if cpuinfo_path.exists():
+                for linha in cpuinfo_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if linha.lower().startswith("serial"):
+                        partes = linha.split(":", 1)
+                        if len(partes) == 2 and partes[1].strip():
+                            raw = partes[1].strip()
+                            break
+        except Exception:
+            raw = ""
+
+    if not raw:
+        raw = f"{uuid.getnode():012x}"
+
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+    return f"foxpi-{digest}"
+
+
+def _validar_host_id(valor):
+    if isinstance(valor, str):
+        limpo = valor.strip()
+        if re.match(r"^[a-zA-Z0-9_-]{4,64}$", limpo):
+            return limpo
+    return None
+
+
+def _normalizar_canal_config(entry, default_index):
+    """Normaliza uma entrada de canal do config.json (v2 promovido ou v3)."""
+    dados = entry if isinstance(entry, dict) else {}
+    try:
+        canal_idx = int(dados.get("channel_index", default_index))
+    except (TypeError, ValueError):
+        canal_idx = default_index
+    if canal_idx < 1 or canal_idx > MAX_CHANNELS:
+        canal_idx = default_index
+
+    gpio_padrao = DEFAULT_GPIO_PINS[(canal_idx - 1) % len(DEFAULT_GPIO_PINS)]
+    try:
+        gpio_pin = int(dados.get("gpio_pin", gpio_padrao))
+    except (TypeError, ValueError):
+        gpio_pin = gpio_padrao
+    if gpio_pin < 2 or gpio_pin > 27:
+        gpio_pin = gpio_padrao
+
+    accent_padrao = DEFAULT_ACCENT_COLORS[(canal_idx - 1) % len(DEFAULT_ACCENT_COLORS)]
+    accent_color = dados.get("accent_color")
+    if not isinstance(accent_color, str) or not accent_color.strip():
+        accent_color = accent_padrao
+
+    nome_padrao = "Quadra Monitorada" if canal_idx == 1 else f"Quadra {canal_idx}"
+    nome_quadra = dados.get("nome_quadra")
+    if not isinstance(nome_quadra, str) or not nome_quadra.strip():
+        nome_quadra = nome_padrao
+
+    return {
+        "channel_index": canal_idx,
+        "gpio_pin": gpio_pin,
+        "quadra_id": dados.get("quadra_id") or None,
+        "arena_id": dados.get("arena_id") or None,
+        "nome_quadra": nome_quadra.strip(),
+        "token_autenticacao": dados.get("token_autenticacao") or None,
+        "rtsp_url": dados.get("rtsp_url") or None,
+        "accent_color": accent_color.strip(),
+    }
+
+
+def normalizar_config_v3(raw_config, host_id=None):
+    """Carrega config v2 ou v3 de forma retrocompatível; promove v2 legado para Canal 1 (GPIO 17)."""
+    bruto = raw_config if isinstance(raw_config, dict) else {}
+    host_resolvido = _validar_host_id(bruto.get("host_id")) or _validar_host_id(host_id) or gerar_host_id()
+
+    raw_channels = bruto.get("channels")
+    if isinstance(raw_channels, list) and len(raw_channels) > 0:
+        canais = []
+        indices_usados = set()
+        for pos, item in enumerate(raw_channels[:MAX_CHANNELS], start=1):
+            canal = _normalizar_canal_config(item, pos)
+            if canal["channel_index"] in indices_usados:
+                for candidato in range(1, MAX_CHANNELS + 1):
+                    if candidato not in indices_usados:
+                        canal["channel_index"] = candidato
+                        break
+            indices_usados.add(canal["channel_index"])
+            canais.append(canal)
+        return (
+            {
+                "schema_version": 3,
+                "host_id": host_resolvido,
+                "channels": canais,
+            },
+            False,
+        )
+
+    canal_legado = _normalizar_canal_config(
+        {
+            "channel_index": 1,
+            "gpio_pin": PINO_BOTAO_GPIO,
+            "quadra_id": bruto.get("quadra_id"),
+            "arena_id": bruto.get("arena_id"),
+            "nome_quadra": bruto.get("nome_quadra") or "Quadra Monitorada",
+            "token_autenticacao": bruto.get("token_autenticacao"),
+            "rtsp_url": bruto.get("rtsp_url"),
+            "accent_color": bruto.get("accent_color") or DEFAULT_ACCENT_COLORS[0],
+        },
+        1,
+    )
+    return (
+        {
+            "schema_version": 3,
+            "host_id": host_resolvido,
+            "channels": [canal_legado],
+        },
+        True,
+    )
+
+
+class CameraChannel:
+    """Canal isolado de captura RTSP 100% remux em RAM e watchdog independente."""
+
+    def __init__(
+        self,
+        channel_config,
+        host_id,
+        on_event=None,
+        on_display_update=None,
+        is_running=None,
+    ):
+        cfg = _normalizar_canal_config(channel_config, 1)
+        self.channel_index = cfg["channel_index"]
+        self.gpio_pin = cfg["gpio_pin"]
+        self.quadra_id = cfg["quadra_id"]
+        self.arena_id = cfg["arena_id"]
+        self.nome_quadra = cfg["nome_quadra"]
+        self.token_autenticacao = cfg["token_autenticacao"]
+        self.rtsp_url = cfg["rtsp_url"]
+        self.accent_color = cfg["accent_color"]
+        self.host_id = host_id
+
+        self.buffer_dir = BUFFER_DIR / f"ch_{self.channel_index}"
+        self.lock_ffmpeg = threading.Lock()
+        self.processo_ffmpeg_buffer = None
+        self.camera_online = False
+        self.audio_codec = None
+        self._aviso_audio_nao_aac_enviado = False
+        self.ultimas_linhas_ffmpeg = deque(maxlen=6)
+
+        self.lock_disparo = threading.Lock()
+        self.ultimo_disparo_ts = 0.0
+        self.lock_eventos = threading.Lock()
+        self.fila_eventos = []
+        self.limpar_erro_pendente = False
+
+        self._on_event = on_event
+        self._on_display_update = on_display_update
+        self._is_running = is_running or (lambda: True)
+
+    def to_config_dict(self):
+        return {
+            "channel_index": self.channel_index,
+            "gpio_pin": self.gpio_pin,
+            "quadra_id": self.quadra_id,
+            "arena_id": self.arena_id,
+            "nome_quadra": self.nome_quadra,
+            "token_autenticacao": self.token_autenticacao,
+            "rtsp_url": self.rtsp_url,
+            "accent_color": self.accent_color,
+        }
+
+    def _emitir_evento(self, categoria, mensagem, nivel="error", detalhes=None):
+        if callable(self._on_event):
+            self._on_event(categoria, mensagem, nivel=nivel, detalhes=detalhes)
+            return
+        evento = {
+            "categoria": categoria,
+            "nivel": nivel,
+            "mensagem": sanitizar_segredos_log(mensagem)[:500],
+            "detalhes": _sanitizar_estrutura(detalhes) if isinstance(detalhes, dict) else None,
+            "criado_em": datetime.now(timezone.utc).isoformat(),
+        }
+        with self.lock_eventos:
+            self.fila_eventos.append(evento)
+            if len(self.fila_eventos) > 50:
+                self.fila_eventos = self.fila_eventos[-50:]
+
+    def _limpar_segmentos_antigos(self):
+        for arq in self.buffer_dir.glob("seg_*.ts"):
+            try:
+                arq.unlink()
+            except Exception:
+                pass
+
+    def _consumir_stderr_ffmpeg(self, processo):
+        """Drena o stderr do FFmpeg em tempo real para evitar deadlock de PIPE cheio (64KB)."""
+        if not processo or not processo.stderr:
+            return
+        try:
+            for linha_bytes in iter(processo.stderr.readline, b""):
+                if not linha_bytes:
+                    break
+                linha = sanitizar_credenciais_rtsp(linha_bytes.decode("utf-8", errors="ignore").strip())
+                if not linha:
+                    continue
+                if "Timestamps are unset" in linha:
+                    continue
+                self.ultimas_linhas_ffmpeg.append(linha[:240])
+                print(f"🎬 [FFMPEG ch{self.channel_index}] {linha}")
+        except Exception:
+            pass
+        finally:
+            try:
+                processo.stderr.close()
+            except Exception:
+                pass
+
+    def detectar_codec_audio(self):
+        """Sonda o codec de áudio do stream RTSP para operar 100% em remux (AAC ou -an)."""
+        if not self.rtsp_url:
+            self.audio_codec = None
+            return None
+
+        try:
+            probe = subprocess.run(
+                [
+                    "ffprobe",
+                    "-v", "error",
+                    "-rtsp_transport", "tcp",
+                    "-select_streams", "a:0",
+                    "-show_entries", "stream=codec_name",
+                    "-of", "default=noprint_wrappers=1:nokey=1",
+                    self.rtsp_url,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=8,
+            )
+            if probe.returncode == 0:
+                linhas = [ln.strip().lower() for ln in (probe.stdout or "").splitlines() if ln.strip()]
+                codec = linhas[0] if linhas else ""
+                if codec == "aac":
+                    self.audio_codec = "aac"
+                    return "aac"
+                self.audio_codec = None
+                if codec and not self._aviso_audio_nao_aac_enviado:
+                    self._aviso_audio_nao_aac_enviado = True
+                    msg = (
+                        f"[Canal {self.channel_index}] Áudio '{codec}' não é AAC; "
+                        "capturando sem áudio (-an) para evitar transcoding no Raspberry Pi. "
+                        "Configure a câmera para AAC ou desative o áudio."
+                    )
+                    print(f"⚠️ {msg}")
+                    self._emitir_evento(
+                        "camera",
+                        msg,
+                        nivel="warn",
+                        detalhes={"canal_indice": self.channel_index, "audio_codec": codec},
+                    )
+                return None
+        except FileNotFoundError:
+            print(f"⚠️ [ch{self.channel_index}] ffprobe não encontrado; operando com captura sem áudio (-an).")
+        except Exception as err:
+            print(
+                f"⚠️ [ch{self.channel_index}] Falha ao sondar áudio RTSP ({sanitizar_segredos_log(err)}); "
+                "operando sem áudio (-an)."
+            )
+
+        self.audio_codec = None
+        return None
+
+    def iniciar_buffer_camera(self):
+        """Inicia captura contínua 100% remux em MPEG-TS (.ts) na RAM (/dev/shm/fox_buffer/ch_<n>)."""
+        if not self.rtsp_url:
+            print(f"⚠️ [ch{self.channel_index}] Nenhuma URL RTSP cadastrada. Operando sem captura RTSP.")
+            return
+
+        with self.lock_ffmpeg:
+            if self.processo_ffmpeg_buffer and self.processo_ffmpeg_buffer.poll() is None:
+                return
+
+            self.buffer_dir.mkdir(parents=True, exist_ok=True)
+            self._limpar_segmentos_antigos()
+            self.detectar_codec_audio()
+
+            cmd = [
+                "ffmpeg", "-y", "-loglevel", "warning",
+                "-fflags", "+nobuffer+genpts", "-flags", "low_delay",
+                "-rtsp_transport", "tcp", "-timeout", "5000000",
+                "-i", self.rtsp_url,
+                "-c:v", "copy",
+                *(["-c:a", "copy"] if self.audio_codec == "aac" else ["-an"]),
+                "-f", "segment", "-segment_format", "mpegts",
+                "-segment_time", "2", "-segment_wrap", "20",
+                "-reset_timestamps", "1", "-flush_packets", "1",
+                str(self.buffer_dir / "seg_%02d.ts"),
+            ]
+
+            modo_audio = "AAC copy" if self.audio_codec == "aac" else "sem áudio (-an)"
+            print(f"🎥 [ch{self.channel_index}] Iniciando buffer circular MPEG-TS 100% remux ({modo_audio})...")
+            self.processo_ffmpeg_buffer = subprocess.Popen(
+                cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+            )
+            threading.Thread(
+                target=self._consumir_stderr_ffmpeg,
+                args=(self.processo_ffmpeg_buffer,),
+                daemon=True,
+            ).start()
+
+    def reiniciar_ffmpeg(self):
+        """Encerra e reinicia exclusivamente o processo FFmpeg deste canal."""
+        with self.lock_ffmpeg:
+            if self.processo_ffmpeg_buffer:
+                try:
+                    self.processo_ffmpeg_buffer.terminate()
+                    self.processo_ffmpeg_buffer.wait(timeout=4)
+                except Exception:
+                    try:
+                        self.processo_ffmpeg_buffer.kill()
+                    except Exception:
+                        pass
+                self.processo_ffmpeg_buffer = None
+        self.iniciar_buffer_camera()
+
+    def atualizar_rtsp_url(self, nova_url):
+        self.rtsp_url = nova_url
+        self._aviso_audio_nao_aac_enviado = False
+        self.reiniciar_ffmpeg()
+
+    def watchdog_buffer_camera(self):
+        """Monitora apenas o FFmpeg e os segmentos .ts deste canal com backoff 3->6->12->24->30s."""
+        if not self.rtsp_url:
+            return
+
+        backoff = 3
+        camera_estava_offline = False
+
+        while self._is_running():
+            try:
+                time.sleep(10)
+                processo_caiu = (
+                    self.processo_ffmpeg_buffer is None
+                    or self.processo_ffmpeg_buffer.poll() is not None
+                )
+
+                stream_congelado = False
+                segmentos = list(self.buffer_dir.glob("seg_*.ts"))
+                if segmentos and not processo_caiu:
+                    mais_recente = max(s.stat().st_mtime for s in segmentos)
+                    if (time.time() - mais_recente) > 22:
+                        stream_congelado = True
+
+                if processo_caiu or stream_congelado:
+                    self.camera_online = False
+                    if processo_caiu and self.processo_ffmpeg_buffer:
+                        codigo_saida = self.processo_ffmpeg_buffer.returncode
+                        motivo = f"processo encerrado (código {codigo_saida})"
+                    elif processo_caiu:
+                        motivo = "processo não iniciado"
+                    else:
+                        motivo = "stream RTSP congelado"
+
+                    stderr_recente = [sanitizar_credenciais_rtsp(l) for l in self.ultimas_linhas_ffmpeg]
+                    print(
+                        f"⚠️ [WATCHDOG ch{self.channel_index}] Falha na câmera ({motivo}). "
+                        f"Reiniciando em {backoff}s..."
+                    )
+                    self._emitir_evento(
+                        "camera",
+                        f"[Canal {self.channel_index}] Falha na câmera: {motivo}",
+                        nivel="error",
+                        detalhes={"canal_indice": self.channel_index, "stderr": stderr_recente[-3:]}
+                        if stderr_recente
+                        else {"canal_indice": self.channel_index},
+                    )
+                    camera_estava_offline = True
+                    if callable(self._on_display_update):
+                        self._on_display_update({
+                            "modo": "camera_offline",
+                            "mensagem": "Reconectando câmera da quadra...",
+                        })
+                    time.sleep(backoff)
+                    backoff = min(backoff * 2, 30)
+                    self.reiniciar_ffmpeg()
+                else:
+                    backoff = 3
+                    if segmentos:
+                        self.camera_online = True
+                    if camera_estava_offline and segmentos:
+                        camera_estava_offline = False
+                        self.limpar_erro_pendente = True
+                        print(f"✅ [WATCHDOG ch{self.channel_index}] Câmera RTSP restabelecida!")
+                        self._emitir_evento(
+                            "camera",
+                            f"[Canal {self.channel_index}] Câmera RTSP restabelecida com sucesso.",
+                            nivel="info",
+                            detalhes={"canal_indice": self.channel_index},
+                        )
+                        if callable(self._on_display_update):
+                            self._on_display_update({
+                                "modo": "pronto",
+                                "mensagem": "Câmera conectada e pronta para gravar!",
+                            })
+            except Exception as err:
+                print(f"⚠️ [WATCHDOG ch{self.channel_index}] Erro inesperado no watchdog: {err}")
+                self._emitir_evento("sistema", f"[Canal {self.channel_index}] Erro no watchdog da câmera: {err}")
+                time.sleep(5)
+
+
 class KioskHTTPHandler(BaseHTTPRequestHandler):
     """Serve exclusivamente display.html, qrcode.min.js local e status.json em localhost."""
 
@@ -186,24 +617,35 @@ class KioskHTTPHandler(BaseHTTPRequestHandler):
 class TotemFox:
     def __init__(self):
         self.http = requests.Session()
-        self.config = self.carregar_config()
+        raw_config = self.carregar_config()
+        self.config, self.is_legacy_v2 = normalizar_config_v3(raw_config)
+        self.host_id = self.config["host_id"]
+
         self.lock_disparo = threading.Lock()
         self.ultimo_disparo_ts = 0.0
-        self.lock_ffmpeg = threading.Lock()
-        self.processo_ffmpeg_buffer = None
         self.executando = True
-        self.camera_online = False
         self.arena_ativa = True
         self.lock_eventos = threading.Lock()
         self.fila_eventos = []
-        self.ultimas_linhas_ffmpeg = deque(maxlen=6)
         self.limpar_erro_pendente = False
 
-        self.quadra_id = self.config.get("quadra_id")
-        self.arena_id = self.config.get("arena_id")
-        self.nome_quadra = self.config.get("nome_quadra", "Quadra Monitorada")
-        self.token_autenticacao = self.config.get("token_autenticacao")
-        self.rtsp_url = self.config.get("rtsp_url")
+        self.channels = [
+            CameraChannel(
+                ch_cfg,
+                host_id=self.host_id,
+                on_event=self.registrar_evento,
+                on_display_update=self.atualizar_display_kiosk,
+                is_running=lambda: self.executando,
+            )
+            for ch_cfg in self.config["channels"]
+        ]
+        self.canal_principal = self.channels[0]
+
+        self.quadra_id = self.canal_principal.quadra_id
+        self.arena_id = self.canal_principal.arena_id
+        self.nome_quadra = self.canal_principal.nome_quadra
+        self.token_autenticacao = self.canal_principal.token_autenticacao
+        self.rtsp_url = self.canal_principal.rtsp_url
 
         self.codigo_pareamento = None
         self.pair_secret = None
@@ -218,8 +660,16 @@ class TotemFox:
             self.fila_offline_dir = GRAVACOES_DIR / "pendentes"
             self.fila_offline_dir.mkdir(parents=True, exist_ok=True)
 
+    @property
+    def camera_online(self):
+        return self.canal_principal.camera_online
+
+    @camera_online.setter
+    def camera_online(self, valor):
+        self.canal_principal.camera_online = bool(valor)
+
     # ---------------------------------------------------------
-    # CONFIGURAÇÃO SEGURA (chmod 0600)
+    # CONFIGURAÇÃO SEGURA (chmod 0600, retrocompatível v2/v3)
     # ---------------------------------------------------------
     def carregar_config(self):
         if CONFIG_FILE.exists():
@@ -230,9 +680,36 @@ class TotemFox:
                 print(f"Erro ao ler {CONFIG_FILE}: {e}")
         return {}
 
-    def salvar_config(self, dados):
+    def salvar_config(self, dados=None):
         CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-        self.config.update(dados)
+        if isinstance(dados, dict):
+            if "channels" in dados:
+                self.config, self.is_legacy_v2 = normalizar_config_v3(dados, host_id=self.host_id)
+            else:
+                for campo in ("quadra_id", "arena_id", "nome_quadra", "token_autenticacao", "rtsp_url", "accent_color", "gpio_pin"):
+                    if campo in dados:
+                        setattr(self.canal_principal, campo, dados[campo])
+
+        payload_salvar = {
+            "schema_version": 3,
+            "host_id": self.host_id,
+            "channels": [ch.to_config_dict() for ch in self.channels],
+        }
+        if self.is_legacy_v2 and len(self.channels) == 1:
+            # Preserva chaves de topo v2 para retrocompatibilidade em campo
+            ch1 = self.channels[0]
+            if ch1.quadra_id:
+                payload_salvar["quadra_id"] = ch1.quadra_id
+            if ch1.arena_id:
+                payload_salvar["arena_id"] = ch1.arena_id
+            if ch1.nome_quadra:
+                payload_salvar["nome_quadra"] = ch1.nome_quadra
+            if ch1.token_autenticacao:
+                payload_salvar["token_autenticacao"] = ch1.token_autenticacao
+            if ch1.rtsp_url:
+                payload_salvar["rtsp_url"] = ch1.rtsp_url
+
+        self.config = payload_salvar
         tmp_path = CONFIG_FILE.with_suffix(".tmp")
         fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -349,97 +826,14 @@ class TotemFox:
             time.sleep(3)
 
     # ---------------------------------------------------------
-    # BUFFER CIRCULAR MPEG-TS + WATCHDOG DE CÂMERA RTSP
+    # BUFFER CIRCULAR MPEG-TS + WATCHDOG DE CÂMERA RTSP (DELEGADO A CameraChannel)
     # ---------------------------------------------------------
-    def _limpar_segmentos_antigos(self):
-        for arq in BUFFER_DIR.glob("seg_*.ts"):
-            try:
-                arq.unlink()
-            except Exception:
-                pass
-
-    def _consumir_stderr_ffmpeg(self, processo):
-        """Drena o stderr do FFmpeg em tempo real para evitar deadlock de PIPE cheio (64KB)."""
-        if not processo or not processo.stderr:
-            return
-        try:
-            for linha_bytes in iter(processo.stderr.readline, b""):
-                if not linha_bytes:
-                    break
-                linha = sanitizar_credenciais_rtsp(linha_bytes.decode("utf-8", errors="ignore").strip())
-                if not linha:
-                    continue
-                # Filtra ruído contínuo inofensivo de streams RTSP para não poluir o journald
-                if "Timestamps are unset" in linha:
-                    continue
-                self.ultimas_linhas_ffmpeg.append(linha[:240])
-                print(f"🎬 [FFMPEG] {linha}")
-        except Exception:
-            pass
-        finally:
-            try:
-                processo.stderr.close()
-            except Exception:
-                pass
-
     def iniciar_buffer_camera(self):
-        """Inicia gravação contínua em MPEG-TS (.ts) na RAM (14 fatias de 5s = 70s)."""
-        if not self.rtsp_url:
-            print("⚠️ Nenhuma URL RTSP cadastrada em config.json. Operando sem captura RTSP.")
-            return
-
-        with self.lock_ffmpeg:
-            if self.processo_ffmpeg_buffer and self.processo_ffmpeg_buffer.poll() is None:
-                return
-
-            # Garante que a pasta em RAM exista após reboots ou limpezas
-            BUFFER_DIR.mkdir(parents=True, exist_ok=True)
-            self._limpar_segmentos_antigos()
-
-            cmd = [
-                "ffmpeg", "-y",
-                "-loglevel", "warning",
-                "-fflags", "+nobuffer+genpts",
-                "-flags", "low_delay",
-                "-rtsp_transport", "tcp",
-                "-timeout", "5000000",
-                "-i", self.rtsp_url,
-                "-c:v", "copy",
-                "-c:a", "aac",
-                "-ar", "44100",
-                "-b:a", "128k",
-                "-f", "segment",
-                "-segment_format", "mpegts",
-                "-segment_time", "2",
-                "-segment_wrap", "20",
-                "-reset_timestamps", "1",
-                "-flush_packets", "1",
-                str(BUFFER_DIR / "seg_%02d.ts"),
-            ]
-
-            print("🎥 Iniciando buffer circular MPEG-TS da câmera RTSP...")
-            self.processo_ffmpeg_buffer = subprocess.Popen(
-                cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
-            )
-            threading.Thread(
-                target=self._consumir_stderr_ffmpeg,
-                args=(self.processo_ffmpeg_buffer,),
-                daemon=True,
-            ).start()
+        """Inicia captura 100% remux no canal principal (e canais adicionais configurados)."""
+        self.canal_principal.iniciar_buffer_camera()
 
     def _reiniciar_ffmpeg(self):
-        with self.lock_ffmpeg:
-            if self.processo_ffmpeg_buffer:
-                try:
-                    self.processo_ffmpeg_buffer.terminate()
-                    self.processo_ffmpeg_buffer.wait(timeout=4)
-                except Exception:
-                    try:
-                        self.processo_ffmpeg_buffer.kill()
-                    except Exception:
-                        pass
-                self.processo_ffmpeg_buffer = None
-        self.iniciar_buffer_camera()
+        self.canal_principal.reiniciar_ffmpeg()
 
     def registrar_evento(self, categoria, mensagem, nivel="error", detalhes=None):
         """Enfileira eventos de falha/aviso para envio ao NOC Admin no próximo heartbeat."""
@@ -456,76 +850,8 @@ class TotemFox:
                 self.fila_eventos = self.fila_eventos[-50:]
 
     def watchdog_buffer_camera(self):
-        """Monitora o processo FFmpeg e a atualização real dos segmentos .ts na RAM."""
-        if not self.rtsp_url:
-            return
-
-        backoff = 3
-        camera_estava_offline = False
-
-        while self.executando:
-            try:
-                time.sleep(10)
-                processo_caiu = (
-                    self.processo_ffmpeg_buffer is None
-                    or self.processo_ffmpeg_buffer.poll() is not None
-                )
-
-                # Verifica também se o stream RTSP congelou (nenhum segmento atualizado há > 22s)
-                stream_congelado = False
-                segmentos = list(BUFFER_DIR.glob("seg_*.ts"))
-                if segmentos and not processo_caiu:
-                    mais_recente = max(s.stat().st_mtime for s in segmentos)
-                    if (time.time() - mais_recente) > 22:
-                        stream_congelado = True
-
-                if processo_caiu or stream_congelado:
-                    self.camera_online = False
-                    if processo_caiu and self.processo_ffmpeg_buffer:
-                        codigo_saida = self.processo_ffmpeg_buffer.returncode
-                        motivo = f"processo encerrado (código {codigo_saida})"
-                    elif processo_caiu:
-                        motivo = "processo não iniciado"
-                    else:
-                        motivo = "stream RTSP congelado"
-
-                    stderr_recente = [sanitizar_credenciais_rtsp(l) for l in self.ultimas_linhas_ffmpeg]
-                    print(f"⚠️ [WATCHDOG] Falha na câmera ({motivo}). Reiniciando em {backoff}s...")
-                    self.registrar_evento(
-                        "camera",
-                        f"Falha na câmera: {motivo}",
-                        nivel="error",
-                        detalhes={"stderr": stderr_recente[-3:]} if stderr_recente else None,
-                    )
-                    camera_estava_offline = True
-                    self.atualizar_display_kiosk({
-                        "modo": "camera_offline",
-                        "mensagem": "Reconectando câmera da quadra..."
-                    })
-                    time.sleep(backoff)
-                    backoff = min(backoff * 2, 30)
-                    self._reiniciar_ffmpeg()
-                else:
-                    backoff = 3
-                    if segmentos:
-                        self.camera_online = True
-                    if camera_estava_offline and segmentos:
-                        camera_estava_offline = False
-                        self.limpar_erro_pendente = True
-                        print("✅ [WATCHDOG] Câmera RTSP restabelecida!")
-                        self.registrar_evento(
-                            "camera",
-                            "Câmera RTSP restabelecida com sucesso.",
-                            nivel="info",
-                        )
-                        self.atualizar_display_kiosk({
-                            "modo": "pronto",
-                            "mensagem": "Câmera conectada e pronta para gravar!"
-                        })
-            except Exception as err:
-                print(f"⚠️ [WATCHDOG] Erro inesperado no watchdog: {err}")
-                self.registrar_evento("sistema", f"Erro no watchdog da câmera: {err}")
-                time.sleep(5)
+        """Monitora o processo FFmpeg e segmentos .ts do canal principal."""
+        self.canal_principal.watchdog_buffer_camera()
 
     def _tentar_recuperar_rede(self):
         """Tenta reativar o Wi-Fi (wlan0) caso a internet caia e não volte automaticamente."""
@@ -554,12 +880,15 @@ class TotemFox:
                         "camera_online": bool(self.camera_online or not self.rtsp_url),
                         "fila_offline_qtd": fila_qtd,
                         "daemon_version": TOTEM_VERSION,
+                        "host_id": self.host_id,
+                        "canal_indice": self.canal_principal.channel_index,
+                        "gpio_pin": self.canal_principal.gpio_pin,
                     }
                     if self.daemon_sha256:
                         payload["daemon_sha256"] = self.daemon_sha256
                     if lote_eventos:
                         payload["eventos"] = lote_eventos
-                    if self.limpar_erro_pendente:
+                    if self.limpar_erro_pendente or self.canal_principal.limpar_erro_pendente:
                         payload["limpar_erro"] = True
 
                     try:
@@ -578,6 +907,7 @@ class TotemFox:
                                 with self.lock_eventos:
                                     self.fila_eventos = self.fila_eventos[len(lote_eventos):]
                             self.limpar_erro_pendente = False
+                            self.canal_principal.limpar_erro_pendente = False
 
                             dados = res.json()
                             nova_ativa = dados.get("arena_ativa", True)
@@ -587,7 +917,7 @@ class TotemFox:
                                 print("🔄 [HEARTBEAT] Nova URL RTSP recebida do NOC. Aplicando...")
                                 self.rtsp_url = nova_camera
                                 self.salvar_config({"rtsp_url": nova_camera})
-                                self._reiniciar_ffmpeg()
+                                self.canal_principal.atualizar_rtsp_url(nova_camera)
 
                             if nova_ativa != self.arena_ativa:
                                 self.arena_ativa = nova_ativa
@@ -1132,9 +1462,10 @@ class TotemFox:
         time.sleep(3.5)
 
         # Confirma que o buffer em RAM recebeu escrita após t_clique + 2.0s (até +1.5s extra se houver atraso de GOP)
+        buffer_canal = self.canal_principal.buffer_dir
         prazo_flush = t_clique + 5.0
         while time.time() < prazo_flush:
-            segs_atuais = list(BUFFER_DIR.glob("seg_*.ts"))
+            segs_atuais = list(buffer_canal.glob("seg_*.ts"))
             if segs_atuais:
                 ultimo_mtime = max(s.stat().st_mtime for s in segs_atuais)
                 if ultimo_mtime >= (t_clique + 2.0):
@@ -1149,7 +1480,7 @@ class TotemFox:
 
         try:
             # Ordena segmentos MPEG-TS por data de modificação
-            segmentos = sorted(BUFFER_DIR.glob("seg_*.ts"), key=os.path.getmtime)
+            segmentos = sorted(buffer_canal.glob("seg_*.ts"), key=os.path.getmtime)
             lista_para_concat = []
 
             if segmentos:
@@ -1172,16 +1503,21 @@ class TotemFox:
                     for seg in lista_para_concat:
                         f.write(f"file '{seg.resolve()}'\n")
 
+                cmd_concat = [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-f", "concat", "-safe", "0",
+                    "-i", str(concat_list),
+                    "-c", "copy",
+                ]
+                if self.canal_principal.audio_codec == "aac":
+                    cmd_concat.extend(["-bsf:a", "aac_adtstoasc"])
+                cmd_concat.extend([
+                    "-movflags", "+faststart",
+                    str(caminho_final),
+                ])
+
                 subprocess.run(
-                    [
-                        "ffmpeg", "-y", "-loglevel", "error",
-                        "-f", "concat", "-safe", "0",
-                        "-i", str(concat_list),
-                        "-c", "copy",
-                        "-bsf:a", "aac_adtstoasc",
-                        "-movflags", "+faststart",
-                        str(caminho_final),
-                    ],
+                    cmd_concat,
                     check=True,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,

@@ -68,6 +68,23 @@ export async function POST(request) {
       typeof body?.daemon_sha256 === 'string' ? body.daemon_sha256.trim().toLowerCase() : '';
     const daemonSha256 = /^[0-9a-f]{64}$/.test(daemonShaRaw) ? daemonShaRaw : null;
 
+    const hostIdRaw = typeof body?.host_id === 'string' ? body.host_id.trim() : '';
+    const hostId = /^[a-zA-Z0-9_-]{4,64}$/.test(hostIdRaw) ? hostIdRaw : null;
+
+    const parseInteiroFaixa = (valor, min, max) => {
+      if (typeof valor === 'number') {
+        return Number.isInteger(valor) && valor >= min && valor <= max ? valor : null;
+      }
+      if (typeof valor === 'string' && /^\d+$/.test(valor.trim())) {
+        const parsed = Number.parseInt(valor.trim(), 10);
+        return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
+      }
+      return null;
+    };
+
+    const canalIndice = parseInteiroFaixa(body?.canal_indice, 1, 8);
+    const gpioPin = parseInteiroFaixa(body?.gpio_pin, 2, 27);
+
     const eventosBrutos = Array.isArray(body?.eventos) ? body.eventos.slice(0, 20) : [];
     const eventosValidos = eventosBrutos
       .filter((ev) => ev && typeof ev.mensagem === 'string' && ev.mensagem.trim())
@@ -99,6 +116,15 @@ export async function POST(request) {
     if (daemonSha256) {
       payloadUpdate.daemon_sha256 = daemonSha256;
     }
+    if (hostId) {
+      payloadUpdate.host_id = hostId;
+    }
+    if (canalIndice !== null) {
+      payloadUpdate.canal_indice = canalIndice;
+    }
+    if (gpioPin !== null) {
+      payloadUpdate.gpio_pin = gpioPin;
+    }
 
     if (ultimoErroEvento) {
       payloadUpdate.ultimo_erro = `[${ultimoErroEvento.categoria.toUpperCase()}] ${ultimoErroEvento.mensagem}`;
@@ -114,9 +140,26 @@ export async function POST(request) {
       .update(payloadUpdate)
       .eq('id', dispositivo.id);
 
+    // Fallback seguro caso as colunas V16 (`host_id`/`canal_indice`/`gpio_pin`) ainda não existam
+    const temMetadadosHost = Boolean(hostId) || canalIndice !== null || gpioPin !== null;
+    if (error && error.code === '42703' && temMetadadosHost) {
+      const semHost = { ...payloadUpdate };
+      delete semHost.host_id;
+      delete semHost.canal_indice;
+      delete semHost.gpio_pin;
+      const fallbackHost = await supabaseAdmin
+        .from('dispositivos')
+        .update(semHost)
+        .eq('id', dispositivo.id);
+      error = fallbackHost.error;
+    }
+
     // Fallback seguro caso as colunas V15 (`daemon_version`/`daemon_sha256`) ainda não existam
     if (error && error.code === '42703' && (daemonVersion || daemonSha256)) {
       const semOta = { ...payloadUpdate };
+      delete semOta.host_id;
+      delete semOta.canal_indice;
+      delete semOta.gpio_pin;
       delete semOta.daemon_version;
       delete semOta.daemon_sha256;
       const fallbackOta = await supabaseAdmin
