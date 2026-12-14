@@ -7,6 +7,7 @@ import { verificarRateLimit } from '@/lib/rateLimit';
 import { getServerAppUrl } from '@/lib/appUrl';
 import { isValidUuid, mascararUrlRtsp } from '@/lib/validators';
 import { invalidarCacheArena } from '@/lib/redisCache';
+import { getTotemRelease } from '@/lib/totemRelease';
 
 const ARENA_ADMIN_COLUMNS =
   'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores, limite_quadras, plano_nome, ativa, criado_em';
@@ -45,6 +46,8 @@ function sanitizarDispositivoNoc(disp) {
     fila_offline_qtd: disp.fila_offline_qtd || 0,
     ultimo_erro: disp.ultimo_erro || null,
     ultimo_erro_em: disp.ultimo_erro_em || null,
+    daemon_version: disp.daemon_version || null,
+    daemon_sha256: disp.daemon_sha256 || null,
     criado_em: disp.criado_em,
   };
 }
@@ -135,9 +138,18 @@ export async function GET(request) {
     let resArenas = await supabaseAdmin
       .from('arenas')
       .select(
-        'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, criado_em))'
+        'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, daemon_version, daemon_sha256, criado_em))'
       )
       .order('nome', { ascending: true });
+
+    if (resArenas.error && resArenas.error.code === '42703') {
+      resArenas = await supabaseAdmin
+        .from('arenas')
+        .select(
+          'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, criado_em))'
+        )
+        .order('nome', { ascending: true });
+    }
 
     if (resArenas.error && resArenas.error.code === '42703') {
       resArenas = await supabaseAdmin
@@ -178,9 +190,18 @@ export async function GET(request) {
       };
     });
 
+    let latestTotemRelease = null;
+    try {
+      const rel = getTotemRelease({ incluirConteudo: false });
+      latestTotemRelease = { version: rel.version, sha256: rel.sha256 };
+    } catch (relErr) {
+      console.warn('Não foi possível ler metadados de release do totem:', relErr?.message);
+    }
+
     return NextResponse.json({
       arenas: arenasEnriquecidas,
       totalReplays: resCount.count || 0,
+      latestTotemRelease,
     });
   } catch (err) {
     console.error('Erro em GET /api/admin/arenas:', err);

@@ -19,10 +19,12 @@ import sys
 import time
 import json
 import glob
+import hashlib
 import random
 import shutil
 import threading
 import subprocess
+from urllib.parse import urlparse
 from collections import deque
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from datetime import datetime, timezone
@@ -49,12 +51,14 @@ except ImportError:
 # -------------------------------------------------------------
 # CONFIGURAÇÕES DO SISTEMA EDGE
 # -------------------------------------------------------------
+TOTEM_VERSION = "2.1.0"
 CONFIG_FILE = Path(os.environ.get("FOX_CONFIG_FILE", "/etc/foxreplay/config.json"))
 APP_DIR = Path(os.environ.get("FOX_APP_DIR", "/opt/foxreplay"))
 BUFFER_DIR = Path(os.environ.get("FOX_BUFFER_DIR", "/dev/shm/fox_buffer"))
 STATUS_FILE = Path(os.environ.get("FOX_STATUS_FILE", "/dev/shm/totem_status.json"))
 GRAVACOES_DIR = Path(os.environ.get("FOX_GRAVACOES_DIR", "/tmp/fox_replays"))
 FILA_OFFLINE_DIR = Path(os.environ.get("FOX_OFFLINE_DIR", "/var/lib/foxreplay/pendentes"))
+REBOOT_SENTINEL_FILE = Path(os.environ.get("FOX_REBOOT_SENTINEL", "/var/lib/foxreplay/.reboot-request"))
 MODO_SIMULACAO = os.environ.get("FOX_MODO_SIMULACAO", "0") == "1"
 
 PINO_BOTAO_GPIO = 17
@@ -203,6 +207,7 @@ class TotemFox:
 
         self.codigo_pareamento = None
         self.pair_secret = None
+        self.daemon_sha256 = self._calcular_sha256_arquivo(Path(__file__).resolve())
 
         BUFFER_DIR.mkdir(parents=True, exist_ok=True)
         GRAVACOES_DIR.mkdir(parents=True, exist_ok=True)
@@ -548,7 +553,10 @@ class TotemFox:
                     payload = {
                         "camera_online": bool(self.camera_online or not self.rtsp_url),
                         "fila_offline_qtd": fila_qtd,
+                        "daemon_version": TOTEM_VERSION,
                     }
+                    if self.daemon_sha256:
+                        payload["daemon_sha256"] = self.daemon_sha256
                     if lote_eventos:
                         payload["eventos"] = lote_eventos
                     if self.limpar_erro_pendente:
@@ -639,12 +647,136 @@ class TotemFox:
         except Exception as err:
             print(f"⚠️ [NOC CMD] Falha ao devolver resultado: {sanitizar_segredos_log(err)}")
 
+    def _calcular_sha256_arquivo(self, caminho):
+        """Calcula SHA-256 normalizado em LF para bater com o hash publicado pelo servidor OTA."""
+        try:
+            conteudo = Path(caminho).read_text(encoding="utf-8").replace("\r\n", "\n")
+            return hashlib.sha256(conteudo.encode("utf-8")).hexdigest()
+        except Exception:
+            return None
+
+    def _executar_atualizacao_ota(self, cmd_id):
+        """Baixa o pacote oficial de /api/totem/release, valida SHA-256 + sintaxe e substitui atomicamente."""
+        res = self.http.get(
+            f"{BASE_WEB_URL}/api/totem/release",
+            headers={"Authorization": f"Bearer {self.token_autenticacao}"},
+            timeout=(5, 30),
+        )
+        if res.status_code != 200:
+            detalhe = sanitizar_segredos_log(res.text[:240])
+            self._enviar_resultado_comando(
+                cmd_id,
+                "failed",
+                f"Servidor OTA rejeitou download (HTTP {res.status_code}): {detalhe}",
+            )
+            return
+
+        dados = res.json()
+        remote_version = str(dados.get("version") or "").strip() or "desconhecida"
+        arquivos_remotos = dados.get("files") or {}
+        py_info = arquivos_remotos.get("totem_fox.py")
+        if not isinstance(py_info, dict) or not py_info.get("content") or not py_info.get("sha256"):
+            self._enviar_resultado_comando(
+                cmd_id,
+                "failed",
+                "Pacote OTA inválido retornado pelo servidor (totem_fox.py ausente).",
+            )
+            return
+
+        script_atual = Path(__file__).resolve()
+        app_dir = script_atual.parent
+        alvos = [("totem_fox.py", script_atual, 0o750)]
+        if "display.html" in arquivos_remotos:
+            alvos.append(("display.html", app_dir / "display.html", 0o644))
+
+        alteracoes = []
+        for nome, destino, modo in alvos:
+            info = arquivos_remotos.get(nome)
+            if not isinstance(info, dict) or not info.get("content") or not info.get("sha256"):
+                continue
+            conteudo_norm = str(info["content"]).replace("\r\n", "\n")
+            sha_esperado = str(info["sha256"]).strip().lower()
+            sha_calculado = hashlib.sha256(conteudo_norm.encode("utf-8")).hexdigest()
+            if sha_calculado != sha_esperado:
+                self._enviar_resultado_comando(
+                    cmd_id,
+                    "failed",
+                    f"Integridade SHA-256 inválida para {nome} (esperado {sha_esperado[:12]}, obtido {sha_calculado[:12]}).",
+                )
+                return
+
+            sha_local = self._calcular_sha256_arquivo(destino)
+            if sha_local != sha_esperado:
+                alteracoes.append((nome, destino, modo, conteudo_norm))
+
+        if not alteracoes:
+            self._enviar_resultado_comando(
+                cmd_id,
+                "completed",
+                f"Totem já está atualizado na versão v{remote_version} ({(self.daemon_sha256 or '')[:12]}).",
+            )
+            return
+
+        # 1. Gravar arquivos temporários e validar sintaxe Python ANTES de substituir
+        temporarios = []
+        try:
+            for nome, destino, modo, conteudo_norm in alteracoes:
+                tmp_path = destino.with_name(f".{destino.name}.ota_tmp")
+                tmp_path.write_text(conteudo_norm, encoding="utf-8", newline="\n")
+                os.chmod(tmp_path, modo)
+                temporarios.append((nome, destino, tmp_path))
+
+                if nome == "totem_fox.py":
+                    chk = subprocess.run(
+                        [sys.executable, "-m", "py_compile", str(tmp_path)],
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                    )
+                    if chk.returncode != 0:
+                        erro_sintaxe = sanitizar_segredos_log((chk.stderr or chk.stdout or "").strip())
+                        raise RuntimeError(f"Validação py_compile falhou: {erro_sintaxe}")
+
+            # 2. Backup + substituição atômica
+            nomes_aplicados = []
+            for nome, destino, tmp_path in temporarios:
+                if destino.exists():
+                    try:
+                        shutil.copy2(destino, destino.with_name(f"{destino.name}.bak"))
+                    except Exception:
+                        pass
+                os.replace(tmp_path, destino)
+                nomes_aplicados.append(nome)
+        except Exception as err:
+            for _, _, tmp_path in temporarios:
+                try:
+                    if tmp_path.exists():
+                        tmp_path.unlink()
+                except Exception:
+                    pass
+            self._enviar_resultado_comando(
+                cmd_id,
+                "failed",
+                f"Falha ao aplicar atualização OTA (versão atual mantida intacta): {sanitizar_segredos_log(err)}",
+            )
+            return
+
+        resumo = ", ".join(nomes_aplicados)
+        self._enviar_resultado_comando(
+            cmd_id,
+            "completed",
+            f"Atualização OTA concluída: v{TOTEM_VERSION} → v{remote_version} ({resumo}). Reiniciando serviço...",
+        )
+        time.sleep(1.5)
+        self.executando = False
+        os._exit(1)
+
     def _executar_comando_remoto(self, cmd_id, action):
         """Executa apenas ações seguras da allowlist solicitadas pelo NOC /admin."""
         print(f"🛠️ [NOC CMD] Executando '{action}' (id={cmd_id})...")
         try:
             if action == "status":
-                linhas = []
+                linhas = [f"=== Versão Daemon ===\nv{TOTEM_VERSION} ({(self.daemon_sha256 or 'n/a')[:12]})"]
                 for titulo, cmd in [
                     ("Uptime", ["uptime", "-p"]),
                     ("Memória", ["free", "-h"]),
@@ -676,6 +808,94 @@ class TotemFox:
                 out = sanitizar_credenciais_rtsp((r.stdout or r.stderr or "Sem logs disponíveis.").strip())
                 self._enviar_resultado_comando(cmd_id, "completed", out)
 
+            elif action == "test_camera":
+                linhas = []
+                cam_host = "192.168.4.137"
+                if self.rtsp_url:
+                    try:
+                        parsed = urlparse(self.rtsp_url)
+                        if parsed.hostname:
+                            cam_host = parsed.hostname
+                    except Exception:
+                        pass
+
+                try:
+                    p = subprocess.run(["ping", "-c", "2", "-W", "2", cam_host], capture_output=True, text=True, timeout=8)
+                    linhas.append(f"=== Ping Câmera ({cam_host}) ===\n{(p.stdout or p.stderr).strip()}")
+                except Exception as e:
+                    linhas.append(f"=== Ping Câmera ({cam_host}) ===\nErro: {e}")
+
+                if self.rtsp_url:
+                    try:
+                        fp = subprocess.run(
+                            [
+                                "ffprobe",
+                                "-v", "error",
+                                "-rtsp_transport", "tcp",
+                                "-show_entries", "stream=codec_name,width,height,r_frame_rate",
+                                "-of", "default=noprint_wrappers=1",
+                                self.rtsp_url,
+                            ],
+                            capture_output=True,
+                            text=True,
+                            timeout=12,
+                        )
+                        saida_fp = sanitizar_segredos_log((fp.stdout or fp.stderr or "").strip())
+                        status_fp = "OK" if fp.returncode == 0 else f"FALHA (rc={fp.returncode})"
+                        linhas.append(f"=== FFprobe RTSP ({status_fp}) ===\n{saida_fp or 'Sem saída.'}")
+                    except FileNotFoundError:
+                        linhas.append("=== FFprobe RTSP ===\nffprobe não encontrado no sistema.")
+                    except Exception as e:
+                        linhas.append(f"=== FFprobe RTSP ===\nErro: {sanitizar_segredos_log(e)}")
+                else:
+                    linhas.append("=== FFprobe RTSP ===\nNenhuma camera_url configurada neste totem.")
+
+                self._enviar_resultado_comando(cmd_id, "completed", "\n\n".join(linhas))
+
+            elif action == "diag_network":
+                linhas = []
+                for titulo, cmd in [
+                    ("IPs", ["hostname", "-I"]),
+                    ("Wi-Fi SSID", ["iwgetid", "-r"]),
+                    ("Interfaces (nmcli)", ["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"]),
+                    ("Ping Câmera (192.168.4.137)", ["ping", "-c", "2", "-W", "2", "192.168.4.137"]),
+                ]:
+                    try:
+                        r = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+                        linhas.append(f"=== {titulo} ===\n{(r.stdout or r.stderr).strip() or '(vazio)'}")
+                    except FileNotFoundError:
+                        linhas.append(f"=== {titulo} ===\nUtilitário indisponível.")
+                    except Exception as e:
+                        linhas.append(f"=== {titulo} ===\nErro: {e}")
+
+                try:
+                    t0 = time.monotonic()
+                    resp_web = self.http.get(f"{BASE_WEB_URL}/api/totem/release?meta=1", headers={"Authorization": f"Bearer {self.token_autenticacao}"}, timeout=(5, 8))
+                    ms = int((time.monotonic() - t0) * 1000)
+                    linhas.append(f"=== Conectividade Servidor ===\nHTTP {resp_web.status_code} em {ms} ms")
+                except Exception as e:
+                    linhas.append(f"=== Conectividade Servidor ===\nErro: {sanitizar_segredos_log(e)}")
+
+                self._enviar_resultado_comando(cmd_id, "completed", "\n\n".join(linhas))
+
+            elif action == "clear_offline_queue":
+                removidos = 0
+                bytes_liberados = 0
+                for arq in list(self.fila_offline_dir.glob("*")):
+                    if arq.is_file() and arq.suffix.lower() in (".mp4", ".jpg", ".jpeg", ".tmp"):
+                        try:
+                            bytes_liberados += arq.stat().st_size
+                            arq.unlink()
+                            removidos += 1
+                        except Exception:
+                            pass
+                mb = bytes_liberados / (1024 * 1024)
+                self._enviar_resultado_comando(
+                    cmd_id,
+                    "completed",
+                    f"Fila offline limpa: {removidos} arquivo(s) removido(s) ({mb:.1f} MB liberados).",
+                )
+
             elif action == "restart_camera":
                 self._reiniciar_ffmpeg()
                 self._enviar_resultado_comando(cmd_id, "completed", "FFmpeg da câmera reiniciado com sucesso.")
@@ -690,27 +910,7 @@ class TotemFox:
                 )
 
             elif action == "update_totem":
-                repo_dir = str(Path(__file__).resolve().parent)
-                if not (Path(repo_dir) / ".git").exists():
-                    self._enviar_resultado_comando(
-                        cmd_id,
-                        "failed",
-                        "Instalação sem repositório git em /opt/foxreplay; atualize via instalador oficial.",
-                    )
-                    return
-                r = subprocess.run(
-                    ["git", "-C", repo_dir, "pull", "--ff-only"],
-                    capture_output=True,
-                    text=True,
-                    timeout=30,
-                )
-                out = (r.stdout + "\n" + r.stderr).strip()
-                status_cmd = "completed" if r.returncode == 0 else "failed"
-                self._enviar_resultado_comando(cmd_id, status_cmd, out or "git pull concluído.")
-                if r.returncode == 0 and "Already up to date" not in out:
-                    time.sleep(2)
-                    self.executando = False
-                    os._exit(1)
+                self._executar_atualizacao_ota(cmd_id)
 
             elif action == "restart_service":
                 self._enviar_resultado_comando(cmd_id, "completed", "Reiniciando serviço foxreplay...")
@@ -719,6 +919,29 @@ class TotemFox:
                 os._exit(1)
 
             elif action == "reboot":
+                watcher_ativo = False
+                try:
+                    chk_path = subprocess.run(
+                        ["systemctl", "is-active", "foxreplay-reboot.path"],
+                        capture_output=True,
+                        text=True,
+                        timeout=5,
+                    )
+                    watcher_ativo = chk_path.returncode == 0 and chk_path.stdout.strip() == "active"
+                except Exception:
+                    watcher_ativo = False
+
+                if watcher_ativo:
+                    self._enviar_resultado_comando(
+                        cmd_id,
+                        "completed",
+                        "Reinício seguro solicitado via foxreplay-reboot.path. Reiniciando Raspberry Pi...",
+                    )
+                    time.sleep(1.5)
+                    REBOOT_SENTINEL_FILE.parent.mkdir(parents=True, exist_ok=True)
+                    REBOOT_SENTINEL_FILE.write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+                    return
+
                 self._enviar_resultado_comando(cmd_id, "completed", "Reiniciando Raspberry Pi...")
                 time.sleep(2)
                 r = subprocess.run(["sudo", "-n", "reboot"], capture_output=True, text=True, timeout=5)
@@ -727,7 +950,7 @@ class TotemFox:
                     self._enviar_resultado_comando(
                         cmd_id,
                         "failed",
-                        f"Não foi possível reiniciar via sudo (restrição NoNewPrivileges=true ou falta de sudoers): {detalhe}",
+                        f"Reinício bloqueado (foxreplay-reboot.path não instalado e NoNewPrivileges=true ativo). Rode install_totem.sh uma vez neste Pi para habilitar reboot remoto seguro. Detalhe: {detalhe}",
                     )
 
             else:

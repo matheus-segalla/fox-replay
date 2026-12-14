@@ -11,6 +11,7 @@ import { IconBuilding, IconX } from '@/components/icons';
 import NocLgpdSection from './components/NocLgpdSection';
 import NocEditModals from './components/NocEditModals';
 import NocLogsModal from './components/NocLogsModal';
+import NocFleetModal from './components/NocFleetModal';
 
 const IconRadio = ({ className = 'w-4 h-4' }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -77,6 +78,8 @@ export default function SuperAdminNOCPage() {
   const [atualizando, setAtualizando] = useState(false);
   const [arenas, setArenas] = useState([]);
   const [totalReplays, setTotalReplays] = useState(0);
+  const [latestTotemRelease, setLatestTotemRelease] = useState(null);
+  const [modalFrota, setModalFrota] = useState(false);
   const [buscaArena, setBuscaArena] = useState('');
   const [filtroSaude, setFiltroSaude] = useState('todas'); // 'todas' | 'alertas' | 'online' | 'pausadas'
   const [arenasExpandidas, setArenasExpandidas] = useState({});
@@ -174,6 +177,7 @@ export default function SuperAdminNOCPage() {
       const listaArenas = json.arenas || [];
       setArenas(listaArenas);
       setTotalReplays(json.totalReplays || 0);
+      setLatestTotemRelease(json.latestTotemRelease || null);
       setUltimaAtualizacao(new Date().toLocaleTimeString('pt-BR'));
 
       // Se houver até 4 arenas e o mapa ainda estiver vazio, expande por padrão para conveniência
@@ -211,6 +215,7 @@ export default function SuperAdminNOCPage() {
       setArenaEditando(null);
       setDispEditando(null);
       setDispLogs(null);
+      setModalFrota(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -621,6 +626,7 @@ export default function SuperAdminNOCPage() {
     let quadrasTotal = 0;
     let totensTotal = 0;
     let totensOnline = 0;
+    let totensDesatualizados = 0;
     let arenasAtivas = 0;
     arenas.forEach((a) => {
       if (a.ativa !== false) arenasAtivas += 1;
@@ -630,11 +636,17 @@ export default function SuperAdminNOCPage() {
         if (disp) {
           totensTotal += 1;
           if (avaliarSaudeTotem(disp).status === 'online') totensOnline += 1;
+          if (latestTotemRelease?.sha256) {
+            const atualizado =
+              disp.daemon_sha256 === latestTotemRelease.sha256 &&
+              disp.daemon_version === latestTotemRelease.version;
+            if (!atualizado) totensDesatualizados += 1;
+          }
         }
       });
     });
-    return { quadrasTotal, totensTotal, totensOnline, arenasAtivas };
-  }, [arenas]);
+    return { quadrasTotal, totensTotal, totensOnline, totensDesatualizados, arenasAtivas };
+  }, [arenas, latestTotemRelease]);
 
   const arenaAtualModal = arenas.find((a) => a.id === arenaSelModal);
   const quadrasArenaModal = arenaAtualModal?.quadras || [];
@@ -699,6 +711,18 @@ export default function SuperAdminNOCPage() {
             >
               <IconRadio className="w-3.5 h-3.5" />
               <span>Vincular Totem</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalFrota(true)}
+              className="text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 px-3.5 py-2.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Frota &amp; OTA</span>
+              {resumoGlobal.totensDesatualizados > 0 && (
+                <span className="text-[10px] font-black bg-amber-500 text-zinc-950 px-1.5 py-0.2 rounded-full">
+                  {resumoGlobal.totensDesatualizados}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -1082,6 +1106,20 @@ export default function SuperAdminNOCPage() {
                                           </span>
                                         )}
                                       </p>
+                                      <p className="text-zinc-500">
+                                        Versão:{' '}
+                                        {latestTotemRelease?.sha256 &&
+                                        disp.daemon_sha256 === latestTotemRelease.sha256 &&
+                                        disp.daemon_version === latestTotemRelease.version ? (
+                                          <span className="text-emerald-400 font-bold">
+                                            v{disp.daemon_version} ✓
+                                          </span>
+                                        ) : (
+                                          <span className="text-amber-400 font-bold">
+                                            {disp.daemon_version ? `v${disp.daemon_version} (Desatualizado)` : 'pré-OTA'}
+                                          </span>
+                                        )}
+                                      </p>
                                     </div>
 
                                     {disp.ultimo_erro && (
@@ -1424,6 +1462,15 @@ export default function SuperAdminNOCPage() {
         limpando={limpandoLogs}
         onRecarregar={() => dispLogs && abrirLogsDispositivo(dispLogs, dispLogs.quadraNome)}
         onLimpar={limparLogsDispositivo}
+      />
+
+      <NocFleetModal
+        aberto={modalFrota}
+        onClose={() => setModalFrota(false)}
+        arenas={arenas}
+        latestTotemRelease={latestTotemRelease}
+        resumoGlobal={resumoGlobal}
+        onAtualizado={recarregarDados}
       />
 
       {/* MODAL DE EXIBIÇÃO ÚNICA DO NOVO TOKEN ROTACIONADO */}

@@ -13,9 +13,12 @@ const NIVEL_STYLE = {
 const ACOES_TERMINAL = [
   { id: 'status', label: 'Status / Saúde', cls: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border-zinc-700' },
   { id: 'logs', label: 'Ver Logs (60 linhas)', cls: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border-zinc-700' },
+  { id: 'test_camera', label: 'Testar Câmera', cls: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border-zinc-700' },
+  { id: 'diag_network', label: 'Diagnóstico Rede', cls: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border-zinc-700' },
   { id: 'restart_camera', label: 'Reiniciar Câmera', cls: 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30' },
   { id: 'reconnect_wifi', label: 'Reconectar Wi-Fi', cls: 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30' },
-  { id: 'update_totem', label: 'Atualizar Código', cls: 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/30' },
+  { id: 'clear_offline_queue', label: 'Limpar Fila Offline', cls: 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30' },
+  { id: 'update_totem', label: 'Atualizar Código (OTA)', cls: 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/30' },
   { id: 'restart_service', label: 'Reiniciar Serviço', cls: 'bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border-orange-500/30' },
   { id: 'reboot', label: 'Reiniciar Pi', cls: 'bg-red-500/15 hover:bg-red-500/25 text-red-300 border-red-500/30' },
 ];
@@ -138,6 +141,12 @@ export default function NocLogsModal({
   const enviarComando = async (action) => {
     if (!dispLogs?.id || enviandoCmd) return;
     if (action === 'reboot' && !window.confirm('Reiniciar este Raspberry Pi agora?')) return;
+    if (
+      action === 'clear_offline_queue' &&
+      !window.confirm('Apagar os vídeos pendentes na fila offline deste totem?')
+    ) {
+      return;
+    }
 
     setEnviandoCmd(action);
     setErroCmd(null);
@@ -178,7 +187,11 @@ export default function NocLogsModal({
               <span className="text-amber-400">{dispLogs.quadraNome || 'Totem'}</span>
             </h3>
             <p className="text-[11px] text-zinc-400 font-mono truncate">
-              Token (...{dispLogs.token_autenticacao?.slice(-8)})
+              Token (...{dispLogs.token_sufixo || dispLogs.token_autenticacao?.slice(-8) || 'n/a'})
+              {' '}&bull; Daemon:{' '}
+              <span className="text-emerald-400">
+                {dispLogs.daemon_version ? `v${dispLogs.daemon_version}` : 'pré-OTA'}
+              </span>
             </p>
           </div>
 

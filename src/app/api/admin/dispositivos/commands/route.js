@@ -3,10 +3,16 @@ import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { isValidUuid } from '@/lib/validators';
+import { getTotemRelease } from '@/lib/totemRelease';
+
+export const runtime = 'nodejs';
 
 const ALLOWED_ACTIONS = new Set([
   'status',
   'logs',
+  'test_camera',
+  'diag_network',
+  'clear_offline_queue',
   'restart_camera',
   'reconnect_wifi',
   'update_totem',
@@ -14,9 +20,14 @@ const ALLOWED_ACTIONS = new Set([
   'reboot',
 ]);
 
+const ALLOWED_SCOPES = new Set(['all', 'outdated', 'arena']);
+const ONLINE_THRESHOLD_MS = 3 * 60 * 1000;
+const DEDUP_WINDOW_MS = 15 * 60 * 1000;
+
 /**
  * GET /api/admin/dispositivos/commands?dispositivoId=...
- * Lista os últimos 20 comandos remotos de um totem para exibição no Terminal NOC.
+ * ou  GET /api/admin/dispositivos/commands?scope=fleet
+ * Lista os últimos comandos remotos de um totem ou da frota inteira para o NOC.
  */
 export async function GET(request) {
   const { user, errorResponse } = await exigirSuperAdminApi(request);
@@ -36,13 +47,46 @@ export async function GET(request) {
   }
 
   const { searchParams } = new URL(request.url);
+  const scope = searchParams.get('scope') || '';
   const dispositivoId = searchParams.get('dispositivoId') || '';
-  if (!isValidUuid(dispositivoId)) {
-    return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
-  }
 
   try {
     const supabaseAdmin = getSupabaseAdmin();
+
+    if (scope === 'fleet') {
+      const { data, error } = await supabaseAdmin
+        .from('totem_commands')
+        .select(
+          'id, dispositivo_id, action, status, output, created_at, executed_at, dispositivos(id, token_sufixo, quadras(nome, arenas(nome)))'
+        )
+        .order('created_at', { ascending: false })
+        .limit(30);
+
+      if (error && error.code === '42P01') {
+        return NextResponse.json({ commands: [], tabelaAusente: true });
+      }
+      if (error) throw error;
+
+      const commands = (data || []).map((row) => ({
+        id: row.id,
+        dispositivo_id: row.dispositivo_id,
+        action: row.action,
+        status: row.status,
+        output: row.output,
+        created_at: row.created_at,
+        executed_at: row.executed_at,
+        token_sufixo: row.dispositivos?.token_sufixo || null,
+        quadra_nome: row.dispositivos?.quadras?.nome || 'Quadra',
+        arena_nome: row.dispositivos?.quadras?.arenas?.nome || 'Arena',
+      }));
+
+      return NextResponse.json({ commands, tabelaAusente: false });
+    }
+
+    if (!isValidUuid(dispositivoId)) {
+      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
+    }
+
     const { data, error } = await supabaseAdmin
       .from('totem_commands')
       .select('id, action, status, output, created_at, executed_at')
@@ -64,7 +108,9 @@ export async function GET(request) {
 
 /**
  * POST /api/admin/dispositivos/commands
- * Enfileira um comando remoto da allowlist para execução segura pelo totem no próximo heartbeat.
+ * Enfileira um comando remoto da allowlist para:
+ * - Um único totem: { dispositivo_id, action }
+ * - Em lote (frota/arena/desatualizados): { scope: 'all'|'outdated'|'arena', action, arena_id?, only_online? }
  */
 export async function POST(request) {
   const { user, errorResponse } = await exigirSuperAdminApi(request);
@@ -85,17 +131,147 @@ export async function POST(request) {
 
   try {
     const body = await request.json().catch(() => null);
-    const dispositivoId = body?.dispositivo_id || '';
     const action = typeof body?.action === 'string' ? body.action.trim() : '';
+    const scope = typeof body?.scope === 'string' ? body.scope.trim() : '';
 
-    if (!isValidUuid(dispositivoId)) {
-      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
-    }
     if (!ALLOWED_ACTIONS.has(action)) {
       return NextResponse.json({ error: 'Ação não permitida.' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
+
+    // --- MODO EM LOTE (FROTA / DESATUALIZADOS / ARENA) ---
+    if (scope) {
+      if (!ALLOWED_SCOPES.has(scope)) {
+        return NextResponse.json({ error: 'Escopo de lote inválido.' }, { status: 400 });
+      }
+
+      const arenaId = typeof body?.arena_id === 'string' ? body.arena_id.trim() : '';
+      if (scope === 'arena' && !isValidUuid(arenaId)) {
+        return NextResponse.json({ error: 'ID da arena inválido para ação em lote.' }, { status: 400 });
+      }
+
+      const onlyOnline = body?.only_online === true;
+
+      let resDisps = await supabaseAdmin
+        .from('dispositivos')
+        .select('id, ultimo_heartbeat, daemon_version, daemon_sha256, quadras(arena_id)');
+
+      if (resDisps.error && resDisps.error.code === '42703') {
+        resDisps = await supabaseAdmin
+          .from('dispositivos')
+          .select('id, ultimo_heartbeat, quadras(arena_id)');
+      }
+      if (resDisps.error) throw resDisps.error;
+
+      let releaseAtual = null;
+      if (scope === 'outdated') {
+        releaseAtual = getTotemRelease({ incluirConteudo: false });
+      }
+
+      const agoraMs = Date.now();
+      let alvos = (resDisps.data || []).filter((d) => {
+        if (scope === 'arena' && d.quadras?.arena_id !== arenaId) return false;
+        if (onlyOnline) {
+          const lastMs = d.ultimo_heartbeat ? Date.parse(d.ultimo_heartbeat) : 0;
+          if (!lastMs || agoraMs - lastMs >= ONLINE_THRESHOLD_MS) return false;
+        }
+        if (scope === 'outdated' && releaseAtual) {
+          const mesmoSha = Boolean(d.daemon_sha256 && d.daemon_sha256 === releaseAtual.sha256);
+          const mesmaVersao = Boolean(d.daemon_version && d.daemon_version === releaseAtual.version);
+          if (mesmoSha && mesmaVersao) return false;
+        }
+        return true;
+      });
+
+      const totalTargets = alvos.length;
+      if (totalTargets === 0) {
+        return NextResponse.json({
+          bulk: true,
+          action,
+          scope,
+          total_targets: 0,
+          enqueued: 0,
+          skipped: 0,
+          commands: [],
+        });
+      }
+
+      // Evitar duplicação: pula dispositivos que já possuem este comando pending/running nos últimos 15 min
+      const limiteDedup = new Date(agoraMs - DEDUP_WINDOW_MS).toISOString();
+      const idsAlvo = alvos.map((d) => d.id);
+      const { data: existentes, error: errExist } = await supabaseAdmin
+        .from('totem_commands')
+        .select('dispositivo_id')
+        .in('dispositivo_id', idsAlvo)
+        .eq('action', action)
+        .in('status', ['pending', 'running'])
+        .gte('created_at', limiteDedup);
+
+      if (errExist && errExist.code === '42P01') {
+        return NextResponse.json(
+          { error: 'Execute a migração V7 (totem_commands) no Supabase primeiro.' },
+          { status: 400 }
+        );
+      }
+      if (errExist) throw errExist;
+
+      const jaNaFila = new Set((existentes || []).map((r) => r.dispositivo_id));
+      const paraInserir = alvos
+        .filter((d) => !jaNaFila.has(d.id))
+        .map((d) => ({
+          dispositivo_id: d.id,
+          action,
+          status: 'pending',
+          created_by: user?.id || null,
+        }));
+
+      const skipped = totalTargets - paraInserir.length;
+      if (paraInserir.length === 0) {
+        return NextResponse.json({
+          bulk: true,
+          action,
+          scope,
+          total_targets: totalTargets,
+          enqueued: 0,
+          skipped,
+          commands: [],
+        });
+      }
+
+      const { data: inseridos, error: errIns } = await supabaseAdmin
+        .from('totem_commands')
+        .insert(paraInserir)
+        .select('id, dispositivo_id, action, status, output, created_at, executed_at');
+
+      if (errIns && errIns.code === '42P01') {
+        return NextResponse.json(
+          { error: 'Execute a migração V7 (totem_commands) no Supabase primeiro.' },
+          { status: 400 }
+        );
+      }
+      if (errIns) throw errIns;
+
+      return NextResponse.json(
+        {
+          bulk: true,
+          action,
+          scope,
+          total_targets: totalTargets,
+          enqueued: inseridos?.length || 0,
+          skipped,
+          commands: inseridos || [],
+        },
+        { status: 201 }
+      );
+    }
+
+    // --- MODO INDIVIDUAL (COMPATÍVEL COM TERMINAL POR TOTEM) ---
+    const dispositivoId = body?.dispositivo_id || '';
+    if (!isValidUuid(dispositivoId)) {
+      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
+    }
+
     const { data, error } = await supabaseAdmin
       .from('totem_commands')
       .insert([

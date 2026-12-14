@@ -58,6 +58,16 @@ export async function POST(request) {
     const filaOfflineQtd = Math.max(0, parseInt(body?.fila_offline_qtd, 10) || 0);
     const limparErro = body?.limpar_erro === true;
 
+    const daemonVersionRaw =
+      typeof body?.daemon_version === 'string' ? body.daemon_version.trim() : '';
+    const daemonVersion = /^[0-9A-Za-z._-]{1,32}$/.test(daemonVersionRaw)
+      ? daemonVersionRaw
+      : null;
+
+    const daemonShaRaw =
+      typeof body?.daemon_sha256 === 'string' ? body.daemon_sha256.trim().toLowerCase() : '';
+    const daemonSha256 = /^[0-9a-f]{64}$/.test(daemonShaRaw) ? daemonShaRaw : null;
+
     const eventosBrutos = Array.isArray(body?.eventos) ? body.eventos.slice(0, 20) : [];
     const eventosValidos = eventosBrutos
       .filter((ev) => ev && typeof ev.mensagem === 'string' && ev.mensagem.trim())
@@ -83,6 +93,13 @@ export async function POST(request) {
       fila_offline_qtd: filaOfflineQtd,
     };
 
+    if (daemonVersion) {
+      payloadUpdate.daemon_version = daemonVersion;
+    }
+    if (daemonSha256) {
+      payloadUpdate.daemon_sha256 = daemonSha256;
+    }
+
     if (ultimoErroEvento) {
       payloadUpdate.ultimo_erro = `[${ultimoErroEvento.categoria.toUpperCase()}] ${ultimoErroEvento.mensagem}`;
       payloadUpdate.ultimo_erro_em = ultimoErroEvento.criado_em;
@@ -96,6 +113,18 @@ export async function POST(request) {
       .from('dispositivos')
       .update(payloadUpdate)
       .eq('id', dispositivo.id);
+
+    // Fallback seguro caso as colunas V15 (`daemon_version`/`daemon_sha256`) ainda não existam
+    if (error && error.code === '42703' && (daemonVersion || daemonSha256)) {
+      const semOta = { ...payloadUpdate };
+      delete semOta.daemon_version;
+      delete semOta.daemon_sha256;
+      const fallbackOta = await supabaseAdmin
+        .from('dispositivos')
+        .update(semOta)
+        .eq('id', dispositivo.id);
+      error = fallbackOta.error;
+    }
 
     // Fallback seguro caso as colunas V4 (`ultimo_erro`) ainda não tenham sido aplicadas
     if (error && error.code === '42703') {

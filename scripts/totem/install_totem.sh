@@ -17,8 +17,9 @@ sudo apt install -y python3 python3-pip python3-serial python3-gpiozero ffmpeg c
 # 2. Bibliotecas Python
 pip3 install requests pyserial --break-system-packages 2>/dev/null || pip3 install requests pyserial
 
-# 3. Permissão para porta USB Serial (Arduino)
+# 3. Permissão para porta USB Serial (Arduino) e gerenciamento de Wi-Fi sem root (netdev)
 sudo usermod -a -G dialout "$TARGET_USER" 2>/dev/null || true
+sudo usermod -a -G netdev "$TARGET_USER" 2>/dev/null || true
 
 # 4. Pastas de trabalho com permissões restritas (sem chmod 777)
 sudo mkdir -p /etc/foxreplay /opt/foxreplay /dev/shm/fox_buffer /tmp/fox_replays /var/lib/foxreplay/pendentes
@@ -98,8 +99,34 @@ X-GNOME-Autostart-enabled=true
 EOF
 sudo chown -R "$TARGET_USER:$TARGET_USER" "$AUTOSTART_DIR"
 
+sudo rm -f /var/lib/foxreplay/.reboot-request
+
+# 8b. Watcher systemd.path seguro para reboot remoto pelo NOC (mantém NoNewPrivileges=true em foxreplay.service)
+cat <<EOF | sudo tee /etc/systemd/system/foxreplay-reboot.service >/dev/null
+[Unit]
+Description=Fox Replay Safe Reboot Executor
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/rm -f /var/lib/foxreplay/.reboot-request
+ExecStart=/sbin/reboot
+EOF
+
+cat <<EOF | sudo tee /etc/systemd/system/foxreplay-reboot.path >/dev/null
+[Unit]
+Description=Fox Replay Safe Reboot Watcher
+
+[Path]
+PathExists=/var/lib/foxreplay/.reboot-request
+Unit=foxreplay-reboot.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 sudo systemctl daemon-reload
 sudo systemctl enable foxreplay.service
+sudo systemctl enable --now foxreplay-reboot.path
 
 # 10. Desabilita economia de energia do Wi-Fi (evita wlan0 dormir após queda do roteador)
 if [ -d /etc/NetworkManager/conf.d ]; then

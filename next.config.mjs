@@ -59,6 +59,11 @@ if (r2CustomHostname) {
 
 const nextConfig = {
   reactCompiler: true,
+  outputFileTracingIncludes: {
+    '/api/totem/release': ['./scripts/totem/totem_fox.py', './scripts/totem/display.html'],
+    '/api/admin/arenas': ['./scripts/totem/totem_fox.py', './scripts/totem/display.html'],
+    '/api/admin/dispositivos/commands': ['./scripts/totem/totem_fox.py', './scripts/totem/display.html'],
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
     remotePatterns,
