@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { autenticarTotem } from '@/lib/totemAuth';
 import { getR2Config, headR2Object } from '@/lib/r2Storage';
 import { ensureArenaBrandingVersion } from '@/lib/brandingService';
+import { enqueueAutoPrerender } from '@/lib/exportQueue';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import {
   MIN_VIDEO_BYTES,
@@ -173,6 +174,7 @@ export async function POST(request) {
       patrocinadores: [],
     };
     let brandingVersionId = null;
+    let overlayKey = null;
 
     if (arenaId) {
       const { data: arenaData } = await supabaseAdmin
@@ -197,6 +199,7 @@ export async function POST(request) {
           }
         );
         brandingVersionId = versionRow?.id || null;
+        overlayKey = versionRow?.overlay_key || null;
       }
     }
 
@@ -245,6 +248,21 @@ export async function POST(request) {
         { error: 'Falha ao registrar replay no banco.' },
         { status: 500 }
       );
+    }
+
+    if (data?.id && rawKey) {
+      after(async () => {
+        await enqueueAutoPrerender({
+          supabaseAdmin,
+          replayId: data.id,
+          quadraId: dispositivo.quadra_id,
+          arenaId,
+          r2Key: rawKey,
+          brandingVersionId,
+          overlayKey,
+          brandingSnapshot,
+        });
+      });
     }
 
     return NextResponse.json(data, { status: 201 });

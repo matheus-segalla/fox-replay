@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { verificarRateLimit } from '@/lib/rateLimit';
-import { extractR2Key, headR2Object, isR2Configured } from '@/lib/r2Storage';
+import { extractR2Key, isR2Configured } from '@/lib/r2Storage';
 import { ensureArenaBrandingVersion } from '@/lib/brandingService';
+import {
+  DEFAULT_EXPORT_PROFILE,
+  ALLOWED_EXPORT_PROFILES,
+  EXPORT_PRIORITY,
+  enqueueReplayExport,
+} from '@/lib/exportQueue';
 import { isValidUuid } from '@/lib/validators';
-
-const DEFAULT_PROFILE = 'reels_1080x1920';
-const ALLOWED_EXPORT_PROFILES = new Set([DEFAULT_PROFILE]);
 
 /**
  * POST /api/replays/[replayId]/export
@@ -35,7 +38,7 @@ export async function POST(request, context) {
     const body =
       rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {};
 
-    let exportProfile = DEFAULT_PROFILE;
+    let exportProfile = DEFAULT_EXPORT_PROFILE;
     if (body.export_profile !== undefined && body.export_profile !== null) {
       if (typeof body.export_profile !== 'string') {
         return NextResponse.json(
@@ -99,14 +102,6 @@ export async function POST(request, context) {
       );
     }
 
-    const head = await headR2Object(r2Key);
-    if (!head.exists || head.contentLength < 50_000) {
-      return NextResponse.json(
-        { error: 'Vídeo original não encontrado no armazenamento.' },
-        { status: 404 }
-      );
-    }
-
     let brandingVersionId = replay.branding_version_id || null;
     const arenaObj = replay.quadras?.arenas || null;
     let overlayKey = null;
@@ -132,156 +127,34 @@ export async function POST(request, context) {
       }
     }
 
-    // Verifica idempotência: replay_id + branding_version_id + export_profile
-    let queryExistente = supabaseAdmin
-      .from('replay_exports')
-      .select('id, status, output_key, error_message')
-      .eq('replay_id', replay.id)
-      .eq('export_profile', exportProfile);
+    const result = await enqueueReplayExport({
+      supabaseAdmin,
+      replayId: replay.id,
+      quadraId: replay.quadra_id,
+      arenaId: replay.quadras?.arena_id || null,
+      r2Key,
+      brandingVersionId,
+      overlayKey,
+      brandingSnapshot: replay.branding_snapshot || {},
+      exportProfile,
+      priority: EXPORT_PRIORITY.MANUAL,
+      triggerSource: 'manual',
+      verifyReadyInR2: true,
+      verifyRawBeforeEnqueue: true,
+    });
 
-    if (brandingVersionId) {
-      queryExistente = queryExistente.eq('branding_version_id', brandingVersionId);
-    } else {
-      queryExistente = queryExistente.is('branding_version_id', null);
+    if (result.status === 'raw_missing') {
+      return NextResponse.json(
+        { error: 'Vídeo original não encontrado no armazenamento.' },
+        { status: 404 }
+      );
     }
 
-    const { data: existente } = await queryExistente.maybeSingle();
-
-    if (existente) {
-      if (existente.status === 'ready' && existente.output_key) {
-        const headExport = await headR2Object(existente.output_key).catch(() => ({ exists: false }));
-        if (headExport.exists) {
-          return NextResponse.json({
-            exportId: existente.id,
-            status: 'ready',
-            reused: true,
-            downloadUrl: `/api/replays/${replay.id}/download?exportId=${existente.id}`,
-          });
-        }
-      }
-
-      if (existente.status === 'pending' || existente.status === 'processing') {
-        const { data: jobAtual } = await supabaseAdmin
-          .from('video_jobs')
-          .select('id, status')
-          .eq('export_id', existente.id)
-          .maybeSingle();
-
-        return NextResponse.json({
-          exportId: existente.id,
-          jobId: jobAtual?.id || null,
-          status: existente.status,
-          reused: true,
-        });
-      }
-
-      // Se havia falhado, reseta para reprocessar sob demanda
-      await supabaseAdmin
-        .from('replay_exports')
-        .update({ status: 'pending', error_message: null, updated_at: new Date().toISOString() })
-        .eq('id', existente.id);
+    if (result.reused) {
+      return NextResponse.json(result);
     }
 
-    let exportRecord = existente;
-    if (!exportRecord) {
-      const { data: criado, error: errExp } = await supabaseAdmin
-        .from('replay_exports')
-        .insert([
-          {
-            replay_id: replay.id,
-            branding_version_id: brandingVersionId,
-            export_profile: exportProfile,
-            status: 'pending',
-          },
-        ])
-        .select('id, status')
-        .single();
-
-      if (errExp) {
-        // Concorrência simultânea: outra requisição criou exatamente agora
-        if (errExp.code === '23505') {
-          const { data: dup } = await queryExistente.maybeSingle();
-          if (dup) {
-            return NextResponse.json({
-              exportId: dup.id,
-              status: dup.status,
-              reused: true,
-              downloadUrl:
-                dup.status === 'ready'
-                  ? `/api/replays/${replay.id}/download?exportId=${dup.id}`
-                  : null,
-            });
-          }
-        }
-        throw errExp;
-      }
-      exportRecord = criado;
-    }
-
-    const outputKey = `exports/${replay.quadra_id}/${replay.id}_${exportProfile}.mp4`;
-    const snapshotComOverlay = {
-      ...(replay.branding_snapshot || {}),
-      overlay_key: overlayKey,
-      export_profile: exportProfile,
-    };
-
-    const { data: jobExistente } = await supabaseAdmin
-      .from('video_jobs')
-      .select('id')
-      .eq('export_id', exportRecord.id)
-      .maybeSingle();
-
-    let jobId = jobExistente?.id || null;
-
-    if (jobId) {
-      await supabaseAdmin
-        .from('video_jobs')
-        .update({
-          status: 'pending',
-          tentativas: 0,
-          attempts: 0,
-          locked_by: null,
-          worker_id: null,
-          locked_at: null,
-          heartbeat_at: null,
-          proxima_tentativa_em: new Date().toISOString(),
-          ultimo_erro: null,
-          error_message: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', jobId);
-    } else {
-      const { data: novoJob, error: errJob } = await supabaseAdmin
-        .from('video_jobs')
-        .insert([
-          {
-            export_id: exportRecord.id,
-            replay_id: replay.id,
-            arena_id: replay.quadras?.arena_id || null,
-            quadra_id: replay.quadra_id,
-            raw_path: r2Key,
-            final_path: outputKey,
-            output_key: outputKey,
-            branding_snapshot: snapshotComOverlay,
-            status: 'pending',
-          },
-        ])
-        .select('id')
-        .single();
-
-      if (errJob) throw errJob;
-      jobId = novoJob?.id || null;
-    }
-
-    return NextResponse.json(
-      {
-        exportId: exportRecord.id,
-        jobId,
-        status: 'pending',
-        reused: false,
-      },
-      { status: 202 }
-    );
+    return NextResponse.json(result, { status: 202 });
   } catch (err) {
     console.error('Erro em POST /api/replays/[replayId]/export:', err);
     return NextResponse.json(

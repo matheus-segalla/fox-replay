@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
 import { createR2SignedDownloadUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
@@ -83,7 +83,7 @@ export async function GET(request, context) {
 
       if (isR2Configured()) {
         const signedUrl = await createR2SignedDownloadUrl(exportRow.output_key, filename);
-        await registrarDownloadServidor();
+        after(() => registrarDownloadServidor());
         return NextResponse.redirect(signedUrl, 302);
       }
     }
@@ -104,7 +104,7 @@ export async function GET(request, context) {
     const r2Key = isR2Configured() ? extractR2Key(replay.video_url) : null;
     if (r2Key) {
       const signedUrl = await createR2SignedDownloadUrl(r2Key, filename);
-      await registrarDownloadServidor();
+      after(() => registrarDownloadServidor());
       return NextResponse.redirect(signedUrl, 302);
     }
 
@@ -114,7 +114,7 @@ export async function GET(request, context) {
         .from('replays')
         .createSignedUrl(sbPath, 300, { download: filename });
       if (!errSignedSb && signedSb?.signedUrl) {
-        await registrarDownloadServidor();
+        after(() => registrarDownloadServidor());
         return NextResponse.redirect(signedSb.signedUrl, 302);
       }
     }
@@ -124,7 +124,7 @@ export async function GET(request, context) {
       url.searchParams.set('download', filename);
     }
 
-    await registrarDownloadServidor();
+    after(() => registrarDownloadServidor());
     return NextResponse.redirect(url.toString(), 302);
   } catch (err) {
     console.error('Erro em GET /api/replays/[replayId]/download:', err);
