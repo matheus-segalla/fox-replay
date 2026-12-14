@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import { verificarRateLimit } from '@/lib/rateLimit';
 import { isValidUuid } from '@/lib/validators';
 
 /**
@@ -8,8 +9,21 @@ import { isValidUuid } from '@/lib/validators';
  * Retorna os últimos 50 eventos/erros registrados pelo totem.
  */
 export async function GET(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_disp_logs_get',
+    identificador: user.id,
+    limite: 30,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const { searchParams } = new URL(request.url);
@@ -53,8 +67,21 @@ export async function GET(request) {
  * Limpa o histórico de logs e o último erro registrado do dispositivo.
  */
 export async function DELETE(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_disp_logs_delete',
+    identificador: user.id,
+    limite: 20,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const { searchParams } = new URL(request.url);

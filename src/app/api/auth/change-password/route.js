@@ -79,8 +79,9 @@ export async function POST(request) {
     });
 
     if (errUpdate) {
+      console.error('Erro ao atualizar senha no Supabase:', errUpdate);
       return NextResponse.json(
-        { error: errUpdate.message || 'Não foi possível atualizar a senha.' },
+        { error: 'Não foi possível atualizar a senha. Verifique os requisitos e tente novamente.' },
         { status: 400 }
       );
     }

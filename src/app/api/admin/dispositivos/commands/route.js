@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import { verificarRateLimit } from '@/lib/rateLimit';
 import { isValidUuid } from '@/lib/validators';
 
 const ALLOWED_ACTIONS = new Set([
@@ -18,8 +19,21 @@ const ALLOWED_ACTIONS = new Set([
  * Lista os últimos 20 comandos remotos de um totem para exibição no Terminal NOC.
  */
 export async function GET(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_disp_cmd_get',
+    identificador: user.id,
+    limite: 60,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   const { searchParams } = new URL(request.url);
   const dispositivoId = searchParams.get('dispositivoId') || '';
@@ -55,6 +69,19 @@ export async function GET(request) {
 export async function POST(request) {
   const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_disp_cmd_post',
+    identificador: user.id,
+    limite: 15,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const body = await request.json().catch(() => null);

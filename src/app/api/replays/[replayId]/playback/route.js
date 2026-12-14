@@ -189,7 +189,10 @@ export async function GET(request, context) {
         ? {
             exportId: exportRow.id,
             status: exportRow.status,
-            errorMessage: exportRow.error_message || null,
+            errorMessage:
+              exportRow.status === 'failed'
+                ? 'Não foi possível preparar a exportação deste vídeo. Tente novamente.'
+                : null,
             downloadUrl:
               exportRow.status === 'ready'
                 ? `/api/replays/${replay.id}/download?exportId=${exportRow.id}`

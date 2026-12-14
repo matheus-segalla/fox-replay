@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import { verificarRateLimit } from '@/lib/rateLimit';
 import { extrairSufixoToken, hashTokenDispositivo } from '@/lib/totemAuth';
 import { isValidUuid } from '@/lib/validators';
 
@@ -10,8 +11,21 @@ import { isValidUuid } from '@/lib/validators';
  * Rotaciona (gera novo token e retorna uma única vez) ou revoga o token de um dispositivo.
  */
 export async function POST(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_disp_rotate_token',
+    identificador: user.id,
+    limite: 10,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const body = await request.json().catch(() => null);

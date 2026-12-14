@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { autenticarUsuarioApi, extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
+import { verificarRateLimit } from '@/lib/rateLimit';
 import { isSuperAdmin } from '@/lib/auth';
 import { isValidUuid } from '@/lib/validators';
 import { removerArquivosReplays } from '@/lib/mediaCleanup';
@@ -63,6 +64,19 @@ export async function GET(request, context) {
   const { user, errorResponse } = await autenticarUsuarioApi(request);
   if (errorResponse) return errorResponse;
 
+  const rl = await verificarRateLimit(request, {
+    chave: 'replay_detail_get',
+    identificador: user.id,
+    limite: 40,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
+
   const { replayId } = await context.params;
   if (!isValidUuid(replayId)) {
     return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
@@ -109,6 +123,19 @@ export async function GET(request, context) {
 export async function DELETE(request, context) {
   const { user, errorResponse } = await autenticarUsuarioApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'replay_delete',
+    identificador: user.id,
+    limite: 20,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   const { replayId } = await context.params;
   if (!isValidUuid(replayId)) {

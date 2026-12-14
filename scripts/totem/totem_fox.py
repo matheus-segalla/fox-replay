@@ -19,6 +19,7 @@ import sys
 import time
 import json
 import glob
+import random
 import shutil
 import threading
 import subprocess
@@ -71,19 +72,55 @@ _REGEX_CREDENCIAIS_RTSP = re.compile(
     r"(rtsps?://)([^:@/\s]+):([^@/\s]+)@",
     re.IGNORECASE,
 )
+_REGEX_URL_SEGREDOS = re.compile(
+    r"(X-Amz-Signature|X-Amz-Credential|token)=[^&\s\"']+",
+    re.IGNORECASE,
+)
+_REGEX_TOKEN_TOTEM = re.compile(r"fox_tok_[0-9a-fA-F]+")
+_BACKOFF_FILA_SEGUNDOS = (30, 60, 120, 300)
+
+
+class ErroHttpUpload(RuntimeError):
+    """Erro HTTP tipado durante upload/registro de replay na nuvem."""
+
+    def __init__(self, status_code, mensagem, retry_after=None):
+        self.status_code = int(status_code) if status_code is not None else None
+        self.mensagem = sanitizar_segredos_log(mensagem)
+        self.retry_after = retry_after
+        super().__init__(f"{self.mensagem} ({self.status_code})")
+
+
+def _extrair_retry_after(res):
+    """Extrai o valor numérico do header Retry-After quando presente."""
+    valor = res.headers.get("Retry-After") if res is not None else None
+    if not valor:
+        return None
+    try:
+        segundos = int(float(str(valor).strip()))
+        return segundos if segundos > 0 else None
+    except (ValueError, TypeError):
+        return None
+
+
+def sanitizar_segredos_log(texto):
+    """Mascara credenciais RTSP, assinaturas de URL e tokens de totem em logs/telemetria."""
+    if texto is None:
+        return ""
+    s = _REGEX_CREDENCIAIS_RTSP.sub(r"\1***:***@", str(texto))
+    s = _REGEX_URL_SEGREDOS.sub(r"\1=***", s)
+    s = _REGEX_TOKEN_TOTEM.sub("fox_tok_***", s)
+    return s
 
 
 def sanitizar_credenciais_rtsp(texto):
-    """Mascara credenciais embutidas em URLs RTSP/RTSPS (user:pass@ -> ***:***@)."""
-    if texto is None:
-        return ""
-    return _REGEX_CREDENCIAIS_RTSP.sub(r"\1***:***@", str(texto))
+    """Mascara credenciais embutidas em URLs RTSP/RTSPS e segredos sensíveis."""
+    return sanitizar_segredos_log(texto)
 
 
 def _sanitizar_estrutura(valor):
     """Sanitiza recursivamente strings dentro de dicts, listas e tuplas."""
     if isinstance(valor, str):
-        return sanitizar_credenciais_rtsp(valor)
+        return sanitizar_segredos_log(valor)
     if isinstance(valor, dict):
         return {k: _sanitizar_estrutura(v) for k, v in valor.items()}
     if isinstance(valor, list):
@@ -144,6 +181,7 @@ class KioskHTTPHandler(BaseHTTPRequestHandler):
 
 class TotemFox:
     def __init__(self):
+        self.http = requests.Session()
         self.config = self.carregar_config()
         self.lock_disparo = threading.Lock()
         self.ultimo_disparo_ts = 0.0
@@ -191,7 +229,8 @@ class TotemFox:
         CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
         self.config.update(dados)
         tmp_path = CONFIG_FILE.with_suffix(".tmp")
-        with open(tmp_path, "w", encoding="utf-8") as f:
+        fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(self.config, f, indent=4)
         os.replace(tmp_path, CONFIG_FILE)
         try:
@@ -236,7 +275,7 @@ class TotemFox:
         """Solicita código de 6 dígitos + pair_secret ao backend."""
         while self.executando:
             try:
-                res = requests.post(f"{BASE_WEB_URL}/api/totem/pair", timeout=15)
+                res = self.http.post(f"{BASE_WEB_URL}/api/totem/pair", timeout=(5, 15))
                 if res.status_code in (200, 201):
                     dados = res.json()
                     self.codigo_pareamento = dados["codigo"]
@@ -261,11 +300,11 @@ class TotemFox:
                 self.registrar_pareamento_pendente()
 
             try:
-                res = requests.get(
+                res = self.http.get(
                     f"{BASE_WEB_URL}/api/totem/pair",
                     params={"codigo": self.codigo_pareamento},
                     headers={"X-Pair-Secret": self.pair_secret},
-                    timeout=10,
+                    timeout=(5, 10),
                 )
 
                 if res.status_code == 410:
@@ -402,7 +441,7 @@ class TotemFox:
         evento = {
             "categoria": categoria,
             "nivel": nivel,
-            "mensagem": sanitizar_credenciais_rtsp(mensagem)[:500],
+            "mensagem": sanitizar_segredos_log(mensagem)[:500],
             "detalhes": _sanitizar_estrutura(detalhes) if isinstance(detalhes, dict) else None,
             "criado_em": datetime.now(timezone.utc).isoformat(),
         }
@@ -516,14 +555,14 @@ class TotemFox:
                         payload["limpar_erro"] = True
 
                     try:
-                        res = requests.post(
+                        res = self.http.post(
                             f"{BASE_WEB_URL}/api/totem/heartbeat",
                             headers={
                                 "Authorization": f"Bearer {self.token_autenticacao}",
                                 "Content-Type": "application/json",
                             },
                             json=payload,
-                            timeout=10,
+                            timeout=(5, 10),
                         )
                         if res.status_code == 200:
                             falhas_rede_consecutivas = 0
@@ -563,13 +602,15 @@ class TotemFox:
                                     daemon=True,
                                 ).start()
                         else:
-                            msg_http = f"Heartbeat rejeitado pelo NOC (HTTP {res.status_code}): {res.text[:160]}"
+                            corpo_sanitizado = sanitizar_segredos_log(res.text[:160])
+                            msg_http = f"Heartbeat rejeitado pelo NOC (HTTP {res.status_code}): {corpo_sanitizado}"
                             print(f"⚠️ [HEARTBEAT] {msg_http}")
                             self.registrar_evento("heartbeat", msg_http, nivel="error")
                     except Exception as err:
                         falhas_rede_consecutivas += 1
-                        print("⚠️ [HEARTBEAT] Sem resposta do NOC:", err)
-                        self.registrar_evento("heartbeat", f"Sem resposta do NOC: {err}", nivel="warn")
+                        err_sanitizado = sanitizar_segredos_log(err)
+                        print("⚠️ [HEARTBEAT] Sem resposta do NOC:", err_sanitizado)
+                        self.registrar_evento("heartbeat", f"Sem resposta do NOC: {err_sanitizado}", nivel="warn")
                         if falhas_rede_consecutivas >= 3 and falhas_rede_consecutivas % 3 == 0:
                             self._tentar_recuperar_rede()
             except Exception as err_loop:
@@ -579,7 +620,7 @@ class TotemFox:
     def _enviar_resultado_comando(self, cmd_id, status_cmd, output_texto):
         """Envia imediatamente o resultado do comando remoto para o NOC."""
         try:
-            requests.post(
+            self.http.post(
                 f"{BASE_WEB_URL}/api/totem/heartbeat",
                 headers={
                     "Authorization": f"Bearer {self.token_autenticacao}",
@@ -590,13 +631,13 @@ class TotemFox:
                     "command_result": {
                         "id": cmd_id,
                         "status": status_cmd,
-                        "output": sanitizar_credenciais_rtsp(output_texto or "")[:8000],
+                        "output": sanitizar_segredos_log(output_texto or "")[:8000],
                     },
                 },
-                timeout=10,
+                timeout=(5, 10),
             )
         except Exception as err:
-            print(f"⚠️ [NOC CMD] Falha ao devolver resultado: {err}")
+            print(f"⚠️ [NOC CMD] Falha ao devolver resultado: {sanitizar_segredos_log(err)}")
 
     def _executar_comando_remoto(self, cmd_id, action):
         """Executa apenas ações seguras da allowlist solicitadas pelo NOC /admin."""
@@ -650,6 +691,13 @@ class TotemFox:
 
             elif action == "update_totem":
                 repo_dir = str(Path(__file__).resolve().parent)
+                if not (Path(repo_dir) / ".git").exists():
+                    self._enviar_resultado_comando(
+                        cmd_id,
+                        "failed",
+                        "Instalação sem repositório git em /opt/foxreplay; atualize via instalador oficial.",
+                    )
+                    return
                 r = subprocess.run(
                     ["git", "-C", repo_dir, "pull", "--ff-only"],
                     capture_output=True,
@@ -661,17 +709,26 @@ class TotemFox:
                 self._enviar_resultado_comando(cmd_id, status_cmd, out or "git pull concluído.")
                 if r.returncode == 0 and "Already up to date" not in out:
                     time.sleep(2)
-                    subprocess.Popen(["sudo", "systemctl", "restart", "foxreplay"])
+                    self.executando = False
+                    os._exit(1)
 
             elif action == "restart_service":
                 self._enviar_resultado_comando(cmd_id, "completed", "Reiniciando serviço foxreplay...")
                 time.sleep(1)
-                subprocess.Popen(["sudo", "systemctl", "restart", "foxreplay"])
+                self.executando = False
+                os._exit(1)
 
             elif action == "reboot":
                 self._enviar_resultado_comando(cmd_id, "completed", "Reiniciando Raspberry Pi...")
                 time.sleep(2)
-                subprocess.Popen(["sudo", "reboot"])
+                r = subprocess.run(["sudo", "-n", "reboot"], capture_output=True, text=True, timeout=5)
+                if r.returncode != 0:
+                    detalhe = sanitizar_segredos_log((r.stderr or r.stdout or "").strip())
+                    self._enviar_resultado_comando(
+                        cmd_id,
+                        "failed",
+                        f"Não foi possível reiniciar via sudo (restrição NoNewPrivileges=true ou falta de sudoers): {detalhe}",
+                    )
 
             else:
                 self._enviar_resultado_comando(cmd_id, "failed", f"Ação desconhecida: {action}")
@@ -760,14 +817,18 @@ class TotemFox:
             payload_url["thumbnail_size_bytes"] = thumb_size
 
         # 1. Solicitar Signed Upload URLs ao backend
-        res_url = requests.post(
+        res_url = self.http.post(
             f"{BASE_WEB_URL}/api/totem/upload-url",
             headers=headers_auth,
             json=payload_url,
-            timeout=20,
+            timeout=(5, 20),
         )
         if res_url.status_code != 200:
-            raise RuntimeError(f"Falha ao obter URL de upload ({res_url.status_code}): {res_url.text}")
+            raise ErroHttpUpload(
+                res_url.status_code,
+                f"Falha ao obter URL de upload: {res_url.text[:240]}",
+                retry_after=_extrair_retry_after(res_url),
+            )
 
         dados_url = res_url.json()
         video_info = dados_url["video"]
@@ -782,14 +843,18 @@ class TotemFox:
             headers_vid["x-upsert"] = "false"
 
         with open(caminho_video, "rb") as f_vid:
-            res_up = requests.put(
+            res_up = self.http.put(
                 video_info["signedUrl"],
                 headers=headers_vid,
                 data=f_vid,
-                timeout=90,
+                timeout=(10, 90),
             )
         if res_up.status_code not in (200, 201):
-            raise RuntimeError(f"Falha no upload do MP4 ({res_up.status_code}): {res_up.text}")
+            raise ErroHttpUpload(
+                res_up.status_code,
+                f"Falha no upload do MP4: {res_up.text[:240]}",
+                retry_after=_extrair_retry_after(res_up),
+            )
 
         # 3. Upload da thumbnail JPG (opcional, não bloqueia o lance se falhar)
         thumb_public_url = None
@@ -803,29 +868,33 @@ class TotemFox:
                     headers_th["x-upsert"] = "false"
 
                 with open(caminho_thumb, "rb") as f_th:
-                    res_th = requests.put(
+                    res_th = self.http.put(
                         thumb_info["signedUrl"],
                         headers=headers_th,
                         data=f_th,
-                        timeout=25,
+                        timeout=(5, 25),
                     )
                 if res_th.status_code in (200, 201):
                     thumb_public_url = thumb_info["publicUrl"]
             except Exception as err_th:
-                print("⚠️ Aviso ao enviar thumbnail:", err_th)
+                print("⚠️ Aviso ao enviar thumbnail:", sanitizar_segredos_log(err_th))
 
         # 4. Registrar replay no banco de dados via API autenticada
-        res_reg = requests.post(
+        res_reg = self.http.post(
             f"{BASE_WEB_URL}/api/totem/replays",
             headers=headers_auth,
             json={
                 "video_url": video_info["publicUrl"],
                 "thumbnail_url": thumb_public_url,
             },
-            timeout=20,
+            timeout=(5, 20),
         )
         if res_reg.status_code not in (200, 201):
-            raise RuntimeError(f"Falha ao registrar replay ({res_reg.status_code}): {res_reg.text}")
+            raise ErroHttpUpload(
+                res_reg.status_code,
+                f"Falha ao registrar replay: {res_reg.text[:240]}",
+                retry_after=_extrair_retry_after(res_reg),
+            )
 
         return res_reg.json().get("id")
 
@@ -934,8 +1003,13 @@ class TotemFox:
                 })
                 self._remover_arquivos_locais(caminho_final, caminho_thumb)
             except Exception as err_net:
-                print(f"⚠️ Sem conexão para upload imediato ({err_net}). Salvando na fila offline persistente...")
-                self.registrar_evento("upload", f"Falha no upload imediato (salvo na fila offline): {err_net}", nivel="warn")
+                err_net_sanitizado = sanitizar_segredos_log(err_net)
+                print(f"⚠️ Sem conexão para upload imediato ({err_net_sanitizado}). Salvando na fila offline persistente...")
+                self.registrar_evento(
+                    "upload",
+                    f"Falha no upload imediato (salvo na fila offline): {err_net_sanitizado}",
+                    nivel="warn",
+                )
                 destino_vid = self.fila_offline_dir / caminho_final.name
                 shutil.move(str(caminho_final), str(destino_vid))
                 if caminho_thumb.exists():
@@ -992,15 +1066,24 @@ class TotemFox:
             raise RuntimeError(f"MP4 bruto muito curto ({duracao:.2f}s).")
 
     def processar_fila_offline(self):
-        """Reenvia automaticamente lances salvos durante quedas de internet."""
+        """Reenvia automaticamente lances salvos durante quedas de internet com backoff exponencial."""
+        idx_backoff = 0
+        proximo_sleep = _BACKOFF_FILA_SEGUNDOS[0]
+
         while self.executando:
-            time.sleep(30)
+            time.sleep(proximo_sleep + random.uniform(0, 5))
+            proximo_sleep = _BACKOFF_FILA_SEGUNDOS[0]
             try:
                 if not self.token_autenticacao:
+                    idx_backoff = 0
                     continue
 
                 self.fila_offline_dir.mkdir(parents=True, exist_ok=True)
                 pendentes = sorted(self.fila_offline_dir.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
+                if not pendentes:
+                    idx_backoff = 0
+                    continue
+
                 for video_pendente in pendentes:
                     thumb_pendente = video_pendente.with_suffix(".jpg")
                     try:
@@ -1010,12 +1093,17 @@ class TotemFox:
                         )
                         print(f"☁️ [FILA OFFLINE] Replay sincronizado com sucesso! ID: {id_replay}")
                         self._remover_arquivos_locais(video_pendente, thumb_pendente)
-                    except Exception as err:
-                        msg_err = str(err)
+                        idx_backoff = 0
+                    except ErroHttpUpload as err:
+                        msg_err = sanitizar_segredos_log(err)
                         # Erro permanente (400/422): isola arquivo inválido para não travar os demais
-                        if "(400)" in msg_err or "(422)" in msg_err:
+                        if err.status_code in (400, 422):
                             print(f"⚠️ [FILA OFFLINE] Arquivo inválido isolado em quarentena: {video_pendente.name}")
-                            self.registrar_evento("upload", f"Replay offline isolado ({video_pendente.name}): {msg_err[:200]}", nivel="warn")
+                            self.registrar_evento(
+                                "upload",
+                                f"Replay offline isolado ({video_pendente.name}): {msg_err[:200]}",
+                                nivel="warn",
+                            )
                             quar_dir = self.fila_offline_dir / "quarentena"
                             quar_dir.mkdir(parents=True, exist_ok=True)
                             try:
@@ -1025,10 +1113,49 @@ class TotemFox:
                             except Exception:
                                 self._remover_arquivos_locais(video_pendente, thumb_pendente)
                             continue
-                        print(f"⏳ [FILA OFFLINE] Ainda sem conexão ({err}). Nova tentativa em 30s.")
+
+                        # Token revogado ou arena pausada (401/403): pausa 300s sem quarentenar
+                        if err.status_code in (401, 403):
+                            print(
+                                f"🔒 [FILA OFFLINE] Acesso recusado (HTTP {err.status_code}). "
+                                "Pausando fila por 300s sem quarentenar."
+                            )
+                            self.registrar_evento(
+                                "upload",
+                                f"Fila offline pausada por HTTP {err.status_code}: {msg_err[:200]}",
+                                nivel="warn",
+                            )
+                            proximo_sleep = 300
+                            break
+
+                        # Rate limit (429): respeita Retry-After entre 30s e 300s
+                        if err.status_code == 429:
+                            espera_base = (
+                                err.retry_after
+                                if err.retry_after is not None
+                                else _BACKOFF_FILA_SEGUNDOS[idx_backoff]
+                            )
+                            proximo_sleep = max(30, min(300, int(espera_base)))
+                            print(f"🚦 [FILA OFFLINE] Rate limit (HTTP 429). Nova tentativa em {proximo_sleep}s.")
+                            idx_backoff = min(idx_backoff + 1, len(_BACKOFF_FILA_SEGUNDOS) - 1)
+                            break
+
+                        proximo_sleep = _BACKOFF_FILA_SEGUNDOS[idx_backoff]
+                        print(f"⏳ [FILA OFFLINE] Erro HTTP {err.status_code} ({msg_err}). Nova tentativa em {proximo_sleep}s.")
+                        idx_backoff = min(idx_backoff + 1, len(_BACKOFF_FILA_SEGUNDOS) - 1)
+                        break
+                    except Exception as err:
+                        proximo_sleep = _BACKOFF_FILA_SEGUNDOS[idx_backoff]
+                        print(
+                            f"⏳ [FILA OFFLINE] Ainda sem conexão ({sanitizar_segredos_log(err)}). "
+                            f"Nova tentativa em {proximo_sleep}s."
+                        )
+                        idx_backoff = min(idx_backoff + 1, len(_BACKOFF_FILA_SEGUNDOS) - 1)
                         break
             except Exception as err_fila:
-                print(f"⚠️ [FILA OFFLINE] Erro inesperado no loop: {err_fila}")
+                proximo_sleep = _BACKOFF_FILA_SEGUNDOS[idx_backoff]
+                idx_backoff = min(idx_backoff + 1, len(_BACKOFF_FILA_SEGUNDOS) - 1)
+                print(f"⚠️ [FILA OFFLINE] Erro inesperado no loop: {sanitizar_segredos_log(err_fila)}")
 
     # ---------------------------------------------------------
     # ARDUINO USB SERIAL

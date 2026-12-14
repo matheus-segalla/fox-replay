@@ -33,12 +33,23 @@ sudo cp "$CURRENT_DIR/display.html" /opt/foxreplay/display.html
 sudo chown "$TARGET_USER:$TARGET_USER" /opt/foxreplay/totem_fox.py /opt/foxreplay/display.html
 sudo chmod 750 /opt/foxreplay/totem_fox.py
 
-# 6. Baixar qrcode.min.js localmente para o display Kiosk funcionar 100% offline
+# 6. Baixar qrcode.min.js localmente para o display Kiosk funcionar 100% offline (com verificação SRI SHA-512)
 echo "📦 Baixando biblioteca QRCode local para operação offline..."
-curl -fsSL "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" -o /tmp/qrcode.min.js \
-  && sudo mv /tmp/qrcode.min.js /opt/foxreplay/qrcode.min.js \
-  && sudo chown "$TARGET_USER:$TARGET_USER" /opt/foxreplay/qrcode.min.js \
-  || echo "⚠️ Não foi possível baixar qrcode.min.js agora; o display tentará fallback online."
+QRCODE_SRI_SHA512="CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA=="
+if curl -fsSL "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" -o /tmp/qrcode.min.js; then
+  QRCODE_HASH="$(openssl dgst -sha512 -binary /tmp/qrcode.min.js 2>/dev/null | openssl base64 -A 2>/dev/null || true)"
+  if [ -n "$QRCODE_HASH" ] && [ "$QRCODE_HASH" = "$QRCODE_SRI_SHA512" ]; then
+    sudo mv /tmp/qrcode.min.js /opt/foxreplay/qrcode.min.js
+    sudo chown "$TARGET_USER:$TARGET_USER" /opt/foxreplay/qrcode.min.js
+    echo "✅ qrcode.min.js verificado (SHA-512 SRI válido) e instalado."
+  else
+    rm -f /tmp/qrcode.min.js
+    echo "⚠️ Falha na verificação de integridade SHA-512 (SRI) de qrcode.min.js ou openssl indisponível; arquivo descartado por segurança."
+  fi
+else
+  rm -f /tmp/qrcode.min.js
+  echo "⚠️ Não foi possível baixar qrcode.min.js agora; o display tentará fallback online com SRI."
+fi
 
 # 7. Arquivo de ambiente protegido (sem chaves Supabase!)
 if [ ! -f /etc/foxreplay/totem.env ]; then

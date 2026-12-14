@@ -337,7 +337,10 @@ export async function GET(request, context) {
     return NextResponse.json({
       exportId: data.id,
       status: data.status,
-      errorMessage: data.error_message || null,
+      errorMessage:
+        data.status === 'failed'
+          ? 'Não foi possível preparar a exportação deste vídeo. Tente novamente.'
+          : null,
       downloadUrl:
         data.status === 'ready' && data.output_key
           ? `/api/replays/${replayId}/download?exportId=${data.id}`

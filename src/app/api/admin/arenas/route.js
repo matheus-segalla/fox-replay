@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import { verificarRateLimit } from '@/lib/rateLimit';
 import { getServerAppUrl } from '@/lib/appUrl';
 import { isValidUuid, mascararUrlRtsp } from '@/lib/validators';
 
@@ -105,8 +106,21 @@ async function localizarUsuarioPorEmail(supabaseAdmin, emailAlvo) {
  * Retorna todas as arenas com quadras, dispositivos e dados do gestor criador (e-mail e telefone).
  */
 export async function GET(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_arenas_get',
+    identificador: user.id,
+    limite: 60,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const supabaseAdmin = getSupabaseAdmin();
@@ -175,8 +189,21 @@ export async function GET(request) {
  * Cria uma nova Arena Parceira e cria (ou vincula) a conta do Gestor pelo e-mail.
  */
 export async function POST(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_arenas_post',
+    identificador: user.id,
+    limite: 20,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const body = await request.json().catch(() => null);
@@ -301,8 +328,21 @@ export async function POST(request) {
  * Edita nome, cidade/UF, plano, cota de quadras, status ou telefone do gestor de uma arena.
  */
 export async function PATCH(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_arenas_patch',
+    identificador: user.id,
+    limite: 20,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const body = await request.json().catch(() => null);

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import { verificarRateLimit } from '@/lib/rateLimit';
 import { contemRtspMascarada, isValidUuid, mascararUrlRtsp } from '@/lib/validators';
 
 function validarUrlRtsp(url) {
@@ -15,8 +16,21 @@ function validarUrlRtsp(url) {
  * Atualiza a URL RTSP (`camera_url`) de um dispositivo/totem vinculado.
  */
 export async function PATCH(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_dispositivos_patch',
+    identificador: user.id,
+    limite: 20,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const body = await request.json().catch(() => null);
@@ -69,8 +83,21 @@ export async function PATCH(request) {
  * Desvincula um totem (ex.: equipamento com defeito ou substituição em campo).
  */
 export async function DELETE(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_dispositivos_delete',
+    identificador: user.id,
+    limite: 20,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return NextResponse.json(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const { searchParams } = new URL(request.url);
