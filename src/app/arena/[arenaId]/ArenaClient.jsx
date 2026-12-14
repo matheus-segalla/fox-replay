@@ -617,7 +617,7 @@ function ConteudoPortalArena({
             <header className="w-full max-w-6xl flex justify-between items-center py-2.5 border-b border-zinc-200/80 mb-3.5 shrink-0 relative z-20">
                 <button
                     onClick={() => router.push('/')}
-                    className="text-xs font-bold text-zinc-600 hover:text-zinc-950 transition-colors bg-white border border-zinc-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm active:scale-95 min-h-[36px] cursor-pointer"
+                    className="text-xs font-bold text-zinc-600 hover:text-zinc-950 transition-all duration-200 ease-out bg-white border border-zinc-200 px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] min-h-[48px] sm:min-h-[40px] cursor-pointer"
                 >
                     <IconArrowLeft className="w-3.5 h-3.5" />
                     <span>Início</span>
@@ -686,7 +686,7 @@ function ConteudoPortalArena({
                                         setCalendarioAberto(false);
                                         setMenuHoraAberto(false);
                                     }}
-                                    className={`h-9 max-w-[155px] sm:max-w-[190px] px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1.5 border cursor-pointer active:scale-95 ${
+                                    className={`min-h-[48px] sm:min-h-[40px] max-w-[155px] sm:max-w-[190px] px-3 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out flex items-center gap-1.5 border cursor-pointer active:scale-[0.98] ${
                                         quadraAtiva !== 'todas'
                                             ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
                                             : menuQuadraAberto
@@ -711,7 +711,7 @@ function ConteudoPortalArena({
                                                 type="button"
                                                 onClick={() => setMenuQuadraAberto(false)}
                                                 aria-label="Fechar seletor de quadra"
-                                                className="w-6 h-6 rounded-md hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center text-sm font-bold cursor-pointer"
+                                                className="w-10 h-10 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
                                             >
                                                 ×
                                             </button>
@@ -724,7 +724,7 @@ function ConteudoPortalArena({
                                                     aplicarQuadra('todas');
                                                     setMenuQuadraAberto(false);
                                                 }}
-                                                className={`py-2 px-2.5 rounded-lg text-xs font-semibold transition-all text-left flex items-center justify-between cursor-pointer ${
+                                                className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out text-left flex items-center justify-between active:scale-[0.98] cursor-pointer ${
                                                     quadraAtiva === 'todas'
                                                         ? 'bg-zinc-900 text-white font-bold'
                                                         : 'hover:bg-zinc-100 text-zinc-700'
@@ -744,7 +744,7 @@ function ConteudoPortalArena({
                                                             aplicarQuadra(q.id);
                                                             setMenuQuadraAberto(false);
                                                         }}
-                                                        className={`py-2 px-2.5 rounded-lg text-xs font-semibold transition-all text-left flex items-center justify-between cursor-pointer ${
+                                                        className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out text-left flex items-center justify-between active:scale-[0.98] cursor-pointer ${
                                                             selecionada
                                                                 ? 'bg-amber-50 text-amber-900 border border-amber-200 font-bold'
                                                                 : 'hover:bg-zinc-100 text-zinc-700'
@@ -775,7 +775,7 @@ function ConteudoPortalArena({
                                         setMenuHoraAberto(false);
                                         setMenuQuadraAberto(false);
                                     }}
-                                    className={`h-9 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all text-center cursor-pointer active:scale-95 truncate border ${
+                                    className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out text-center cursor-pointer active:scale-[0.98] truncate border ${
                                         dataFiltro === hojeStr
                                             ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs font-bold'
                                             : 'bg-zinc-50/80 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:border-zinc-300'
@@ -792,7 +792,7 @@ function ConteudoPortalArena({
                                         setMenuHoraAberto(false);
                                         setMenuQuadraAberto(false);
                                     }}
-                                    className={`h-9 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-95 min-w-0 ${
+                                    className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-[0.98] min-w-0 ${
                                         dataFiltro !== hojeStr
                                             ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
                                             : calendarioAberto
@@ -813,7 +813,7 @@ function ConteudoPortalArena({
                                         setCalendarioAberto(false);
                                         setMenuQuadraAberto(false);
                                     }}
-                                    className={`h-9 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all text-center cursor-pointer active:scale-95 truncate border ${
+                                    className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out text-center cursor-pointer active:scale-[0.98] truncate border ${
                                         periodoFiltro === 'todos'
                                             ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs font-bold'
                                             : 'bg-zinc-50/80 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:border-zinc-300'
@@ -830,7 +830,7 @@ function ConteudoPortalArena({
                                         setCalendarioAberto(false);
                                         setMenuQuadraAberto(false);
                                     }}
-                                    className={`h-9 px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-95 min-w-0 ${
+                                    className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-[0.98] min-w-0 ${
                                         periodoFiltro !== 'todos'
                                             ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
                                             : menuHoraAberto
@@ -848,9 +848,10 @@ function ConteudoPortalArena({
                                     type="button"
                                     onClick={redefinirFiltros}
                                     title="Limpar todos os filtros"
-                                    className="h-9 w-9 rounded-lg bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 text-zinc-500 hover:text-zinc-900 transition-colors shrink-0 flex items-center justify-center active:scale-95 cursor-pointer"
+                                    aria-label="Limpar todos os filtros"
+                                    className="min-h-[48px] min-w-[48px] sm:min-h-[40px] sm:min-w-[40px] rounded-lg bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 text-zinc-500 hover:text-zinc-900 transition-all duration-200 ease-out shrink-0 flex items-center justify-center active:scale-[0.98] cursor-pointer"
                                 >
-                                    <IconRefresh className="w-3.5 h-3.5" />
+                                    <IconRefresh className="w-4 h-4" />
                                 </button>
                             )}
                         </div>
@@ -865,7 +866,7 @@ function ConteudoPortalArena({
                                     <button
                                         onClick={() => setCalendarioAberto(false)}
                                         aria-label="Fechar seletor de datas"
-                                        className="w-6 h-6 rounded-md hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center text-sm font-bold active:scale-95 cursor-pointer"
+                                        className="w-10 h-10 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
                                     >
                                         ×
                                     </button>
@@ -881,7 +882,7 @@ function ConteudoPortalArena({
                                                     aplicarData(item.dataStr);
                                                     setCalendarioAberto(false);
                                                 }}
-                                                className={`w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-between cursor-pointer active:scale-[0.99] ${
+                                                className={`w-full min-h-[44px] py-2 px-3 rounded-xl text-xs font-semibold transition-all duration-200 ease-out flex items-center justify-between cursor-pointer active:scale-[0.98] ${
                                                     selecionado
                                                         ? 'bg-zinc-900 text-white font-bold shadow-xs'
                                                         : 'bg-zinc-50 hover:bg-amber-50 hover:text-amber-900 text-zinc-800 border border-zinc-200/70'
@@ -919,7 +920,7 @@ function ConteudoPortalArena({
                                     <button
                                         onClick={() => setMenuHoraAberto(false)}
                                         aria-label="Fechar seletor de horários"
-                                        className="w-6 h-6 rounded-md hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center text-sm font-bold active:scale-95 cursor-pointer"
+                                        className="w-10 h-10 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
                                     >
                                         ×
                                     </button>
@@ -931,7 +932,7 @@ function ConteudoPortalArena({
                                         aplicarPeriodo('todos');
                                         setMenuHoraAberto(false);
                                     }}
-                                    className={`w-full py-1.5 px-3 rounded-lg text-xs font-semibold transition-all text-center flex items-center justify-center cursor-pointer ${
+                                    className={`w-full min-h-[44px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out text-center flex items-center justify-center active:scale-[0.98] cursor-pointer ${
                                         periodoFiltro === 'todos'
                                             ? 'bg-zinc-900 text-white font-bold'
                                             : 'bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border border-zinc-200/70'
@@ -951,7 +952,7 @@ function ConteudoPortalArena({
                                                     aplicarPeriodo(faixa.id);
                                                     setMenuHoraAberto(false);
                                                 }}
-                                                className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-all flex items-center justify-center text-center cursor-pointer active:scale-95 ${
+                                                className={`min-h-[44px] py-2 px-2 rounded-lg text-[11px] font-semibold transition-all duration-200 ease-out flex items-center justify-center text-center cursor-pointer active:scale-[0.98] ${
                                                     selecionado
                                                         ? 'bg-amber-50 text-amber-900 border border-amber-300 font-bold'
                                                         : 'bg-zinc-50/80 hover:bg-zinc-100 text-zinc-700 border border-zinc-200/60'

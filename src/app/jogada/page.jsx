@@ -36,10 +36,10 @@ function IconStar({ filled = false, className = "w-3.5 h-3.5" }) {
     );
 }
 
-function IconMessage({ className = "w-3.5 h-3.5" }) {
+function IconCheck({ className = "w-4 h-4" }) {
     return (
-        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12" />
         </svg>
     );
 }
@@ -63,6 +63,7 @@ function ConteudoJogada() {
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState(null);
     const [baixando, setBaixando] = useState(false);
+    const [downloadConcluido, setDownloadConcluido] = useState(false);
     const [toastMensagem, setToastMensagem] = useState(null);
     const [salvoFavorito, setSalvoFavorito] = useState(false);
     const [modalPerfilAberto, setModalPerfilAberto] = useState(false);
@@ -75,6 +76,7 @@ function ConteudoJogada() {
     const playerContainerRef = useRef(null);
     const toastTimerRef = useRef(null);
     const modalPerfilTimerRef = useRef(null);
+    const downloadConcluidoTimerRef = useRef(null);
 
     useEffect(() => {
         const onFsChange = () => {
@@ -139,6 +141,10 @@ function ConteudoJogada() {
             if (modalPerfilTimerRef.current) {
                 clearTimeout(modalPerfilTimerRef.current);
                 modalPerfilTimerRef.current = null;
+            }
+            if (downloadConcluidoTimerRef.current) {
+                clearTimeout(downloadConcluidoTimerRef.current);
+                downloadConcluidoTimerRef.current = null;
             }
         };
     }, []);
@@ -337,14 +343,31 @@ function ConteudoJogada() {
         }
     };
 
-    const dispararDownload = (urlDownload, nomeArquivo) => {
+    const marcarDownloadConcluido = useCallback(() => {
+        if (downloadConcluidoTimerRef.current) {
+            clearTimeout(downloadConcluidoTimerRef.current);
+        }
+        setDownloadConcluido(true);
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try {
+                navigator.vibrate(20);
+            } catch {}
+        }
+        downloadConcluidoTimerRef.current = setTimeout(() => {
+            setDownloadConcluido(false);
+            downloadConcluidoTimerRef.current = null;
+        }, 4000);
+    }, []);
+
+    const dispararDownload = useCallback((urlDownload, nomeArquivo) => {
         const link = document.createElement('a');
         link.href = urlDownload;
         link.download = nomeArquivo;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-    };
+        marcarDownloadConcluido();
+    }, [marcarDownloadConcluido]);
 
     const exportStatus = exportState?.status || null;
     const exportId = exportState?.exportId || null;
@@ -453,7 +476,7 @@ function ConteudoJogada() {
             if (timerId) clearTimeout(timerId);
             if (activeController) activeController.abort();
         };
-    }, [dados?.id, dados?.nomeArena, exportStatus, exportId, exibirToast]);
+    }, [dados?.id, dados?.nomeArena, exportStatus, exportId, exibirToast, dispararDownload]);
 
     // Fecha modais e tela cheia simulada ao pressionar Escape
     useEffect(() => {
@@ -527,26 +550,23 @@ function ConteudoJogada() {
                     url: urlLance,
                 });
                 return;
-            } catch (err) {}
+            } catch (err) {
+                if (err?.name === 'AbortError') return;
+            }
         }
 
-        copiarLink();
-    };
-
-    const compartilharWhatsApp = () => {
-        const urlLance = window.location.href;
-        const texto = encodeURIComponent(
-            `Olha esse lance na ${dados?.nomeQuadra} (${dados?.nomeArena})!\n\nAssista ou baixe aqui:\n${urlLance}`
-        );
-        window.open(`https://api.whatsapp.com/send?text=${texto}`, '_blank', 'noopener,noreferrer');
+        await copiarLink();
     };
 
     const copiarLink = async () => {
         try {
             await navigator.clipboard.writeText(window.location.href);
-            exibirToast('Link copiado para a área de transferência!');
+            exibirToast('Link copiado! Cole no WhatsApp ou onde preferir.');
         } catch (err) {
-            exibirToast('Link: ' + window.location.href);
+            const texto = encodeURIComponent(
+                `Olha esse lance na ${dados?.nomeQuadra} (${dados?.nomeArena})!\n\nAssista ou baixe aqui:\n${window.location.href}`
+            );
+            window.open(`https://api.whatsapp.com/send?text=${texto}`, '_blank', 'noopener,noreferrer');
         }
     };
 
@@ -609,6 +629,11 @@ function ConteudoJogada() {
         baixando || exportState?.status === 'pending' || exportState?.status === 'processing';
     const jaTemMarcasNoVideo = Boolean(dados?.videoUrl?.includes('/final/'));
     const topLogoPct = dados?.brandingVersion?.config?.fox_logo?.top_pct ?? 11.5;
+    const patrocinadoresAtivos = Array.isArray(dados?.patrocinadores)
+        ? dados.patrocinadores
+              .filter((p) => p && p.ativo !== false && (p.logo_url || p.nome))
+              .slice(0, 4)
+        : [];
 
     return (
         <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans p-4 pb-14 flex flex-col items-center relative overflow-x-hidden safe-pb">
@@ -626,9 +651,9 @@ function ConteudoJogada() {
             <header className="w-full max-w-xl flex justify-between items-center py-2.5 border-b border-zinc-200/80 mb-3.5 shrink-0 relative z-20">
                 <button
                     onClick={voltarParaArena}
-                    className="text-xs font-bold text-zinc-600 hover:text-zinc-950 transition-colors bg-white border border-zinc-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm active:scale-95 min-h-[36px] cursor-pointer"
+                    className="text-xs font-bold text-zinc-600 hover:text-zinc-950 transition-all duration-200 ease-out bg-white border border-zinc-200 px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] min-h-[48px] min-w-[48px] cursor-pointer"
                 >
-                    <IconArrowLeft className="w-3.5 h-3.5" />
+                    <IconArrowLeft className="w-4 h-4" />
                     <span>Voltar</span>
                 </button>
                 <div className="flex items-center gap-2 select-none cursor-pointer" onClick={() => router.push('/')}>
@@ -766,14 +791,14 @@ function ConteudoJogada() {
                             onClick={alternarTelaCheia}
                             aria-label={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
                             title={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
-                            className="absolute right-2.5 bottom-14 z-20 w-9 h-9 rounded-xl bg-black/70 hover:bg-black/90 text-white border border-white/25 flex items-center justify-center transition-all active:scale-95 cursor-pointer shadow-md"
+                            className="absolute right-2.5 bottom-14 z-20 w-12 h-12 rounded-xl bg-black/70 hover:bg-black/90 text-white border border-white/25 flex items-center justify-center transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer shadow-md"
                         >
                             {estaEmTelaCheia ? (
-                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
                                 </svg>
                             ) : (
-                                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
                                 </svg>
                             )}
@@ -785,80 +810,140 @@ function ConteudoJogada() {
                 </div>
 
                 {/* BOTÕES DE AÇÃO: DOWNLOAD & COMPARTILHAMENTO */}
-                <div className="space-y-2">
-                    {querBaixar && !exportando && (
+                <div className="space-y-2.5">
+                    {querBaixar && !exportando && !downloadConcluido && (
                         <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold text-center">
                             Toque abaixo para salvar seu replay 9:16 em HD com áudio e marcas da arena.
                         </div>
                     )}
 
-                    {/* Botão Principal de Download */}
-                    <button
-                        onClick={baixarVideo}
-                        disabled={exportando}
-                        className={`w-full py-3.5 bg-zinc-900 hover:bg-zinc-800 disabled:opacity-60 text-white font-bold text-xs sm:text-sm uppercase tracking-wider rounded-xl shadow-sm active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[46px] cursor-pointer ${
-                            querBaixar && !exportando ? 'ring-2 ring-amber-400' : ''
-                        }`}
-                    >
-                        {exportState?.status === 'processing' ? (
-                            <>
-                                <span className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
-                                <span>Processando Vídeo em HD...</span>
-                            </>
-                        ) : exportando ? (
-                            <>
-                                <span className="w-4 h-4 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
-                                <span>Aguardando Processamento...</span>
-                            </>
-                        ) : exportState?.status === 'ready' ? (
-                            <>
-                                <IconDownload className="w-4 h-4 text-emerald-400" />
-                                <span>Pronto para Baixar (HD)</span>
-                            </>
-                        ) : exportState?.status === 'failed' ? (
-                            <>
-                                <IconDownload className="w-4 h-4 text-red-400" />
-                                <span>Falha na Exportação — Tentar Novamente</span>
-                            </>
-                        ) : (
-                            <>
-                                <IconDownload className="w-4 h-4 text-amber-400" />
-                                <span>Baixar Replay na Galeria</span>
-                            </>
+                    {/* Botão Principal de Download (Von Restorff + Fitts + Pico-e-Fim) */}
+                    <div className="space-y-1.5">
+                        <button
+                            onClick={baixarVideo}
+                            disabled={exportando}
+                            className={`w-full py-3.5 px-4 text-xs sm:text-sm uppercase tracking-wider rounded-xl active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 min-h-[54px] cursor-pointer disabled:opacity-75 ${
+                                downloadConcluido && !exportando
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-lg shadow-emerald-600/20'
+                                    : 'bg-[#FF9900] hover:bg-[#E68A00] text-[#111111] font-black shadow-lg shadow-amber-500/25'
+                            } ${querBaixar && !exportando && !downloadConcluido ? 'ring-2 ring-zinc-900/20' : ''}`}
+                        >
+                            {exportState?.status === 'processing' ? (
+                                <>
+                                    <span className="w-4 h-4 border-2 border-[#111111] border-t-transparent rounded-full animate-spin shrink-0" />
+                                    <span>Processando Vídeo em HD...</span>
+                                </>
+                            ) : exportando ? (
+                                <>
+                                    <span className="w-4 h-4 border-2 border-[#111111] border-t-transparent rounded-full animate-spin shrink-0" />
+                                    <span>Aguardando Processamento...</span>
+                                </>
+                            ) : downloadConcluido ? (
+                                <>
+                                    <IconCheck className="w-5 h-5 shrink-0" />
+                                    <span>Replay salvo! Pronto para postar</span>
+                                </>
+                            ) : exportState?.status === 'ready' ? (
+                                <>
+                                    <IconDownload className="w-4 h-4 shrink-0" />
+                                    <span>Baixar Replay na Galeria (HD)</span>
+                                </>
+                            ) : exportState?.status === 'failed' ? (
+                                <>
+                                    <IconDownload className="w-4 h-4 shrink-0" />
+                                    <span>Falha na Exportação — Tentar Novamente</span>
+                                </>
+                            ) : (
+                                <>
+                                    <IconDownload className="w-4 h-4 shrink-0" />
+                                    <span>Baixar Replay na Galeria</span>
+                                </>
+                            )}
+                        </button>
+
+                        {exportando && (
+                            <div
+                                role="progressbar"
+                                aria-label="Preparando vídeo em HD"
+                                className="w-full h-1.5 bg-amber-100 rounded-full overflow-hidden"
+                            >
+                                <div className="h-full w-1/3 bg-[#FF9900] rounded-full animate-indeterminate-bar" />
+                            </div>
                         )}
-                    </button>
 
-                    {/* Botões Secundários: Favorito, WhatsApp e Compartilhar */}
-                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                        <button
-                            onClick={alternarFavorito}
-                            className={`py-2.5 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 sm:gap-1.5 active:scale-95 border min-h-[42px] min-w-0 cursor-pointer ${
-                                salvoFavorito
-                                    ? 'bg-amber-50 border-amber-300 text-amber-900'
-                                    : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50'
-                            }`}
-                        >
-                            <IconStar filled={salvoFavorito} className={`w-3.5 h-3.5 shrink-0 ${salvoFavorito ? 'text-amber-500' : 'text-zinc-400'}`} />
-                            <span className="truncate">{salvoFavorito ? 'Salvo' : 'Salvar'}</span>
-                        </button>
+                        {downloadConcluido && !exportando && (
+                            <div className="p-2.5 px-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 animate-fadeIn">
+                                <span>Poste nos Stories ou mande o lance para a galera do jogo!</span>
+                                <button
+                                    type="button"
+                                    onClick={compartilharNativo}
+                                    className="shrink-0 font-black text-emerald-700 hover:text-emerald-900 underline underline-offset-2 cursor-pointer py-1 px-1.5"
+                                >
+                                    Compartilhar
+                                </button>
+                            </div>
+                        )}
+                    </div>
 
-                        <button
-                            onClick={compartilharWhatsApp}
-                            className="py-2.5 px-1.5 sm:px-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] sm:text-xs rounded-xl transition-all flex items-center justify-center gap-1 sm:gap-1.5 active:scale-95 shadow-xs min-h-[42px] min-w-0 cursor-pointer"
-                        >
-                            <IconMessage className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">WhatsApp</span>
-                        </button>
-
+                    {/* Botões Secundários (Lei de Hick: 2 ações amplas >= 48px) */}
+                    <div className="grid grid-cols-2 gap-2.5">
                         <button
                             onClick={compartilharNativo}
-                            className="py-2.5 px-1.5 sm:px-2 bg-white hover:bg-zinc-50 text-zinc-700 font-bold text-[11px] sm:text-xs rounded-xl transition-all flex items-center justify-center gap-1 sm:gap-1.5 active:scale-95 border border-zinc-200 min-h-[42px] min-w-0 cursor-pointer"
+                            className="py-2.5 px-3 bg-white hover:bg-zinc-50 text-zinc-800 font-bold text-xs sm:text-sm rounded-xl transition-all duration-200 ease-out flex items-center justify-center gap-2 active:scale-[0.98] border border-zinc-200 shadow-xs min-h-[48px] min-w-0 cursor-pointer"
                         >
-                            <IconShare className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                            <IconShare className="w-4 h-4 text-zinc-600 shrink-0" />
                             <span className="truncate">Compartilhar</span>
+                        </button>
+
+                        <button
+                            onClick={alternarFavorito}
+                            className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 ease-out flex items-center justify-center gap-2 active:scale-[0.98] border shadow-xs min-h-[48px] min-w-0 cursor-pointer ${
+                                salvoFavorito
+                                    ? 'bg-zinc-900 border-zinc-900 text-white'
+                                    : 'bg-white border-zinc-200 text-zinc-800 hover:bg-zinc-50'
+                            }`}
+                        >
+                            <IconStar filled={salvoFavorito} className={`w-4 h-4 shrink-0 ${salvoFavorito ? 'text-amber-400' : 'text-zinc-500'}`} />
+                            <span className="truncate">{salvoFavorito ? 'Salvo' : 'Salvar no Perfil'}</span>
                         </button>
                     </div>
                 </div>
+
+                {/* TRANSPARÊNCIA DE PATROCINADORES DA ARENA */}
+                {patrocinadoresAtivos.length > 0 && (
+                    <section
+                        aria-label="Patrocinadores da arena"
+                        className="bg-white/90 border border-zinc-200/80 rounded-2xl p-3.5 shadow-xs space-y-2.5"
+                    >
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 text-center">
+                            Apoio da Arena • Patrocinadores
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5">
+                            {patrocinadoresAtivos.map((p, idx) => (
+                                <div
+                                    key={`${p.nome || 'patrocinador'}-${idx}`}
+                                    className="flex items-center justify-center px-2.5 py-1.5 rounded-xl bg-zinc-50 border border-zinc-100 min-h-[40px]"
+                                >
+                                    {p.logo_url ? (
+                                        <Image
+                                            src={p.logo_url}
+                                            alt={p.nome || 'Patrocinador da arena'}
+                                            width={112}
+                                            height={36}
+                                            loading="lazy"
+                                            unoptimized={!isOptimizableImageUrl(p.logo_url)}
+                                            className="h-7 w-auto max-w-[108px] object-contain"
+                                        />
+                                    ) : (
+                                        <span className="text-[11px] font-bold text-zinc-600 px-1 truncate max-w-[120px]">
+                                            {p.nome}
+                                        </span>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
 
                 {/* RETENÇÃO & PRIVACIDADE */}
                 <div className="pt-2 text-center space-y-1.5">
@@ -870,9 +955,9 @@ function ConteudoJogada() {
 
                     <button
                         onClick={() => setModalPrivacidadeAberto(true)}
-                        className="text-[11px] text-zinc-400 hover:text-zinc-600 underline font-medium py-1.5 px-3 inline-flex items-center gap-1 cursor-pointer"
+                        className="text-[11px] text-zinc-500 hover:text-zinc-800 underline font-medium py-2 px-3 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl transition-colors cursor-pointer"
                     >
-                        <IconShield className="w-3 h-3" />
+                        <IconShield className="w-3.5 h-3.5 shrink-0" />
                         <span>Privacidade: Solicitar remoção deste vídeo</span>
                     </button>
 

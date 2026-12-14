@@ -72,7 +72,7 @@ export default function ArenaReplaysGrid({
           </p>
           <button
             onClick={redefinirFiltros}
-            className="mt-2 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-4 py-2 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="mt-2 min-h-[48px] px-5 py-2.5 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition-all duration-150 active:scale-[0.98] inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <IconRefresh className="w-3.5 h-3.5" />
             <span>Redefinir Filtros</span>
@@ -80,7 +80,7 @@ export default function ArenaReplaysGrid({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {replaysFiltrados.map((replay) => {
+          {replaysFiltrados.map((replay, idx) => {
             const dataLance = replay.criado_em ? new Date(replay.criado_em) : null;
             const horarioFormatado = dataLance
               ? dataLance.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
@@ -91,11 +91,12 @@ export default function ArenaReplaysGrid({
             return (
               <div
                 key={replay.id}
+                style={{ animationDelay: `${Math.min(idx * 35, 280)}ms` }}
                 onClick={() => {
                   setAbrindoReplayId(replay.id);
                   router.push(`/jogada?id=${replay.id}`);
                 }}
-                className={`bg-white border rounded-2xl overflow-hidden transition-all shadow-md shadow-zinc-200/30 flex flex-col group cursor-pointer active:scale-[0.99] ${
+                className={`animate-card-enter bg-white border rounded-2xl overflow-hidden transition-all duration-150 shadow-md shadow-zinc-200/30 flex flex-col group cursor-pointer active:scale-[0.98] ${
                   abrindoReplayId === replay.id
                     ? 'border-[#FF9900] ring-2 ring-[#FF9900]/30 opacity-85'
                     : 'border-zinc-200/90 hover:border-amber-400'
@@ -145,7 +146,7 @@ export default function ArenaReplaysGrid({
               type="button"
               disabled={paginaAtual <= 1}
               onClick={() => mudarPagina(paginaAtual - 1)}
-              className="h-9 px-3 rounded-xl bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300 text-xs font-bold transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="min-h-[48px] min-w-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300 text-xs font-bold transition-all duration-150 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               ‹ Anterior
             </button>
@@ -161,7 +162,7 @@ export default function ArenaReplaysGrid({
                   type="button"
                   onClick={() => mudarPagina(item)}
                   aria-current={paginaAtual === item ? 'page' : undefined}
-                  className={`h-9 min-w-[36px] px-2.5 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer border ${
+                  className={`min-h-[48px] min-w-[44px] sm:min-h-[40px] px-3 rounded-xl text-xs font-bold transition-all duration-150 active:scale-[0.98] cursor-pointer border ${
                     paginaAtual === item
                       ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs'
                       : 'bg-white text-zinc-700 border-zinc-200 hover:bg-zinc-50 hover:border-zinc-300'
@@ -176,7 +177,7 @@ export default function ArenaReplaysGrid({
               type="button"
               disabled={paginaAtual >= totalPaginas}
               onClick={() => mudarPagina(paginaAtual + 1)}
-              className="h-9 px-3 rounded-xl bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300 text-xs font-bold transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="min-h-[48px] min-w-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300 text-xs font-bold transition-all duration-150 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               Próxima ›
             </button>
