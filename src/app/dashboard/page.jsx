@@ -323,7 +323,7 @@ function ConteudoDashboardArena() {
           if (arenaSuporte) {
             if (cancelado) return;
             setModoSuporteNoc(true);
-            setMinhasArenas(arenasProprias.length > 0 ? [arenaSuporte, ...arenasProprias] : [arenaSuporte]);
+            setMinhasArenas([arenaSuporte]);
             carregarDados(arenaSuporte.id, arenaSuporte);
             return;
           }
@@ -784,18 +784,26 @@ function ConteudoDashboardArena() {
                 <span className="text-zinc-400 text-[10px] font-bold uppercase tracking-wider">
                   Unidade:
                 </span>
-                <CustomSelect
-                  theme="light"
-                  value={arena?.id || ''}
-                  onChange={(val) => handleMudarArenaAtiva(val)}
-                  ariaLabel="Selecionar unidade"
-                  className="w-full sm:w-64"
-                  buttonClassName="py-1.5 min-h-[34px] font-black"
-                  options={minhasArenas.map((a) => ({
-                    value: a.id,
-                    label: `${a.nome}${a.cidade ? ` (${a.cidade})` : ''}${a.ativa === false ? ' — PAUSADA' : ''}`,
-                  }))}
-                />
+                {!modoSuporteNoc && minhasArenas.length > 1 ? (
+                  <CustomSelect
+                    theme="light"
+                    value={arena?.id || ''}
+                    onChange={(val) => handleMudarArenaAtiva(val)}
+                    ariaLabel="Selecionar unidade"
+                    className="w-full sm:w-64"
+                    buttonClassName="py-1.5 min-h-[34px] font-black"
+                    options={minhasArenas.map((a) => ({
+                      value: a.id,
+                      label: `${a.nome}${a.cidade ? ` (${a.cidade})` : ''}${a.ativa === false ? ' — PAUSADA' : ''}`,
+                    }))}
+                  />
+                ) : (
+                  <span className="text-sm font-black text-zinc-900">
+                    {arena?.nome}
+                    {arena?.cidade ? ` (${arena.cidade})` : ''}
+                    {arena?.ativa === false ? ' — PAUSADA' : ''}
+                  </span>
+                )}
               </div>
             </div>
 
