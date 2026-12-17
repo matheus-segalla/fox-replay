@@ -20,11 +20,15 @@ import json
 import glob
 import uuid
 import queue
+import base64
+import socket
 import hashlib
 import random
 import shutil
+import ipaddress
 import threading
 import subprocess
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlparse
 from collections import deque
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -52,13 +56,14 @@ except ImportError:
 # -------------------------------------------------------------
 # CONFIGURAÇÕES DO SISTEMA EDGE
 # -------------------------------------------------------------
-TOTEM_VERSION = "3.0.0"
+TOTEM_VERSION = "3.1.0"
 CONFIG_FILE = Path(os.environ.get("FOX_CONFIG_FILE", "/etc/foxreplay/config.json"))
 APP_DIR = Path(os.environ.get("FOX_APP_DIR", "/opt/foxreplay"))
 BUFFER_DIR = Path(os.environ.get("FOX_BUFFER_DIR", "/dev/shm/fox_buffer"))
 STATUS_FILE = Path(os.environ.get("FOX_STATUS_FILE", "/dev/shm/totem_status.json"))
 GRAVACOES_DIR = Path(os.environ.get("FOX_GRAVACOES_DIR", "/dev/shm/fox_work"))
 FILA_OFFLINE_DIR = Path(os.environ.get("FOX_OFFLINE_DIR", "/var/lib/foxreplay/pendentes"))
+SYSOPS_DIR = Path(os.environ.get("FOX_SYSOPS_DIR", "/var/lib/foxreplay/sysops"))
 REBOOT_SENTINEL_FILE = Path(os.environ.get("FOX_REBOOT_SENTINEL", "/var/lib/foxreplay/.reboot-request"))
 MODO_SIMULACAO = os.environ.get("FOX_MODO_SIMULACAO", "0") == "1"
 
@@ -85,7 +90,19 @@ COOLDOWN_SEGUNDOS = 20
 LIMITE_FILA_BYTES = 2 * 1024 * 1024 * 1024  # Teto global de 2GB para fila offline persistente
 KIOSK_HTTP_HOST = "127.0.0.1"
 KIOSK_HTTP_PORT = int(os.environ.get("FOX_KIOSK_PORT", "8080"))
-HOST_SCOPED_ACTIONS = frozenset({"update_totem", "reboot", "restart_service", "reconnect_wifi"})
+HOST_SCOPED_ACTIONS = frozenset({
+    "update_totem",
+    "rollback_ota",
+    "reboot",
+    "restart_service",
+    "reconnect_wifi",
+    "recover_network",
+    "sync_clock",
+    "restart_kiosk",
+})
+FAST_POLL_INTERVAL_SECONDS = 2.5
+DEFAULT_HEARTBEAT_SECONDS = 20.0
+MAX_SNAPSHOT_B64_CHARS = 155_000
 _REGEX_BOTAO_SERIAL = re.compile(r"FOX_BOTAO_PRESSIONADO(?::(\d+))?")
 
 BASE_WEB_URL = os.environ.get("FOX_WEB_URL", "https://www.foxreplay.com.br").rstrip("/")
@@ -152,6 +169,30 @@ def _sanitizar_estrutura(valor):
     if isinstance(valor, tuple):
         return tuple(_sanitizar_estrutura(item) for item in valor)
     return valor
+
+
+def sd_notify(mensagem):
+    """Envia notificação systemd (READY=1 / WATCHDOG=1) em Python puro via NOTIFY_SOCKET."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr or not hasattr(socket, "AF_UNIX"):
+        return False
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.sendto(mensagem.encode("utf-8"), addr)
+        return True
+    except Exception:
+        return False
+
+
+def _validar_ip_privado(host_str):
+    """Valida que o alvo de ping é um IPv4 privado RFC1918 (bloqueia SSRF/abuso externo)."""
+    try:
+        ip = ipaddress.ip_address(str(host_str or "").strip())
+        return ip.version == 4 and ip.is_private and not ip.is_loopback and not ip.is_multicast
+    except ValueError:
+        return False
 
 
 def gerar_host_id():
@@ -310,6 +351,7 @@ class CameraChannel:
         self.offline_dir = (offline_root or FILA_OFFLINE_DIR) / f"ch_{self.channel_index}"
         self.lock_ffmpeg = threading.Lock()
         self.processo_ffmpeg_buffer = None
+        self.ffmpeg_iniciado_em = 0.0
         self.camera_online = False
         self.audio_codec = None
         self._aviso_audio_nao_aac_enviado = False
@@ -515,6 +557,7 @@ class CameraChannel:
             self.processo_ffmpeg_buffer = subprocess.Popen(
                 cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
             )
+            self.ffmpeg_iniciado_em = time.monotonic()
             threading.Thread(
                 target=self._consumir_stderr_ffmpeg,
                 args=(self.processo_ffmpeg_buffer,),
@@ -543,26 +586,31 @@ class CameraChannel:
 
     def watchdog_buffer_camera(self):
         """Monitora apenas o FFmpeg e os segmentos .ts deste canal com backoff 3->6->12->24->30s."""
-        if not self.rtsp_url:
-            return
-
         backoff = 3
         camera_estava_offline = False
 
         while self._is_running():
             try:
                 time.sleep(10)
+                if not self.rtsp_url:
+                    continue
+
                 processo_caiu = (
                     self.processo_ffmpeg_buffer is None
                     or self.processo_ffmpeg_buffer.poll() is not None
                 )
 
                 stream_congelado = False
+                motivo_congelamento = "stream RTSP congelado"
                 segmentos = list(self.buffer_dir.glob("seg_*.ts"))
                 if segmentos and not processo_caiu:
                     mais_recente = max(s.stat().st_mtime for s in segmentos)
                     if (time.time() - mais_recente) > 22:
                         stream_congelado = True
+                elif not segmentos and not processo_caiu and self.ffmpeg_iniciado_em > 0:
+                    if (time.monotonic() - self.ffmpeg_iniciado_em) > 30:
+                        stream_congelado = True
+                        motivo_congelamento = "handshake RTSP travado sem gerar segmentos"
 
                 if processo_caiu or stream_congelado:
                     self.camera_online = False
@@ -572,7 +620,7 @@ class CameraChannel:
                     elif processo_caiu:
                         motivo = "processo não iniciado"
                     else:
-                        motivo = "stream RTSP congelado"
+                        motivo = motivo_congelamento
 
                     stderr_recente = [sanitizar_credenciais_rtsp(l) for l in self.ultimas_linhas_ffmpeg]
                     print(
@@ -675,10 +723,16 @@ class TotemSupervisor:
         self.lock_config = threading.Lock()
         self.lock_display = threading.Lock()
         self.lock_comando_host = threading.Lock()
+        self.lock_telemetria = threading.Lock()
+        self.lock_syshelper = threading.Lock()
         self.comandos_host_executados = set()
         self.remux_semaphore = threading.Semaphore(MAX_CONCURRENT_REMUX)
         self.lock_upload_http = threading.Lock()
         self.upload_queue = queue.Queue()
+        self.evento_rede_restaurada = threading.Event()
+        self.arduino_conectado = False
+        self.fast_poll_ate = 0.0
+        self._cache_telemetria = (0.0, {})
 
         self.replays_recentes = []
         self.pareamento_ativo = None
@@ -757,16 +811,41 @@ class TotemSupervisor:
         return None
 
     # ---------------------------------------------------------
-    # CONFIGURAÇÃO SEGURA (chmod 0600, retrocompatível v2/v3)
+    # CONFIGURAÇÃO SEGURA (chmod 0600 + fsync + backup .bak anti-queda de energia)
     # ---------------------------------------------------------
     def carregar_config(self):
-        if CONFIG_FILE.exists():
+        backup_path = CONFIG_FILE.with_name(f"{CONFIG_FILE.name}.bak")
+        for caminho, eh_backup in ((CONFIG_FILE, False), (backup_path, True)):
+            if not caminho.exists():
+                continue
             try:
-                with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                conteudo = caminho.read_text(encoding="utf-8")
+                if not conteudo.strip():
+                    raise ValueError("Arquivo vazio")
+                dados = json.loads(conteudo)
+                if not isinstance(dados, dict):
+                    raise ValueError("JSON raiz inválido")
+                if eh_backup:
+                    print(f"🛡️ [CONFIG] Restaurando {CONFIG_FILE} a partir de {backup_path} após falha de energia!")
+                    try:
+                        shutil.copy2(backup_path, CONFIG_FILE)
+                        os.chmod(CONFIG_FILE, 0o600)
+                    except Exception:
+                        pass
+                return dados
             except Exception as e:
-                print(f"Erro ao ler {CONFIG_FILE}: {e}")
+                print(f"⚠️ Erro ao ler {caminho}: {e}")
         return {}
+
+    def _fsync_dir(self, dir_path):
+        try:
+            dir_fd = os.open(str(dir_path), os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except Exception:
+            pass
 
     def salvar_config(self, dados=None, channel=None):
         with self.lock_config:
@@ -808,16 +887,31 @@ class TotemSupervisor:
                     payload_salvar["rtsp_url"] = ch1.rtsp_url
 
             self.config = payload_salvar
+            json_texto = json.dumps(self.config, indent=4)
+
+            # Backup íntegro anterior antes de sobrescrever
+            backup_path = CONFIG_FILE.with_name(f"{CONFIG_FILE.name}.bak")
+            if CONFIG_FILE.exists():
+                try:
+                    if CONFIG_FILE.stat().st_size > 20:
+                        shutil.copy2(CONFIG_FILE, backup_path)
+                        os.chmod(backup_path, 0o600)
+                except Exception:
+                    pass
+
             tmp_path = CONFIG_FILE.with_suffix(".tmp")
             fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self.config, f, indent=4)
+                f.write(json_texto)
+                f.flush()
+                os.fsync(f.fileno())
             os.replace(tmp_path, CONFIG_FILE)
+            self._fsync_dir(CONFIG_FILE.parent)
             try:
                 os.chmod(CONFIG_FILE, 0o600)
             except Exception:
                 pass
-            print("Configuração salva com segurança em", CONFIG_FILE)
+            print("Configuração salva com segurança (fsync + backup) em", CONFIG_FILE)
 
     # ---------------------------------------------------------
     # DISPLAY KIOSK (ESCRITA ATÔMICA + CONTRATO SINGLE & MULTI)
@@ -1106,17 +1200,201 @@ class TotemSupervisor:
         linhas.append("=== Canais ===\n" + "\n".join(detalhes_canais))
         return "\n\n".join(linhas)
 
-    def _tentar_recuperar_rede(self):
-        """Tenta reativar o Wi-Fi (wlan0) caso a internet caia e não volte automaticamente."""
+    def _syshelper_ativo(self):
         try:
-            subprocess.run(["iwconfig", "wlan0", "power", "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
-            subprocess.run(["nmcli", "device", "connect", "wlan0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
-            print("🌐 [REDE] Tentativa de reconexão do wlan0 executada.")
+            chk = subprocess.run(
+                ["systemctl", "is-active", "foxreplay-syshelper.path"],
+                capture_output=True,
+                text=True,
+                timeout=4,
+            )
+            return chk.returncode == 0 and chk.stdout.strip() == "active"
+        except Exception:
+            return False
+
+    def _invocar_syshelper(self, action, payload=None, timeout=25):
+        """Envia ação privilegiada da allowlist ao foxreplay-syshelper.path sem quebrar NoNewPrivileges."""
+        with self.lock_syshelper:
+            req_id = uuid.uuid4().hex[:16]
+            req_file = SYSOPS_DIR / "request.json"
+            res_file = SYSOPS_DIR / "result.json"
+            try:
+                SYSOPS_DIR.mkdir(parents=True, exist_ok=True)
+                res_file.unlink(missing_ok=True)
+                tmp = SYSOPS_DIR / f".req_{req_id}.tmp"
+                tmp.write_text(
+                    json.dumps(
+                        {"id": req_id, "action": action, "payload": payload or {}},
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
+                os.replace(tmp, req_file)
+            except Exception as err:
+                return None, f"Falha ao acionar foxreplay-syshelper: {err}"
+
+            prazo = time.monotonic() + timeout
+            while time.monotonic() < prazo:
+                if res_file.exists():
+                    try:
+                        dados = json.loads(res_file.read_text(encoding="utf-8"))
+                        if dados.get("id") == req_id:
+                            return dados, None
+                    except Exception:
+                        pass
+                time.sleep(0.35)
+            return None, "Timeout aguardando foxreplay-syshelper (verifique se foxreplay-syshelper.path está instalado)."
+
+    def _coletar_telemetria_host(self):
+        """Coleta telemetria leve de saúde do Pi (rede cabeada, temperatura, energia, disco, RAM, uptime)."""
+        agora = time.monotonic()
+        with self.lock_telemetria:
+            ts_cache, dados_cache = self._cache_telemetria
+            if dados_cache and (agora - ts_cache) < 15.0:
+                return dict(dados_cache)
+
+        telemetria = {
+            "arduino_connected": bool(self.arduino_conectado),
+            "syshelper_ready": False,
+        }
+
+        # Temperatura CPU
+        try:
+            temp_raw = Path("/sys/class/thermal/thermal_zone0/temp").read_text().strip()
+            telemetria["cpu_temp_c"] = round(int(temp_raw) / 1000.0, 1)
         except Exception:
             pass
 
+        # Uptime em segundos
+        try:
+            up_raw = Path("/proc/uptime").read_text().split()[0]
+            telemetria["uptime_sec"] = int(float(up_raw))
+        except Exception:
+            pass
+
+        # RAM % via /proc/meminfo
+        try:
+            mem = {}
+            for ln in Path("/proc/meminfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+                partes = ln.split(":")
+                if len(partes) == 2:
+                    mem[partes[0].strip()] = int(partes[1].strip().split()[0])
+            total_kb = mem.get("MemTotal", 0)
+            avail_kb = mem.get("MemAvailable", mem.get("MemFree", 0))
+            if total_kb > 0:
+                telemetria["ram_used_pct"] = round(((total_kb - avail_kb) / total_kb) * 100.0, 1)
+        except Exception:
+            pass
+
+        # Uso de /dev/shm e disco /
+        try:
+            ratio_shm, _, _ = self._obter_uso_shm()
+            telemetria["shm_used_pct"] = round(ratio_shm * 100.0, 1)
+        except Exception:
+            pass
+        try:
+            uso_root = shutil.disk_usage("/")
+            if uso_root.total > 0:
+                telemetria["disk_used_pct"] = round((uso_root.used / uso_root.total) * 100.0, 1)
+        except Exception:
+            pass
+
+        # Subtensão / Throttling (Raspberry Pi firmware)
+        try:
+            thr_hex = None
+            thr_sys = Path("/sys/devices/platform/soc/soc:firmware/get_throttled")
+            if thr_sys.exists():
+                thr_hex = thr_sys.read_text().strip()
+            else:
+                r_vc = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=3)
+                if r_vc.returncode == 0 and "=" in (r_vc.stdout or ""):
+                    thr_hex = r_vc.stdout.strip().split("=", 1)[1].strip()
+            if thr_hex:
+                val = int(thr_hex, 16)
+                telemetria["throttled_hex"] = hex(val)
+                telemetria["undervoltage_now"] = bool(val & 0x1)
+                telemetria["undervoltage_past"] = bool(val & 0x10000)
+        except Exception:
+            pass
+
+        # Interface de rede cabeada principal, link carrier, velocidade Mbps, IP local e gateway
+        try:
+            net_iface = None
+            gateway_ip = None
+            r_rt = subprocess.run(["ip", "route", "show", "default"], capture_output=True, text=True, timeout=3)
+            if r_rt.returncode == 0 and r_rt.stdout.strip():
+                tokens = r_rt.stdout.strip().splitlines()[0].split()
+                for idx, tok in enumerate(tokens):
+                    if tok == "via" and idx + 1 < len(tokens):
+                        gateway_ip = tokens[idx + 1]
+                    elif tok == "dev" and idx + 1 < len(tokens):
+                        net_iface = tokens[idx + 1]
+            if not net_iface:
+                for cand in sorted(Path("/sys/class/net").glob("*")):
+                    if cand.name.startswith(("eth", "en")):
+                        net_iface = cand.name
+                        break
+            if net_iface:
+                telemetria["net_iface"] = net_iface
+                if gateway_ip:
+                    telemetria["gateway_ip"] = gateway_ip
+                carrier_path = Path(f"/sys/class/net/{net_iface}/carrier")
+                if carrier_path.exists():
+                    telemetria["eth_carrier"] = carrier_path.read_text().strip() == "1"
+                speed_path = Path(f"/sys/class/net/{net_iface}/speed")
+                if speed_path.exists():
+                    try:
+                        spd = int(speed_path.read_text().strip())
+                        if spd > 0:
+                            telemetria["eth_speed_mbps"] = spd
+                    except Exception:
+                        pass
+                r_ip = subprocess.run(["ip", "-4", "-o", "addr", "show", "dev", net_iface], capture_output=True, text=True, timeout=3)
+                if r_ip.returncode == 0 and r_ip.stdout.strip():
+                    m_ip = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)", r_ip.stdout)
+                    if m_ip:
+                        telemetria["ip_local"] = m_ip.group(1)
+        except Exception:
+            pass
+
+        # Relógio NTP sincronizado
+        try:
+            r_td = subprocess.run(
+                ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            if r_td.returncode == 0:
+                telemetria["clock_synced"] = r_td.stdout.strip().lower() == "yes"
+        except Exception:
+            pass
+
+        telemetria["syshelper_ready"] = self._syshelper_ativo()
+
+        with self.lock_telemetria:
+            self._cache_telemetria = (agora, dict(telemetria))
+        return telemetria
+
+    def _tentar_recuperar_rede(self):
+        """Tenta recuperar a conexão cabeada (ou Wi-Fi legado) via syshelper ou fallback local."""
+        if self._syshelper_ativo():
+            res, err = self._invocar_syshelper("recover_network", timeout=20)
+            if res and res.get("status") == "completed":
+                print("🌐 [REDE] Recuperação de rede executada via foxreplay-syshelper.")
+                return res.get("output") or "Rede renovada via syshelper."
+            if err:
+                print(f"⚠️ [REDE] Syshelper falhou ({err}); usando fallback local.")
+        try:
+            subprocess.run(["nmcli", "device", "connect", "eth0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12)
+            subprocess.run(["nmcli", "device", "connect", "wlan0"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=12)
+            print("🌐 [REDE] Tentativa local de reconexão executada.")
+        except Exception:
+            pass
+        return None
+
     def _loop_heartbeat_canal(self, channel):
-        """Reporta saúde deste canal ao NOC com offset escalonado (5s por canal) e intervalo de 20s."""
+        """Reporta saúde deste canal ao NOC com offset escalonado, telemetria e Fast-Poll dinâmico."""
         offset_inicial = max(0, (channel.channel_index - 1) * 5)
         if offset_inicial > 0:
             time.sleep(offset_inicial)
@@ -1135,6 +1413,7 @@ class TotemSupervisor:
                         "host_id": self.host_id,
                         "canal_indice": channel.channel_index,
                         "gpio_pin": channel.gpio_pin,
+                        "telemetry": self._coletar_telemetria_host(),
                     }
                     if self.daemon_sha256:
                         payload["daemon_sha256"] = self.daemon_sha256
@@ -1154,6 +1433,9 @@ class TotemSupervisor:
                             timeout=(5, 10),
                         )
                         if res.status_code == 200:
+                            if falhas_rede_consecutivas > 0:
+                                print(f"🌐 [HEARTBEAT ch{channel.channel_index}] Conectividade restaurada! Acordando fila offline...")
+                                self.evento_rede_restaurada.set()
                             falhas_rede_consecutivas = 0
                             channel.confirmar_eventos(len(lote_eventos))
                             channel.limpar_erro_pendente = False
@@ -1161,6 +1443,20 @@ class TotemSupervisor:
                             dados = res.json()
                             nova_ativa = dados.get("arena_ativa", True)
                             nova_camera = dados.get("camera_url")
+
+                            # Fast-Poll dinâmico quando operador abre Terminal no NOC
+                            fast_poll_until = dados.get("fast_poll_until")
+                            if isinstance(fast_poll_until, str) and fast_poll_until.strip():
+                                try:
+                                    dt_fp = datetime.fromisoformat(fast_poll_until.replace("Z", "+00:00"))
+                                    restante = (dt_fp - datetime.now(timezone.utc)).total_seconds()
+                                    if restante > 0:
+                                        self.fast_poll_ate = max(
+                                            self.fast_poll_ate,
+                                            time.monotonic() + min(restante, 180.0),
+                                        )
+                                except Exception:
+                                    pass
 
                             if nova_camera and nova_camera != channel.rtsp_url:
                                 print(
@@ -1178,9 +1474,13 @@ class TotemSupervisor:
 
                             cmd_pendente = dados.get("pending_command")
                             if isinstance(cmd_pendente, dict) and cmd_pendente.get("id") and cmd_pendente.get("action"):
+                                self.fast_poll_ate = max(self.fast_poll_ate, time.monotonic() + 90.0)
+                                cmd_payload = cmd_pendente.get("payload")
+                                if not isinstance(cmd_payload, dict):
+                                    cmd_payload = {}
                                 threading.Thread(
                                     target=self._executar_comando_remoto,
-                                    args=(channel, cmd_pendente["id"], cmd_pendente["action"]),
+                                    args=(channel, cmd_pendente["id"], cmd_pendente["action"], cmd_payload),
                                     daemon=True,
                                 ).start()
                         else:
@@ -1208,11 +1508,25 @@ class TotemSupervisor:
                             self._tentar_recuperar_rede()
             except Exception as err_loop:
                 print(f"⚠️ [HEARTBEAT ch{channel.channel_index}] Erro inesperado no loop de heartbeat: {err_loop}")
-            time.sleep(20)
 
-    def _enviar_resultado_comando(self, channel, cmd_id, status_cmd, output_texto):
+            espera = (
+                FAST_POLL_INTERVAL_SECONDS
+                if time.monotonic() < self.fast_poll_ate
+                else DEFAULT_HEARTBEAT_SECONDS
+            )
+            time.sleep(espera)
+
+    def _enviar_resultado_comando(self, channel, cmd_id, status_cmd, output_texto, meta=None):
         """Envia imediatamente o resultado do comando remoto para o NOC usando o token do canal."""
         try:
+            cmd_res = {
+                "id": cmd_id,
+                "status": status_cmd,
+                "output": sanitizar_segredos_log(output_texto or "")[:8000],
+            }
+            if isinstance(meta, dict) and meta:
+                cmd_res["meta"] = _sanitizar_estrutura(meta)
+
             self.http.post(
                 f"{BASE_WEB_URL}/api/totem/heartbeat",
                 headers={
@@ -1224,13 +1538,9 @@ class TotemSupervisor:
                     "host_id": self.host_id,
                     "canal_indice": channel.channel_index,
                     "gpio_pin": channel.gpio_pin,
-                    "command_result": {
-                        "id": cmd_id,
-                        "status": status_cmd,
-                        "output": sanitizar_segredos_log(output_texto or "")[:8000],
-                    },
+                    "command_result": cmd_res,
                 },
-                timeout=(5, 10),
+                timeout=(5, 15),
             )
         except Exception as err:
             print(f"⚠️ [NOC CMD ch{channel.channel_index}] Falha ao devolver resultado: {sanitizar_segredos_log(err)}")
@@ -1365,8 +1675,352 @@ class TotemSupervisor:
         self.executando = False
         os._exit(1)
 
-    def _executar_comando_remoto(self, channel, cmd_id, action):
+    def _capturar_snapshot_canal(self, channel):
+        """Extrai 1 frame JPEG (640px) do último segmento em RAM ou do RTSP para preview no NOC."""
+        tmp_jpg = channel.work_dir / f"snap_ch{channel.channel_index}_{int(time.time() * 1000)}.jpg"
+        channel.work_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            origem = None
+            segmentos = sorted(channel.buffer_dir.glob("seg_*.ts"), key=os.path.getmtime)
+            if len(segmentos) >= 2:
+                origem = str(segmentos[-2])
+            elif segmentos:
+                origem = str(segmentos[-1])
+
+            cmd = None
+            if origem:
+                cmd = [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-skip_frame", "nokey",
+                    "-i", origem,
+                    "-vframes", "1",
+                    "-vf", "scale=640:-2",
+                    "-q:v", "6",
+                    str(tmp_jpg),
+                ]
+            elif channel.rtsp_url:
+                cmd = [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-rtsp_transport", "tcp",
+                    "-i", channel.rtsp_url,
+                    "-vframes", "1",
+                    "-vf", "scale=640:-2",
+                    "-q:v", "6",
+                    str(tmp_jpg),
+                ]
+            else:
+                return None, "Nenhuma câmera RTSP configurada nem segmentos em RAM neste canal."
+
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=14)
+            if r.returncode != 0 or not tmp_jpg.exists() or tmp_jpg.stat().st_size < 500:
+                detalhe = sanitizar_segredos_log((r.stderr or r.stdout or "Falha ao extrair frame.").strip())
+                return None, f"Não foi possível capturar snapshot: {detalhe}"
+
+            raw = tmp_jpg.read_bytes()
+            b64 = base64.b64encode(raw).decode("ascii")
+            if len(b64) > MAX_SNAPSHOT_B64_CHARS:
+                return None, f"Snapshot excedeu o limite seguro ({len(raw) // 1024} KB)."
+            return b64, f"Snapshot capturado com sucesso ({len(raw) / 1024:.1f} KB)."
+        except Exception as err:
+            return None, f"Erro ao capturar snapshot: {sanitizar_segredos_log(err)}"
+        finally:
+            self._remover_arquivos_locais(tmp_jpg)
+
+    def _descobrir_cameras_lan(self):
+        """Escaneia sub-redes cabeadas locais e tabela ARP testando porta RTSP 554 em paralelo."""
+        candidatos = set()
+        subnets_info = []
+
+        # 1. Tabela ARP atual (descoberta instantânea)
+        try:
+            r_arp = subprocess.run(["ip", "neigh", "show"], capture_output=True, text=True, timeout=5)
+            if r_arp.returncode == 0:
+                for ln in r_arp.stdout.splitlines():
+                    partes = ln.split()
+                    if partes and _validar_ip_privado(partes[0]):
+                        candidatos.add(partes[0])
+        except Exception:
+            pass
+
+        # 2. Sub-redes IPv4 das interfaces locais (limita a /24 para velocidade)
+        ips_locais = set()
+        try:
+            r_addr = subprocess.run(["ip", "-4", "-o", "addr", "show"], capture_output=True, text=True, timeout=5)
+            if r_addr.returncode == 0:
+                for ln in r_addr.stdout.splitlines():
+                    m = re.search(r"^\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+/\d+)", ln)
+                    if not m:
+                        continue
+                    iface, cidr = m.group(1), m.group(2)
+                    if iface == "lo":
+                        continue
+                    try:
+                        iface_net = ipaddress.IPv4Interface(cidr)
+                        ips_locais.add(str(iface_net.ip))
+                        if not iface_net.ip.is_private:
+                            continue
+                        net = iface_net.network
+                        # Se rede > /24, restringe ao /24 onde o Pi está
+                        if net.prefixlen < 24:
+                            net = ipaddress.IPv4Network(f"{iface_net.ip}/24", strict=False)
+                        subnets_info.append(f"{iface}={net}")
+                        for host_ip in net.hosts():
+                            candidatos.add(str(host_ip))
+                    except Exception:
+                        continue
+        except Exception:
+            pass
+
+        # 3. IPs já configurados nas URLs RTSP dos canais
+        for ch in self.channels:
+            if ch.rtsp_url:
+                try:
+                    h = urlparse(ch.rtsp_url).hostname
+                    if h and _validar_ip_privado(h):
+                        candidatos.add(h)
+                except Exception:
+                    pass
+
+        candidatos -= ips_locais
+        lista_ips = sorted(candidatos)[:260]
+
+        def testar_porta_554(ip_str):
+            t0 = time.monotonic()
+            try:
+                with socket.create_connection((ip_str, 554), timeout=0.6):
+                    ms = int((time.monotonic() - t0) * 1000)
+                    return {"ip": ip_str, "port": 554, "latency_ms": ms}
+            except Exception:
+                return None
+
+        encontradas = []
+        if lista_ips:
+            with ThreadPoolExecutor(max_workers=32) as pool:
+                futs = [pool.submit(testar_porta_554, ip_str) for ip_str in lista_ips]
+                for fut in as_completed(futs):
+                    res = fut.result()
+                    if res:
+                        encontradas.append(res)
+
+        encontradas.sort(key=lambda item: tuple(int(p) for p in item["ip"].split(".")))
+        return encontradas, subnets_info
+
+    def _executar_rollback_ota(self, channel, cmd_id):
+        """Restaura totem_fox.py.bak (e display.html.bak) após validar py_compile."""
+        script_atual = Path(__file__).resolve()
+        bak_py = script_atual.with_name(f"{script_atual.name}.bak")
+        if not bak_py.exists():
+            self._enviar_resultado_comando(
+                channel,
+                cmd_id,
+                "failed",
+                "Nenhum backup OTA anterior (totem_fox.py.bak) encontrado neste Raspberry Pi.",
+            )
+            return
+
+        chk = subprocess.run(
+            [sys.executable, "-m", "py_compile", str(bak_py)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if chk.returncode != 0:
+            self._enviar_resultado_comando(
+                channel,
+                cmd_id,
+                "failed",
+                f"Backup OTA corrompido (py_compile falhou): {sanitizar_segredos_log(chk.stderr or chk.stdout)}",
+            )
+            return
+
+        shutil.copy2(bak_py, script_atual)
+        os.chmod(script_atual, 0o750)
+        bak_disp = script_atual.parent / "display.html.bak"
+        if bak_disp.exists():
+            try:
+                shutil.copy2(bak_disp, script_atual.parent / "display.html")
+            except Exception:
+                pass
+
+        self._enviar_resultado_comando(
+            channel,
+            cmd_id,
+            "completed",
+            "Rollback OTA aplicado com sucesso a partir de totem_fox.py.bak. Reiniciando serviço...",
+        )
+        time.sleep(1.5)
+        self.executando = False
+        os._exit(1)
+
+    def _executar_replay_teste_remoto(self, channel, cmd_id):
+        """Executa recorte + upload de teste ponta a ponta na quadra e devolve link da jogada."""
+        if not channel.esta_vinculado():
+            self._enviar_resultado_comando(channel, cmd_id, "failed", "Canal não vinculado para teste de replay.")
+            return
+
+        channel.work_dir.mkdir(parents=True, exist_ok=True)
+        carimbo = int(time.time() * 1000)
+        caminho_final = channel.work_dir / f"teste_ch{channel.channel_index}_{carimbo}.mp4"
+        caminho_thumb = channel.work_dir / f"teste_ch{channel.channel_index}_{carimbo}.jpg"
+        concat_list = channel.work_dir / f"concat_teste_ch{channel.channel_index}_{carimbo}.txt"
+        arquivos_staging = [concat_list]
+
+        try:
+            segmentos = sorted(channel.buffer_dir.glob("seg_*.ts"), key=os.path.getmtime)
+            fechados = segmentos[:-1] if len(segmentos) >= 2 else segmentos
+            ultimos = fechados[-6:]  # ~12s rápidos para validação ponta a ponta
+            if not ultimos:
+                self._enviar_resultado_comando(
+                    channel,
+                    cmd_id,
+                    "failed",
+                    "Nenhum segmento de vídeo disponível no buffer RAM da câmera. Verifique se a câmera está online.",
+                )
+                return
+
+            lista_concat = []
+            for idx_seg, seg in enumerate(ultimos):
+                staging_seg = channel.work_dir / f"tst_{carimbo}_{idx_seg:02d}.ts"
+                try:
+                    os.link(str(seg), str(staging_seg))
+                except OSError:
+                    shutil.copy2(str(seg), str(staging_seg))
+                arquivos_staging.append(staging_seg)
+                lista_concat.append(staging_seg)
+
+            with self.remux_semaphore:
+                with open(concat_list, "w", encoding="utf-8") as f:
+                    for seg in lista_concat:
+                        f.write(f"file '{seg.resolve()}'\n")
+
+                cmd_concat = [
+                    "ffmpeg", "-y", "-loglevel", "error",
+                    "-f", "concat", "-safe", "0",
+                    "-i", str(concat_list),
+                    "-c", "copy",
+                ]
+                if channel.audio_codec == "aac":
+                    cmd_concat.extend(["-bsf:a", "aac_adtstoasc"])
+                cmd_concat.extend(["-movflags", "+faststart", str(caminho_final)])
+                subprocess.run(cmd_concat, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=35)
+
+                self._validar_mp4_bruto(caminho_final)
+                self._gerar_thumbnail(caminho_final, caminho_thumb)
+
+            with self.lock_upload_http:
+                id_replay = self._enviar_para_nuvem(
+                    channel,
+                    caminho_final,
+                    caminho_thumb if caminho_thumb.exists() else None,
+                )
+
+            url_jogada = f"{BASE_WEB_URL}/jogada?id={id_replay}"
+            self._enviar_resultado_comando(
+                channel,
+                cmd_id,
+                "completed",
+                f"Replay de teste gravado e enviado com sucesso!\nCanal: {channel.channel_index} ({channel.nome_quadra})\nID: {id_replay}\nLink: {url_jogada}",
+                meta={"replay_id": str(id_replay), "url_jogada": url_jogada},
+            )
+        except Exception as err:
+            self._enviar_resultado_comando(
+                channel,
+                cmd_id,
+                "failed",
+                f"Falha no replay de teste ponta a ponta: {sanitizar_segredos_log(err)}",
+            )
+        finally:
+            self._remover_arquivos_locais(caminho_final, caminho_thumb, *arquivos_staging)
+
+    def _executar_self_heal(self, channel, cmd_id):
+        """Runbook automático: checa relógio, rede cabeada, câmera RTSP, RAM /dev/shm e fila offline."""
+        passos = []
+        linhas = [f"=== Auto-Fix Fox Replay (Canal {channel.channel_index} · {channel.nome_quadra}) ==="]
+
+        # 1. Relógio NTP
+        tel = self._coletar_telemetria_host()
+        if tel.get("clock_synced") is False:
+            if self._syshelper_ativo():
+                res_clk, err_clk = self._invocar_syshelper("sync_clock", timeout=20)
+                ok_clk = bool(res_clk and res_clk.get("status") == "completed")
+                passos.append({"step": "Relógio NTP", "ok": ok_clk, "detail": "Sincronização acionada" if ok_clk else (err_clk or "Falha")})
+            else:
+                passos.append({"step": "Relógio NTP", "ok": False, "detail": "Dessincronizado (syshelper não instalado)"})
+        else:
+            passos.append({"step": "Relógio NTP", "ok": True, "detail": "Relógio sincronizado"})
+
+        # 2. Link Ethernet / Rede
+        carrier = tel.get("eth_carrier")
+        spd = tel.get("eth_speed_mbps")
+        if carrier is False:
+            passos.append({"step": "Cabo Ethernet", "ok": False, "detail": f"Interface {tel.get('net_iface', 'eth0')} sem link físico (carrier=0)"})
+        elif spd and spd <= 10:
+            passos.append({"step": "Cabo Ethernet", "ok": False, "detail": f"Link degradado em {spd} Mbps — revisar cabo/switch"})
+        else:
+            passos.append({"step": "Cabo Ethernet", "ok": True, "detail": f"{tel.get('net_iface', 'eth0')} {spd or '?'} Mbps · IP {tel.get('ip_local', 'n/a')}"})
+
+        # 3. Limpeza de órfãos em /dev/shm
+        ratio_shm, usado_mb, total_mb = self._obter_uso_shm()
+        if ratio_shm > 0.70:
+            self._verificar_e_limpar_shm()
+            ratio_shm, usado_mb, total_mb = self._obter_uso_shm()
+        passos.append({"step": "Memória /dev/shm", "ok": ratio_shm <= 0.85, "detail": f"{usado_mb:.1f}/{total_mb:.1f} MB ({ratio_shm * 100:.0f}%)"})
+
+        # 4. Câmera RTSP + reinício se offline/congelada
+        if channel.rtsp_url:
+            segs = list(channel.buffer_dir.glob("seg_*.ts"))
+            fresco = False
+            if segs:
+                mais_rec = max(s.stat().st_mtime for s in segs)
+                fresco = (time.time() - mais_rec) <= 22
+            if not channel.camera_online or not fresco:
+                channel.reiniciar_ffmpeg()
+                time.sleep(5)
+                segs_pos = list(channel.buffer_dir.glob("seg_*.ts"))
+                ok_cam = len(segs_pos) > 0
+                passos.append({
+                    "step": "Captura Câmera RTSP",
+                    "ok": ok_cam,
+                    "detail": "FFmpeg reiniciado e gravando segmentos" if ok_cam else "FFmpeg reiniciado mas ainda sem segmentos (verificar energia/IP da câmera)",
+                })
+            else:
+                passos.append({"step": "Captura Câmera RTSP", "ok": True, "detail": f"Ativa ({len(segs)} segmentos em RAM)"})
+        else:
+            passos.append({"step": "Captura Câmera RTSP", "ok": False, "detail": "Nenhuma URL RTSP configurada"})
+
+        # 5. Energia / Temperatura
+        if tel.get("undervoltage_now") or tel.get("undervoltage_past"):
+            passos.append({"step": "Alimentação Elétrica", "ok": False, "detail": f"Subtensão detectada ({tel.get('throttled_hex')}) — revisar fonte 5V/3A"})
+        else:
+            temp_c = tel.get("cpu_temp_c")
+            ok_temp = temp_c is None or temp_c < 78.0
+            passos.append({"step": "Energia & Temperatura", "ok": ok_temp, "detail": f"CPU {temp_c if temp_c is not None else 'n/a'} °C"})
+
+        # 6. Acordar fila offline se houver pendentes
+        fila_qtd = self._contar_fila_offline_canal(channel)
+        if fila_qtd > 0:
+            channel.pausado_offline_ate = 0.0
+            self.evento_rede_restaurada.set()
+            passos.append({"step": "Fila Offline", "ok": True, "detail": f"{fila_qtd} vídeo(s) pendente(s) — envio imediato acionado"})
+        else:
+            passos.append({"step": "Fila Offline", "ok": True, "detail": "Sem vídeos presos na fila"})
+
+        for p in passos:
+            icone = "✅" if p["ok"] else "❌"
+            linhas.append(f"{icone} {p['step']}: {p['detail']}")
+
+        tudo_ok = all(p["ok"] for p in passos)
+        self._enviar_resultado_comando(
+            channel,
+            cmd_id,
+            "completed",
+            "\n".join(linhas),
+            meta={"autofix_steps": passos, "all_ok": tudo_ok},
+        )
+
+    def _executar_comando_remoto(self, channel, cmd_id, action, payload=None):
         """Executa apenas ações seguras da allowlist solicitadas pelo NOC /admin."""
+        payload = payload if isinstance(payload, dict) else {}
         if action in HOST_SCOPED_ACTIONS:
             with self.lock_comando_host:
                 if cmd_id in self.comandos_host_executados:
@@ -1375,17 +2029,19 @@ class TotemSupervisor:
                 self.comandos_host_executados.add(cmd_id)
                 if len(self.comandos_host_executados) > 100:
                     self.comandos_host_executados = set(list(self.comandos_host_executados)[-50:])
-                self._executar_acao_comando_remoto(channel, cmd_id, action)
+                self._executar_acao_comando_remoto(channel, cmd_id, action, payload)
             return
 
-        self._executar_acao_comando_remoto(channel, cmd_id, action)
+        self._executar_acao_comando_remoto(channel, cmd_id, action, payload)
 
-    def _executar_acao_comando_remoto(self, channel, cmd_id, action):
+    def _executar_acao_comando_remoto(self, channel, cmd_id, action, payload=None):
+        payload = payload if isinstance(payload, dict) else {}
         print(f"🛠️ [NOC CMD ch{channel.channel_index}] Executando '{action}' (id={cmd_id})...")
         try:
             if action == "status":
+                tel = self._coletar_telemetria_host()
                 linhas = [
-                    f"=== Versão Daemon ===\nv{TOTEM_VERSION} ({(self.daemon_sha256 or 'n/a')[:12]}) | host_id={self.host_id}"
+                    f"=== Versão Daemon ===\nv{TOTEM_VERSION} ({(self.daemon_sha256 or 'n/a')[:12]}) | host_id={self.host_id} | syshelper={tel.get('syshelper_ready')}"
                 ]
                 for titulo, cmd in [
                     ("Uptime", ["uptime", "-p"]),
@@ -1399,23 +2055,92 @@ class TotemSupervisor:
                         linhas.append(f"=== {titulo} ===\n{(r.stdout or r.stderr).strip()}")
                     except Exception as e:
                         linhas.append(f"=== {titulo} ===\nErro: {e}")
-                try:
-                    temp_raw = Path("/sys/class/thermal/thermal_zone0/temp").read_text().strip()
-                    linhas.append(f"=== Temp CPU ===\n{int(temp_raw) / 1000:.1f} °C")
-                except Exception:
-                    pass
+                if tel.get("cpu_temp_c") is not None:
+                    linhas.append(
+                        f"=== Hardware & Rede Cabeada ===\n"
+                        f"CPU: {tel.get('cpu_temp_c')} °C | Throttled: {tel.get('throttled_hex', 'n/a')} | "
+                        f"Interface: {tel.get('net_iface', 'n/a')} (carrier={tel.get('eth_carrier')}, {tel.get('eth_speed_mbps', '?')} Mbps) | "
+                        f"Relógio NTP: {tel.get('clock_synced')} | Arduino: {tel.get('arduino_connected')}"
+                    )
                 linhas.append(self._resumo_canais_e_shm())
                 self._enviar_resultado_comando(channel, cmd_id, "completed", "\n\n".join(linhas))
 
             elif action == "logs":
-                r = subprocess.run(
-                    ["journalctl", "-u", "foxreplay", "-n", "60", "--no-pager"],
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                )
+                source = str(payload.get("source") or "daemon").strip().lower()
+                try:
+                    num_lines = int(payload.get("lines", 60))
+                except (TypeError, ValueError):
+                    num_lines = 60
+                num_lines = max(20, min(250, num_lines))
+
+                if source == "network":
+                    cmd_log = ["journalctl", "-u", "NetworkManager", "-u", "foxreplay-netguard", "-n", str(num_lines), "--no-pager"]
+                elif source == "power":
+                    if self._syshelper_ativo():
+                        res_sh, err_sh = self._invocar_syshelper("diag_system", timeout=20)
+                        if res_sh:
+                            self._enviar_resultado_comando(channel, cmd_id, res_sh.get("status", "completed"), res_sh.get("output", ""))
+                            return
+                    cmd_log = ["journalctl", "-k", "-n", str(num_lines), "--no-pager"]
+                elif source == "kiosk":
+                    cmd_log = ["journalctl", "-u", "foxreplay-kiosk", "-n", str(num_lines), "--no-pager"]
+                else:
+                    cmd_log = ["journalctl", "-u", "foxreplay", "-n", str(num_lines), "--no-pager"]
+
+                r = subprocess.run(cmd_log, capture_output=True, text=True, timeout=12)
                 out = sanitizar_credenciais_rtsp((r.stdout or r.stderr or "Sem logs disponíveis.").strip())
                 self._enviar_resultado_comando(channel, cmd_id, "completed", out)
+
+            elif action == "self_heal":
+                self._executar_self_heal(channel, cmd_id)
+
+            elif action == "capture_snapshot":
+                b64, msg = self._capturar_snapshot_canal(channel)
+                if b64:
+                    self._enviar_resultado_comando(
+                        channel,
+                        cmd_id,
+                        "completed",
+                        f"{msg} (Canal {channel.channel_index} · {channel.nome_quadra})",
+                        meta={"snapshot_b64": b64, "mime": "image/jpeg"},
+                    )
+                else:
+                    self._enviar_resultado_comando(channel, cmd_id, "failed", msg)
+
+            elif action == "scan_cameras":
+                encontradas, subnets = self._descobrir_cameras_lan()
+                linhas = [f"=== Sub-redes analisadas ===\n{', '.join(subnets) or 'Tabela ARP local'}"]
+                if encontradas:
+                    linhas.append(
+                        "=== Câmeras RTSP (porta 554 aberta) ===\n"
+                        + "\n".join(f"• {c['ip']}:554 ({c['latency_ms']} ms)" for c in encontradas)
+                    )
+                else:
+                    linhas.append("=== Câmeras RTSP (porta 554 aberta) ===\nNenhuma câmera respondeu na porta 554. Verifique alimentação PoE e cabos.")
+                self._enviar_resultado_comando(
+                    channel,
+                    cmd_id,
+                    "completed",
+                    "\n\n".join(linhas),
+                    meta={"cameras_found": encontradas},
+                )
+
+            elif action == "ping_host":
+                alvo_ip = str(payload.get("host") or "").strip()
+                if not _validar_ip_privado(alvo_ip):
+                    self._enviar_resultado_comando(
+                        channel,
+                        cmd_id,
+                        "failed",
+                        "IP inválido: informe um endereço IPv4 privado da rede local (ex.: 192.168.1.1 ou 192.168.4.137).",
+                    )
+                    return
+                p = subprocess.run(["ping", "-c", "3", "-W", "2", alvo_ip], capture_output=True, text=True, timeout=10)
+                status_p = "completed" if p.returncode == 0 else "failed"
+                self._enviar_resultado_comando(channel, cmd_id, status_p, (p.stdout or p.stderr or "Sem resposta.").strip())
+
+            elif action == "trigger_test_replay":
+                self._executar_replay_teste_remoto(channel, cmd_id)
 
             elif action == "test_camera":
                 linhas = [f"=== Canal Alvo ===\nCanal {channel.channel_index} ({channel.nome_quadra}) | GPIO {channel.gpio_pin}"]
@@ -1441,7 +2166,7 @@ class TotemSupervisor:
                                 "ffprobe",
                                 "-v", "error",
                                 "-rtsp_transport", "tcp",
-                                "-show_entries", "stream=codec_name,width,height,r_frame_rate",
+                                "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate",
                                 "-of", "default=noprint_wrappers=1",
                                 channel.rtsp_url,
                             ],
@@ -1462,7 +2187,12 @@ class TotemSupervisor:
                 self._enviar_resultado_comando(channel, cmd_id, "completed", "\n\n".join(linhas))
 
             elif action == "diag_network":
-                linhas = []
+                tel = self._coletar_telemetria_host()
+                linhas = [
+                    f"=== Resumo Ethernet ===\nInterface: {tel.get('net_iface', 'n/a')} | Carrier: {tel.get('eth_carrier')} | "
+                    f"Velocidade: {tel.get('eth_speed_mbps', '?')} Mbps | IP: {tel.get('ip_local', 'n/a')} | "
+                    f"Gateway: {tel.get('gateway_ip', 'n/a')} | Relógio NTP: {tel.get('clock_synced')}"
+                ]
                 cam_hosts = []
                 for ch in self.channels:
                     host_ch = None
@@ -1471,13 +2201,16 @@ class TotemSupervisor:
                             host_ch = urlparse(ch.rtsp_url).hostname
                         except Exception:
                             host_ch = None
-                    cam_hosts.append((ch.channel_index, host_ch or f"192.168.4.{136 + ch.channel_index}"))
+                    if host_ch:
+                        cam_hosts.append((ch.channel_index, host_ch))
 
                 comandos_diag = [
-                    ("IPs", ["hostname", "-I"]),
-                    ("Wi-Fi SSID", ["iwgetid", "-r"]),
+                    ("Interfaces IP", ["ip", "-br", "addr"]),
+                    ("Rota Padrão", ["ip", "route", "show", "default"]),
                     ("Interfaces (nmcli)", ["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"]),
                 ]
+                if tel.get("gateway_ip") and _validar_ip_privado(tel["gateway_ip"]):
+                    comandos_diag.append((f"Ping Gateway ({tel['gateway_ip']})", ["ping", "-c", "2", "-W", "2", tel["gateway_ip"]]))
                 for idx_ch, host_ch in cam_hosts:
                     comandos_diag.append((f"Ping Câmera ch{idx_ch} ({host_ch})", ["ping", "-c", "2", "-W", "2", host_ch]))
 
@@ -1504,6 +2237,60 @@ class TotemSupervisor:
 
                 linhas.append(self._resumo_canais_e_shm())
                 self._enviar_resultado_comando(channel, cmd_id, "completed", "\n\n".join(linhas))
+
+            elif action == "list_offline_queue":
+                pendentes = self._listar_pendentes_canal(channel)
+                quar_dir = channel.offline_dir / "quarentena"
+                quarentena = sorted(quar_dir.glob("*.mp4"), key=lambda p: p.stat().st_mtime) if quar_dir.exists() else []
+                total_mb = sum(p.stat().st_size for p in pendentes if p.exists()) / (1024 * 1024)
+                linhas = [
+                    f"=== Fila Offline Canal {channel.channel_index} ({channel.nome_quadra}) ===",
+                    f"Pendentes: {len(pendentes)} vídeo(s) ({total_mb:.1f} MB) | Quarentena: {len(quarentena)} vídeo(s)",
+                ]
+                for arq in pendentes[:20]:
+                    mb = arq.stat().st_size / (1024 * 1024)
+                    dt_s = datetime.fromtimestamp(arq.stat().st_mtime).strftime("%d/%m %H:%M:%S")
+                    linhas.append(f"  • {arq.name} ({mb:.1f} MB · {dt_s})")
+                if quarentena:
+                    linhas.append("=== Quarentena ===")
+                    for arq in quarentena[:10]:
+                        mb = arq.stat().st_size / (1024 * 1024)
+                        linhas.append(f"  ⚠ {arq.name} ({mb:.1f} MB)")
+                self._enviar_resultado_comando(channel, cmd_id, "completed", "\n".join(linhas))
+
+            elif action == "flush_offline_queue":
+                channel.pausado_offline_ate = 0.0
+                self.evento_rede_restaurada.set()
+                qtd = self._contar_fila_offline_canal(channel)
+                self._enviar_resultado_comando(
+                    channel,
+                    cmd_id,
+                    "completed",
+                    f"Reenvio imediato da fila offline acionado ({qtd} vídeo(s) pendente(s) no Canal {channel.channel_index}).",
+                )
+
+            elif action == "retry_quarantine":
+                quar_dir = channel.offline_dir / "quarentena"
+                movidos = 0
+                if quar_dir.exists():
+                    for arq in list(quar_dir.glob("*.mp4")):
+                        try:
+                            shutil.move(str(arq), str(channel.offline_dir / arq.name))
+                            th = arq.with_suffix(".jpg")
+                            if th.exists():
+                                shutil.move(str(th), str(channel.offline_dir / th.name))
+                            movidos += 1
+                        except Exception:
+                            pass
+                if movidos > 0:
+                    channel.pausado_offline_ate = 0.0
+                    self.evento_rede_restaurada.set()
+                self._enviar_resultado_comando(
+                    channel,
+                    cmd_id,
+                    "completed",
+                    f"{movidos} vídeo(s) movido(s) da quarentena de volta para a fila de envio do Canal {channel.channel_index}.",
+                )
 
             elif action == "clear_offline_queue":
                 removidos = 0
@@ -1539,18 +2326,69 @@ class TotemSupervisor:
                     f"FFmpeg do Canal {channel.channel_index} ({channel.nome_quadra}) reiniciado com sucesso.",
                 )
 
-            elif action == "reconnect_wifi":
+            elif action in ("recover_network", "reconnect_wifi"):
+                if self._syshelper_ativo():
+                    res_sh, err_sh = self._invocar_syshelper(action, timeout=25)
+                    if res_sh:
+                        self._enviar_resultado_comando(channel, cmd_id, res_sh.get("status", "completed"), res_sh.get("output", ""))
+                        return
+                    self._enviar_resultado_comando(channel, cmd_id, "failed", err_sh or "Falha no syshelper.")
+                    return
                 self._tentar_recuperar_rede()
                 r = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=5)
                 self._enviar_resultado_comando(
                     channel,
                     cmd_id,
                     "completed",
-                    f"Reconexão do wlan0 executada. IPs atuais: {r.stdout.strip()}",
+                    f"Renovação de rede executada. IPs atuais: {r.stdout.strip()}",
                 )
+
+            elif action == "sync_clock":
+                if self._syshelper_ativo():
+                    res_sh, err_sh = self._invocar_syshelper("sync_clock", timeout=20)
+                    if res_sh:
+                        self._enviar_resultado_comando(channel, cmd_id, res_sh.get("status", "completed"), res_sh.get("output", ""))
+                        return
+                    self._enviar_resultado_comando(channel, cmd_id, "failed", err_sh or "Falha ao sincronizar relógio.")
+                else:
+                    self._enviar_resultado_comando(
+                        channel,
+                        cmd_id,
+                        "failed",
+                        "foxreplay-syshelper.path não instalado neste Pi. Rode install_totem.sh v3.1 para habilitar sincronia remota de relógio.",
+                    )
+
+            elif action == "restart_kiosk":
+                if self._syshelper_ativo():
+                    res_sh, err_sh = self._invocar_syshelper("restart_kiosk", timeout=20)
+                    if res_sh:
+                        self._enviar_resultado_comando(channel, cmd_id, res_sh.get("status", "completed"), res_sh.get("output", ""))
+                        return
+                    self._enviar_resultado_comando(channel, cmd_id, "failed", err_sh or "Falha ao reiniciar Kiosk.")
+                else:
+                    subprocess.run(["pkill", "-f", "chromium"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+                    self._enviar_resultado_comando(channel, cmd_id, "completed", "Sinal de reinício enviado ao Chromium Kiosk.")
 
             elif action == "update_totem":
                 self._executar_atualizacao_ota(channel, cmd_id)
+
+            elif action == "rollback_ota":
+                self._executar_rollback_ota(channel, cmd_id)
+
+            elif action == "reset_channel_pairing":
+                self._enviar_resultado_comando(
+                    channel,
+                    cmd_id,
+                    "completed",
+                    f"Pareamento do Canal {channel.channel_index} resetado. Reiniciando serviço para gerar novo código...",
+                )
+                self.salvar_config(
+                    {"quadra_id": None, "arena_id": None, "token_autenticacao": None},
+                    channel=channel,
+                )
+                time.sleep(1.5)
+                self.executando = False
+                os._exit(1)
 
             elif action == "restart_service":
                 self._enviar_resultado_comando(channel, cmd_id, "completed", "Reiniciando serviço foxreplay...")
@@ -1559,6 +2397,17 @@ class TotemSupervisor:
                 os._exit(1)
 
             elif action == "reboot":
+                if self._syshelper_ativo():
+                    self._enviar_resultado_comando(
+                        channel,
+                        cmd_id,
+                        "completed",
+                        "Reinício seguro solicitado via foxreplay-syshelper. Reiniciando Raspberry Pi...",
+                    )
+                    time.sleep(1.5)
+                    self._invocar_syshelper("reboot", timeout=8)
+                    return
+
                 watcher_ativo = False
                 try:
                     chk_path = subprocess.run(
@@ -1592,7 +2441,7 @@ class TotemSupervisor:
                         channel,
                         cmd_id,
                         "failed",
-                        f"Reinício bloqueado (foxreplay-reboot.path não instalado e NoNewPrivileges=true ativo). Rode install_totem.sh uma vez neste Pi para habilitar reboot remoto seguro. Detalhe: {detalhe}",
+                        f"Reinício bloqueado (foxreplay-syshelper/reboot.path não instalado e NoNewPrivileges=true ativo). Rode install_totem.sh uma vez neste Pi. Detalhe: {detalhe}",
                     )
 
             else:
@@ -2051,7 +2900,10 @@ class TotemSupervisor:
         proximo_sleep = _BACKOFF_FILA_SEGUNDOS[0]
 
         while self.executando:
-            time.sleep(proximo_sleep + random.uniform(0, 5))
+            acordado = self.evento_rede_restaurada.wait(timeout=proximo_sleep + random.uniform(0, 5))
+            if acordado:
+                self.evento_rede_restaurada.clear()
+                idx_backoff = 0
             proximo_sleep = _BACKOFF_FILA_SEGUNDOS[0]
             try:
                 houve_pendente = False
@@ -2189,6 +3041,7 @@ class TotemSupervisor:
             try:
                 print(f"🔌 Conectando ao Arduino em {porta_alvo} (115200 bps)...")
                 with serial.Serial(porta_alvo, 115200, timeout=1) as ser:
+                    self.arduino_conectado = True
                     ser.reset_input_buffer()
                     print(f"✅ Conectado com sucesso ao Arduino em {porta_alvo}!")
                     while self.executando:
@@ -2207,9 +3060,18 @@ class TotemSupervisor:
                         elif "FOX_ARDUINO_READY" in linha:
                             print(f"ℹ️ [ARDUINO] Firmware Fox ativo ({porta_alvo})")
             except Exception as e:
+                self.arduino_conectado = False
                 print(f"⚠️ Conexão Serial interrompida ({e}). Tentando em 3s...")
                 self.registrar_evento("serial", f"Conexão Serial interrompida: {e}", nivel="warn")
                 time.sleep(3)
+            finally:
+                self.arduino_conectado = False
+
+    def _loop_systemd_watchdog(self):
+        """Envia pulso WATCHDOG=1 ao systemd a cada 25s (compatível com WatchdogSec=90s)."""
+        while self.executando:
+            sd_notify("WATCHDOG=1")
+            time.sleep(25)
 
     # ---------------------------------------------------------
     # LOOP PRINCIPAL DO SUPERVISOR
@@ -2220,6 +3082,8 @@ class TotemSupervisor:
             f"(host_id={self.host_id}, {len(self.channels)} canal(is))..."
         )
         self.iniciar_servidor_kiosk()
+        sd_notify("READY=1")
+        threading.Thread(target=self._loop_systemd_watchdog, daemon=True).start()
 
         # Worker único de upload serializado + fila offline + serial Arduino
         threading.Thread(target=self._worker_upload, daemon=True).start()

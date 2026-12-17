@@ -7,6 +7,10 @@ import {
   formatarHostCurto,
   formatarTempoRelativo,
 } from './nocHelpers';
+import {
+  diagnosticarDispositivo,
+  formatarUptimeCurto,
+} from '@/lib/nocDiagnostics';
 
 export default function NocQuadraCard({
   quadra,
@@ -45,6 +49,10 @@ export default function NocQuadraCard({
 
   const disp = quadra.dispositivos?.[0] || null;
   const saude = avaliarSaudeTotem(disp);
+  const tel = disp?.telemetria && typeof disp.telemetria === 'object' ? disp.telemetria : null;
+  const diagnostico = diagnosticarDispositivo(disp, saude);
+  const uptimeCurto = tel?.uptime_sec !== undefined ? formatarUptimeCurto(tel.uptime_sec) : null;
+  const reiniciouRecente = typeof tel?.uptime_sec === 'number' && tel.uptime_sec < 900;
   const tokenCurto = disp?.token_sufixo ? `...${disp.token_sufixo}` : 'Revogado';
   const temMetaMulti = Boolean(disp && (disp.host_id || disp.canal_indice));
   const partesMeta = [];
@@ -142,12 +150,121 @@ export default function NocQuadraCard({
                   ● {disp.fila_offline_qtd} vídeo(s) na fila offline
                 </p>
               )}
+
+              {tel && (
+                <div className="flex flex-wrap items-center gap-1 pt-1">
+                  {typeof tel.cpu_temp_c === 'number' && (
+                    <span
+                      title="Temperatura da CPU do Raspberry Pi"
+                      className={`px-1.5 py-0.5 rounded-md border text-[9px] font-bold ${
+                        tel.cpu_temp_c >= 78
+                          ? 'bg-red-500/15 text-red-300 border-red-500/35'
+                          : 'bg-zinc-900 text-zinc-300 border-zinc-800'
+                      }`}
+                    >
+                      {tel.cpu_temp_c}°C
+                    </span>
+                  )}
+                  {(tel.undervoltage_now || tel.undervoltage_past) && (
+                    <span
+                      title={`Subtensão elétrica detectada (${tel.throttled_hex || 'throttled'})`}
+                      className="px-1.5 py-0.5 rounded-md border text-[9px] font-bold bg-red-500/15 text-red-300 border-red-500/35"
+                    >
+                      ⚡ Subtensão
+                    </span>
+                  )}
+                  {typeof tel.eth_speed_mbps === 'number' && tel.eth_speed_mbps > 0 && (
+                    <span
+                      title={`Interface ${tel.net_iface || 'eth0'} · IP ${tel.ip_local || 'n/a'}`}
+                      className={`px-1.5 py-0.5 rounded-md border text-[9px] font-bold ${
+                        tel.eth_speed_mbps <= 10 || tel.eth_carrier === false
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                          : 'bg-zinc-900 text-zinc-300 border-zinc-800'
+                      }`}
+                    >
+                      🔌 {tel.eth_speed_mbps}M
+                    </span>
+                  )}
+                  {typeof tel.disk_used_pct === 'number' && (
+                    <span
+                      title="Uso do armazenamento local (microSD)"
+                      className={`px-1.5 py-0.5 rounded-md border text-[9px] font-bold ${
+                        tel.disk_used_pct >= 85
+                          ? 'bg-red-500/15 text-red-300 border-red-500/35'
+                          : 'bg-zinc-900 text-zinc-400 border-zinc-800'
+                      }`}
+                    >
+                      SD {Math.round(tel.disk_used_pct)}%
+                    </span>
+                  )}
+                  {uptimeCurto && (
+                    <span
+                      title={
+                        reiniciouRecente
+                          ? 'Raspberry Pi reiniciou recentemente (possível queda de energia)'
+                          : 'Tempo ligado (uptime)'
+                      }
+                      className={`px-1.5 py-0.5 rounded-md border text-[9px] font-bold ${
+                        reiniciouRecente
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                          : 'bg-zinc-900 text-zinc-400 border-zinc-800'
+                      }`}
+                    >
+                      Up {uptimeCurto}
+                    </span>
+                  )}
+                  {tel.clock_synced === false && (
+                    <span
+                      title="Relógio NTP dessincronizado"
+                      className="px-1.5 py-0.5 rounded-md border text-[9px] font-bold bg-red-500/15 text-red-300 border-red-500/35"
+                    >
+                      ⏱ Relógio Off
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {disp.ultimo_erro && (
               <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/25 text-[10px] text-red-300 leading-snug break-words">
                 <span className="font-black uppercase text-red-400">Erro: </span>
                 <span>{disp.ultimo_erro}</span>
+              </div>
+            )}
+
+            {diagnostico && (
+              <div
+                className={`p-2.5 rounded-xl border text-[10px] leading-snug space-y-1.5 ${
+                  diagnostico.severidade === 'critico'
+                    ? 'bg-red-500/10 border-red-500/30 text-red-100'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-100'
+                }`}
+              >
+                <p>
+                  <span className="font-black uppercase text-amber-300">Diagnóstico: </span>
+                  {diagnostico.resumo}
+                </p>
+                <p className="text-zinc-300">
+                  <span className="font-bold text-white">Como resolver: </span>
+                  {diagnostico.acao}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                  <code className="text-[9px] font-mono bg-black/50 text-emerald-300 px-1.5 py-0.5 rounded border border-zinc-800">
+                    $ {diagnostico.prompt}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAbrirTerminal(disp, quadra.nome, {
+                        action: diagnostico.action,
+                        payload: diagnostico.payload || {},
+                      })
+                    }
+                    className="text-[10px] font-black bg-amber-500 hover:bg-amber-400 text-zinc-950 px-2 py-1 rounded-lg cursor-pointer transition-colors"
+                  >
+                    ⚡ {diagnostico.buttonLabel}
+                  </button>
+                </div>
               </div>
             )}
           </div>

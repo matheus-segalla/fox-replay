@@ -14,26 +14,96 @@ export const runtime = 'nodejs';
 const ALLOWED_ACTIONS = new Set([
   'status',
   'logs',
+  'self_heal',
+  'capture_snapshot',
+  'scan_cameras',
+  'ping_host',
+  'trigger_test_replay',
   'test_camera',
   'diag_network',
+  'list_offline_queue',
+  'flush_offline_queue',
+  'retry_quarantine',
   'clear_offline_queue',
   'restart_camera',
+  'recover_network',
   'reconnect_wifi',
+  'sync_clock',
+  'restart_kiosk',
   'update_totem',
+  'rollback_ota',
+  'reset_channel_pairing',
   'restart_service',
   'reboot',
 ]);
 
 const HOST_SCOPED_ACTIONS = new Set([
   'update_totem',
+  'rollback_ota',
   'reboot',
   'restart_service',
+  'recover_network',
   'reconnect_wifi',
+  'sync_clock',
+  'restart_kiosk',
 ]);
 
+const ALLOWED_LOG_SOURCES = new Set(['daemon', 'network', 'power', 'kiosk']);
 const ALLOWED_SCOPES = new Set(['all', 'outdated', 'arena']);
 const ONLINE_THRESHOLD_MS = 3 * 60 * 1000;
 const DEDUP_WINDOW_MS = 15 * 60 * 1000;
+const FAST_POLL_WINDOW_MS = 120 * 1000;
+
+function validarIpPrivado(host) {
+  const s = String(host || '').trim();
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+  if (!m) return false;
+  const oct = m.slice(1).map((n) => Number.parseInt(n, 10));
+  if (oct.some((n) => Number.isNaN(n) || n < 0 || n > 255)) return false;
+  if (oct[0] === 10) return true;
+  if (oct[0] === 172 && oct[1] >= 16 && oct[1] <= 31) return true;
+  if (oct[0] === 192 && oct[1] === 168) return true;
+  return false;
+}
+
+function validarESanitizarPayload(action, rawPayload) {
+  const p = rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload) ? rawPayload : {};
+
+  if (action === 'logs') {
+    const source = typeof p.source === 'string' ? p.source.trim().toLowerCase() : 'daemon';
+    if (!ALLOWED_LOG_SOURCES.has(source)) {
+      return { error: 'Fonte de log inválida. Use daemon, network, power ou kiosk.' };
+    }
+    const rawLines = p.lines !== undefined ? Number.parseInt(String(p.lines), 10) : 60;
+    const lines = Number.isFinite(rawLines) ? Math.max(20, Math.min(250, rawLines)) : 60;
+    return { payload: { source, lines } };
+  }
+
+  if (action === 'ping_host') {
+    const host = typeof p.host === 'string' ? p.host.trim() : '';
+    if (!validarIpPrivado(host)) {
+      return {
+        error: 'Informe um IP privado da rede local válido (ex.: 192.168.1.1 ou 192.168.4.137).',
+      };
+    }
+    return { payload: { host } };
+  }
+
+  return { payload: {} };
+}
+
+async function ativarFastPollDispositivos(supabaseAdmin, dispositivoIds) {
+  if (!Array.isArray(dispositivoIds) || dispositivoIds.length === 0) return;
+  try {
+    const ate = new Date(Date.now() + FAST_POLL_WINDOW_MS).toISOString();
+    await supabaseAdmin
+      .from('dispositivos')
+      .update({ fast_poll_until: ate })
+      .in('id', dispositivoIds);
+  } catch {
+    // Best-effort: ignora se migração 021 ainda não aplicada
+  }
+}
 
 /**
  * GET /api/admin/dispositivos/commands?dispositivoId=...
@@ -65,25 +135,37 @@ export async function GET(request) {
     const supabaseAdmin = getSupabaseAdmin();
 
     if (scope === 'fleet') {
-      const { data, error } = await supabaseAdmin
+      let resFleet = await supabaseAdmin
         .from('totem_commands')
         .select(
-          'id, dispositivo_id, action, status, output, created_at, executed_at, dispositivos(id, token_sufixo, quadras(nome, arenas(nome)))'
+          'id, dispositivo_id, action, payload, status, output, result_meta, created_at, executed_at, dispositivos(id, token_sufixo, quadras(nome, arenas(nome)))'
         )
         .order('created_at', { ascending: false })
         .limit(30);
 
-      if (error && error.code === '42P01') {
+      if (resFleet.error && resFleet.error.code === '42703') {
+        resFleet = await supabaseAdmin
+          .from('totem_commands')
+          .select(
+            'id, dispositivo_id, action, status, output, created_at, executed_at, dispositivos(id, token_sufixo, quadras(nome, arenas(nome)))'
+          )
+          .order('created_at', { ascending: false })
+          .limit(30);
+      }
+
+      if (resFleet.error && resFleet.error.code === '42P01') {
         return jsonAdminNoStore({ commands: [], tabelaAusente: true });
       }
-      if (error) throw error;
+      if (resFleet.error) throw resFleet.error;
 
-      const commands = (data || []).map((row) => ({
+      const commands = (resFleet.data || []).map((row) => ({
         id: row.id,
         dispositivo_id: row.dispositivo_id,
         action: row.action,
+        payload: row.payload || {},
         status: row.status,
         output: row.output,
+        result_meta: row.result_meta || null,
         created_at: row.created_at,
         executed_at: row.executed_at,
         token_sufixo: row.dispositivos?.token_sufixo || null,
@@ -98,19 +180,28 @@ export async function GET(request) {
       return jsonAdminNoStore({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
-    const { data, error } = await supabaseAdmin
+    let resDisp = await supabaseAdmin
       .from('totem_commands')
-      .select('id, action, status, output, created_at, executed_at')
+      .select('id, action, payload, status, output, result_meta, created_at, executed_at')
       .eq('dispositivo_id', dispositivoId)
       .order('created_at', { ascending: false })
-      .limit(20);
+      .limit(25);
 
-    if (error && error.code === '42P01') {
+    if (resDisp.error && resDisp.error.code === '42703') {
+      resDisp = await supabaseAdmin
+        .from('totem_commands')
+        .select('id, action, status, output, created_at, executed_at')
+        .eq('dispositivo_id', dispositivoId)
+        .order('created_at', { ascending: false })
+        .limit(25);
+    }
+
+    if (resDisp.error && resDisp.error.code === '42P01') {
       return jsonAdminNoStore({ commands: [], tabelaAusente: true });
     }
-    if (error) throw error;
+    if (resDisp.error) throw resDisp.error;
 
-    return jsonAdminNoStore({ commands: data || [], tabelaAusente: false });
+    return jsonAdminNoStore({ commands: resDisp.data || [], tabelaAusente: false });
   } catch (err) {
     console.error('Erro em GET /api/admin/dispositivos/commands:', err);
     return jsonAdminNoStore({ error: 'Falha ao consultar comandos remotos.' }, { status: 500 });
@@ -150,6 +241,14 @@ export async function POST(request) {
 
     if (!ALLOWED_ACTIONS.has(action)) {
       return jsonAdminNoStore({ error: 'Ação não permitida.' }, { status: 400 });
+    }
+
+    const { payload: cmdPayload, error: payloadError } = validarESanitizarPayload(
+      action,
+      body?.payload
+    );
+    if (payloadError) {
+      return jsonAdminNoStore({ error: payloadError }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
@@ -304,6 +403,7 @@ export async function POST(request) {
         .map((d) => ({
           dispositivo_id: d.id,
           action,
+          payload: cmdPayload,
           status: 'pending',
           created_by: user?.id || null,
         }));
@@ -321,10 +421,20 @@ export async function POST(request) {
         });
       }
 
-      const { data: inseridos, error: errIns } = await supabaseAdmin
+      let resIns = await supabaseAdmin
         .from('totem_commands')
         .insert(paraInserir)
-        .select('id, dispositivo_id, action, status, output, created_at, executed_at');
+        .select('id, dispositivo_id, action, payload, status, output, result_meta, created_at, executed_at');
+
+      if (resIns.error && resIns.error.code === '42703') {
+        const semPayload = paraInserir.map(({ payload: _ignored, ...rest }) => rest);
+        resIns = await supabaseAdmin
+          .from('totem_commands')
+          .insert(semPayload)
+          .select('id, dispositivo_id, action, status, output, created_at, executed_at');
+      }
+
+      const { data: inseridos, error: errIns } = resIns;
 
       if (errIns && errIns.code === '42P01') {
         return jsonAdminNoStore(
@@ -333,6 +443,11 @@ export async function POST(request) {
         );
       }
       if (errIns) throw errIns;
+
+      await ativarFastPollDispositivos(
+        supabaseAdmin,
+        (inseridos || []).map((r) => r.dispositivo_id)
+      );
 
       await registrarAuditoriaAdmin(supabaseAdmin, {
         actor: user,
@@ -368,18 +483,36 @@ export async function POST(request) {
       return jsonAdminNoStore({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
-    const { data, error } = await supabaseAdmin
+    let resInd = await supabaseAdmin
       .from('totem_commands')
       .insert([
         {
           dispositivo_id: dispositivoId,
           action,
+          payload: cmdPayload,
           status: 'pending',
           created_by: user?.id || null,
         },
       ])
-      .select('id, action, status, output, created_at, executed_at')
+      .select('id, action, payload, status, output, result_meta, created_at, executed_at')
       .single();
+
+    if (resInd.error && resInd.error.code === '42703') {
+      resInd = await supabaseAdmin
+        .from('totem_commands')
+        .insert([
+          {
+            dispositivo_id: dispositivoId,
+            action,
+            status: 'pending',
+            created_by: user?.id || null,
+          },
+        ])
+        .select('id, action, status, output, created_at, executed_at')
+        .single();
+    }
+
+    const { data, error } = resInd;
 
     if (error && error.code === '42P01') {
       return jsonAdminNoStore(
@@ -389,17 +522,86 @@ export async function POST(request) {
     }
     if (error) throw error;
 
+    await ativarFastPollDispositivos(supabaseAdmin, [dispositivoId]);
+
     await registrarAuditoriaAdmin(supabaseAdmin, {
       actor: user,
       action: `totem.${action}`,
       targetType: 'dispositivo',
       targetId: dispositivoId,
-      metadata: { command_id: data?.id || null },
+      metadata: { command_id: data?.id || null, payload: cmdPayload },
     });
 
     return jsonAdminNoStore({ command: data }, { status: 201 });
   } catch (err) {
     console.error('Erro em POST /api/admin/dispositivos/commands:', err);
     return jsonAdminNoStore({ error: 'Falha ao enfileirar comando remoto.' }, { status: 500 });
+  }
+}
+
+/**
+ * PATCH /api/admin/dispositivos/commands
+ * - { mode: 'fast_poll', dispositivo_id } -> ativa janela de 120s em modo tempo real (~2.5s)
+ * - { mode: 'cancel', command_id } -> cancela comando ainda em status pending
+ */
+export async function PATCH(request) {
+  const originError = validarOrigemMutacaoAdmin(request);
+  if (originError) return originError;
+
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
+  if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_disp_cmd_patch',
+    identificador: user.id,
+    limite: 40,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return jsonAdminNoStore(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
+
+  try {
+    const body = await request.json().catch(() => null);
+    const mode = typeof body?.mode === 'string' ? body.mode.trim() : '';
+    const supabaseAdmin = getSupabaseAdmin();
+
+    if (mode === 'fast_poll') {
+      const dispositivoId = body?.dispositivo_id || '';
+      if (!isValidUuid(dispositivoId)) {
+        return jsonAdminNoStore({ error: 'ID do dispositivo inválido.' }, { status: 400 });
+      }
+      await ativarFastPollDispositivos(supabaseAdmin, [dispositivoId]);
+      return jsonAdminNoStore({ ok: true, fast_poll_seconds: Math.round(FAST_POLL_WINDOW_MS / 1000) });
+    }
+
+    if (mode === 'cancel') {
+      const commandId = body?.command_id || '';
+      if (!isValidUuid(commandId)) {
+        return jsonAdminNoStore({ error: 'ID do comando inválido.' }, { status: 400 });
+      }
+      const { data, error } = await supabaseAdmin
+        .from('totem_commands')
+        .update({
+          status: 'cancelled',
+          output: 'Cancelado manualmente pelo operador no NOC.',
+          executed_at: new Date().toISOString(),
+        })
+        .eq('id', commandId)
+        .eq('status', 'pending')
+        .select('id, status')
+        .maybeSingle();
+
+      if (error) throw error;
+      return jsonAdminNoStore({ ok: true, command: data });
+    }
+
+    return jsonAdminNoStore({ error: 'Modo inválido.' }, { status: 400 });
+  } catch (err) {
+    console.error('Erro em PATCH /api/admin/dispositivos/commands:', err);
+    return jsonAdminNoStore({ error: 'Falha ao atualizar comando.' }, { status: 500 });
   }
 }

@@ -75,6 +75,7 @@ function sanitizarDispositivoNoc(disp) {
     host_id: disp.host_id || null,
     canal_indice: disp.canal_indice ?? null,
     gpio_pin: disp.gpio_pin ?? null,
+    telemetria: disp.telemetria && typeof disp.telemetria === 'object' ? disp.telemetria : null,
     criado_em: disp.criado_em,
   };
 }
@@ -190,10 +191,20 @@ async function buscarQuadrasPorArenas(supabaseAdmin, arenaIds) {
   let res = await supabaseAdmin
     .from('quadras')
     .select(
-      'id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, daemon_version, daemon_sha256, host_id, canal_indice, gpio_pin, criado_em)'
+      'id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, daemon_version, daemon_sha256, host_id, canal_indice, gpio_pin, telemetria, criado_em)'
     )
     .in('arena_id', arenaIds)
     .order('nome', { ascending: true });
+
+  if (res.error && res.error.code === '42703') {
+    res = await supabaseAdmin
+      .from('quadras')
+      .select(
+        'id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, daemon_version, daemon_sha256, host_id, canal_indice, gpio_pin, criado_em)'
+      )
+      .in('arena_id', arenaIds)
+      .order('nome', { ascending: true });
+  }
 
   if (res.error && res.error.code === '42703') {
     res = await supabaseAdmin

@@ -136,6 +136,7 @@ export default function NocShellClient() {
   // Modal Logs / Terminal
   const [dispLogs, setDispLogs] = useState(null);
   const [abaLogsInicial, setAbaLogsInicial] = useState('logs');
+  const [comandoInicialTerminal, setComandoInicialTerminal] = useState(null);
   const [logsTotem, setLogsTotem] = useState([]);
   const [carregandoLogs, setCarregandoLogs] = useState(false);
   const [avisoLogs, setAvisoLogs] = useState('');
@@ -596,8 +597,9 @@ export default function NocShellClient() {
   };
 
   // 6. Logs / Terminal Remoto
-  const abrirLogsDispositivo = async (disp, quadraNome, aba = 'logs') => {
+  const abrirLogsDispositivo = async (disp, quadraNome, aba = 'logs', comandoInicial = null) => {
     setAbaLogsInicial(aba);
+    setComandoInicialTerminal(comandoInicial);
     setDispLogs({ ...disp, quadraNome });
     setCarregandoLogs(true);
     setAvisoLogs('');
@@ -885,7 +887,9 @@ export default function NocShellClient() {
                   onAbrirPareamentoArena={(aId, qId) => abrirModalPareamento(aId, qId)}
                   onGerenciarToken={handleGerenciarTokenDisp}
                   onAbrirLogs={(disp, qNome) => abrirLogsDispositivo(disp, qNome, 'logs')}
-                  onAbrirTerminal={(disp, qNome) => abrirLogsDispositivo(disp, qNome, 'terminal')}
+                  onAbrirTerminal={(disp, qNome, cmdInicial = null) =>
+                    abrirLogsDispositivo(disp, qNome, 'terminal', cmdInicial)
+                  }
                   onEditarRtsp={(disp) => {
                     setDispEditando(disp);
                     setEditCameraUrl('');
@@ -967,7 +971,12 @@ export default function NocShellClient() {
       <NocLogsModal
         dispLogs={dispLogs}
         abaInicial={abaLogsInicial}
-        onClose={() => setDispLogs(null)}
+        comandoInicial={comandoInicialTerminal}
+        onConsumirComandoInicial={() => setComandoInicialTerminal(null)}
+        onClose={() => {
+          setDispLogs(null);
+          setComandoInicialTerminal(null);
+        }}
         logs={logsTotem}
         carregando={carregandoLogs}
         aviso={avisoLogs}

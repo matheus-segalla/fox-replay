@@ -345,15 +345,46 @@ export default function NocArenaRow({
                       {grupo.quadras.length} canais compartilhando este host
                     </span>
                   </div>
-                  <span
-                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
-                      grupo.alertas > 0
-                        ? 'bg-red-500/10 text-red-300 border-red-500/30'
-                        : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
-                    }`}
-                  >
-                    {grupo.online}/{grupo.quadras.length} Online
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {grupo.quadras[0]?.dispositivos?.[0] && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAbrirTerminal(
+                              grupo.quadras[0].dispositivos[0],
+                              `Host ${formatarHostCurto(grupo.hostId)}`,
+                              { action: 'self_heal', payload: {} }
+                            )
+                          }
+                          className="text-[10px] font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                        >
+                          ⚡ Auto-Fix
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAbrirTerminal(
+                              grupo.quadras[0].dispositivos[0],
+                              `Host ${formatarHostCurto(grupo.hostId)}`
+                            )
+                          }
+                          className="text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                        >
+                          Terminal Pi
+                        </button>
+                      </>
+                    )}
+                    <span
+                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md border ${
+                        grupo.alertas > 0
+                          ? 'bg-red-500/10 text-red-300 border-red-500/30'
+                          : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                      }`}
+                    >
+                      {grupo.online}/{grupo.quadras.length} Online
+                    </span>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">

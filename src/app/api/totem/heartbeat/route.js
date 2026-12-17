@@ -7,6 +7,88 @@ import { isValidUuid } from '@/lib/validators';
 const NIVEIS_VALIDOS = new Set(['error', 'warn', 'info']);
 const CATEGORIAS_VALIDAS = new Set(['camera', 'upload', 'serial', 'heartbeat', 'sistema']);
 const MAX_DETALHES_BYTES = 4096;
+const MAX_TELEMETRIA_BYTES = 4096;
+const MAX_RESULT_META_BYTES = 190_000;
+
+const TELEMETRIA_KEYS = new Set([
+  'cpu_temp_c',
+  'throttled_hex',
+  'undervoltage_now',
+  'undervoltage_past',
+  'ram_used_pct',
+  'shm_used_pct',
+  'disk_used_pct',
+  'uptime_sec',
+  'net_iface',
+  'eth_carrier',
+  'eth_speed_mbps',
+  'ip_local',
+  'gateway_ip',
+  'clock_synced',
+  'arduino_connected',
+  'syshelper_ready',
+]);
+
+function sanitizarTelemetria(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const limpo = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!TELEMETRIA_KEYS.has(k)) continue;
+    if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) {
+      limpo[k] = v;
+    } else if (typeof v === 'string') {
+      limpo[k] = v.trim().slice(0, 64);
+    }
+  }
+  if (Object.keys(limpo).length === 0) return null;
+  try {
+    const s = JSON.stringify(limpo);
+    if (Buffer.byteLength(s, 'utf8') > MAX_TELEMETRIA_BYTES) return null;
+    return limpo;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizarResultMeta(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const limpo = {};
+  if (typeof raw.snapshot_b64 === 'string' && /^[A-Za-z0-9+/=\r\n]+$/.test(raw.snapshot_b64)) {
+    if (raw.snapshot_b64.length <= 160_000) {
+      limpo.snapshot_b64 = raw.snapshot_b64.replace(/\s+/g, '');
+      limpo.mime = 'image/jpeg';
+    }
+  }
+  if (typeof raw.replay_id === 'string' && isValidUuid(raw.replay_id)) {
+    limpo.replay_id = raw.replay_id.trim();
+  }
+  if (typeof raw.url_jogada === 'string' && /^https?:\/\//i.test(raw.url_jogada)) {
+    limpo.url_jogada = raw.url_jogada.slice(0, 300);
+  }
+  if (Array.isArray(raw.autofix_steps)) {
+    limpo.autofix_steps = raw.autofix_steps.slice(0, 12).map((s) => ({
+      step: String(s?.step || '').slice(0, 80),
+      ok: Boolean(s?.ok),
+      detail: String(s?.detail || '').slice(0, 240),
+    }));
+    limpo.all_ok = Boolean(raw.all_ok);
+  }
+  if (Array.isArray(raw.cameras_found)) {
+    limpo.cameras_found = raw.cameras_found.slice(0, 32).map((c) => ({
+      ip: String(c?.ip || '').slice(0, 45),
+      port: Number(c?.port) || 554,
+      latency_ms: Number(c?.latency_ms) || 0,
+    }));
+  }
+  if (Object.keys(limpo).length === 0) return null;
+  try {
+    const s = JSON.stringify(limpo);
+    if (Buffer.byteLength(s, 'utf8') > MAX_RESULT_META_BYTES) return null;
+    return limpo;
+  } catch {
+    return null;
+  }
+}
 
 function limitarDetalhesEvento(detalhes) {
   if (!detalhes || typeof detalhes !== 'object') return null;
@@ -43,7 +125,7 @@ export async function POST(request) {
     const rl = await verificarRateLimit(request, {
       chave: 'totem_heartbeat_post',
       identificador: dispositivo.id,
-      limite: 15,
+      limite: 45,
       janelaMs: 60_000,
     });
     if (!rl.permitido) {
@@ -84,6 +166,7 @@ export async function POST(request) {
 
     const canalIndice = parseInteiroFaixa(body?.canal_indice, 1, 8);
     const gpioPin = parseInteiroFaixa(body?.gpio_pin, 2, 27);
+    const telemetria = sanitizarTelemetria(body?.telemetry);
 
     const eventosBrutos = Array.isArray(body?.eventos) ? body.eventos.slice(0, 20) : [];
     const eventosValidos = eventosBrutos
@@ -125,6 +208,9 @@ export async function POST(request) {
     if (gpioPin !== null) {
       payloadUpdate.gpio_pin = gpioPin;
     }
+    if (telemetria) {
+      payloadUpdate.telemetria = telemetria;
+    }
 
     if (ultimoErroEvento) {
       payloadUpdate.ultimo_erro = `[${ultimoErroEvento.categoria.toUpperCase()}] ${ultimoErroEvento.mensagem}`;
@@ -140,10 +226,22 @@ export async function POST(request) {
       .update(payloadUpdate)
       .eq('id', dispositivo.id);
 
+    // Fallback seguro caso a coluna V21 (`telemetria`) ainda não exista
+    if (error && error.code === '42703' && telemetria) {
+      const semTel = { ...payloadUpdate };
+      delete semTel.telemetria;
+      const fallbackTel = await supabaseAdmin
+        .from('dispositivos')
+        .update(semTel)
+        .eq('id', dispositivo.id);
+      error = fallbackTel.error;
+    }
+
     // Fallback seguro caso as colunas V16 (`host_id`/`canal_indice`/`gpio_pin`) ainda não existam
     const temMetadadosHost = Boolean(hostId) || canalIndice !== null || gpioPin !== null;
     if (error && error.code === '42703' && temMetadadosHost) {
       const semHost = { ...payloadUpdate };
+      delete semHost.telemetria;
       delete semHost.host_id;
       delete semHost.canal_indice;
       delete semHost.gpio_pin;
@@ -157,6 +255,7 @@ export async function POST(request) {
     // Fallback seguro caso as colunas V15 (`daemon_version`/`daemon_sha256`) ainda não existam
     if (error && error.code === '42703' && (daemonVersion || daemonSha256)) {
       const semOta = { ...payloadUpdate };
+      delete semOta.telemetria;
       delete semOta.host_id;
       delete semOta.canal_indice;
       delete semOta.gpio_pin;
@@ -198,16 +297,31 @@ export async function POST(request) {
     if (cmdRes && isValidUuid(cmdRes.id)) {
       const statusFinal = cmdRes.status === 'failed' ? 'failed' : 'completed';
       const outputTexto = typeof cmdRes.output === 'string' ? cmdRes.output.slice(0, 8000) : '';
+      const resultMeta = sanitizarResultMeta(cmdRes.meta);
       try {
-        const { error: errCmdRes } = await supabaseAdmin
+        const updateCmd = {
+          status: statusFinal,
+          output: outputTexto,
+          executed_at: new Date().toISOString(),
+        };
+        if (resultMeta) {
+          updateCmd.result_meta = resultMeta;
+        }
+        let { error: errCmdRes } = await supabaseAdmin
           .from('totem_commands')
-          .update({
-            status: statusFinal,
-            output: outputTexto,
-            executed_at: new Date().toISOString(),
-          })
+          .update(updateCmd)
           .eq('id', cmdRes.id.trim())
           .eq('dispositivo_id', dispositivo.id);
+
+        if (errCmdRes && errCmdRes.code === '42703' && resultMeta) {
+          delete updateCmd.result_meta;
+          const retryRes = await supabaseAdmin
+            .from('totem_commands')
+            .update(updateCmd)
+            .eq('id', cmdRes.id.trim())
+            .eq('dispositivo_id', dispositivo.id);
+          errCmdRes = retryRes.error;
+        }
         if (errCmdRes && errCmdRes.code !== '42P01') {
           console.error('Erro ao salvar resultado de comando remoto:', errCmdRes);
         }
@@ -216,13 +330,20 @@ export async function POST(request) {
       }
     }
 
-    // Busca próximo comando pendente (janela de 15 min) para o totem executar
+    // Expira comandos presos > 15 min e busca próximo comando pendente para o totem executar
     let pendingCommand = null;
     try {
       const limiteExpiracao = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-      const { data: cmdPendente, error: errCmd } = await supabaseAdmin
+      await supabaseAdmin
         .from('totem_commands')
-        .select('id, action')
+        .update({ status: 'expired' })
+        .eq('dispositivo_id', dispositivo.id)
+        .in('status', ['pending', 'running'])
+        .lt('created_at', limiteExpiracao);
+
+      let resCmd = await supabaseAdmin
+        .from('totem_commands')
+        .select('id, action, payload')
         .eq('dispositivo_id', dispositivo.id)
         .eq('status', 'pending')
         .gte('created_at', limiteExpiracao)
@@ -230,14 +351,34 @@ export async function POST(request) {
         .limit(1)
         .maybeSingle();
 
-      if (!errCmd && cmdPendente) {
+      if (resCmd.error && resCmd.error.code === '42703') {
+        resCmd = await supabaseAdmin
+          .from('totem_commands')
+          .select('id, action')
+          .eq('dispositivo_id', dispositivo.id)
+          .eq('status', 'pending')
+          .gte('created_at', limiteExpiracao)
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+      }
+
+      const cmdPendente = resCmd.data;
+      if (!resCmd.error && cmdPendente) {
         const { error: errClaimCmd } = await supabaseAdmin
           .from('totem_commands')
           .update({ status: 'running' })
           .eq('id', cmdPendente.id)
           .eq('status', 'pending');
         if (!errClaimCmd) {
-          pendingCommand = { id: cmdPendente.id, action: cmdPendente.action };
+          pendingCommand = {
+            id: cmdPendente.id,
+            action: cmdPendente.action,
+            payload:
+              cmdPendente.payload && typeof cmdPendente.payload === 'object'
+                ? cmdPendente.payload
+                : {},
+          };
         } else {
           console.error('Erro ao marcar comando remoto como running:', errClaimCmd);
         }
@@ -246,11 +387,27 @@ export async function POST(request) {
       console.error('Exceção ao consultar comandos remotos pendentes:', err);
     }
 
+    // Consulta janela de Fast-Poll ativa (se migração 021 aplicada)
+    let fastPollUntil = null;
+    try {
+      const { data: fpRow, error: fpErr } = await supabaseAdmin
+        .from('dispositivos')
+        .select('fast_poll_until')
+        .eq('id', dispositivo.id)
+        .maybeSingle();
+      if (!fpErr && fpRow?.fast_poll_until && Date.parse(fpRow.fast_poll_until) > Date.now()) {
+        fastPollUntil = fpRow.fast_poll_until;
+      }
+    } catch {
+      // Ignora se coluna fast_poll_until ainda não existir
+    }
+
     return NextResponse.json({
       ok: true,
       arena_ativa: dispositivo.arena_ativa,
       camera_url: dispositivo.camera_url || null,
       pending_command: pendingCommand,
+      fast_poll_until: fastPollUntil,
     });
   } catch (err) {
     console.error('Erro em POST /api/totem/heartbeat:', err);
