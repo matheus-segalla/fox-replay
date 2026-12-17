@@ -39,6 +39,16 @@ if (isProd) {
 
 const cspHeader = cspDirectives.join('; ');
 
+const localPatterns = [
+  {
+    pathname: '/images/**',
+  },
+  {
+    pathname: '/**',
+    search: '',
+  },
+];
+
 const remotePatterns = [
   {
     protocol: 'https',
@@ -66,6 +76,7 @@ const nextConfig = {
   },
   images: {
     formats: ['image/avif', 'image/webp'],
+    localPatterns,
     remotePatterns,
   },
   async headers() {
