@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
 import { createR2SignedGetUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
 import { verificarRateLimit } from '@/lib/rateLimit';
+import { getPlatformBranding } from '@/lib/platformBranding';
 import { isValidUuid } from '@/lib/validators';
 
 /**
@@ -134,7 +135,7 @@ export async function GET(request, context) {
 
     const sbPath = !r2Key ? extrairCaminhoBucketReplays(playbackUrl) : null;
 
-    const [signedPlaybackUrl, bvRes, expRes] = await Promise.all([
+    const [signedPlaybackUrl, bvRes, expRes, platformBranding] = await Promise.all([
       r2Key && isR2Configured()
         ? createR2SignedGetUrl(r2Key, 1800)
         : sbPath
@@ -151,11 +152,22 @@ export async function GET(request, context) {
             .maybeSingle()
         : Promise.resolve({ data: null }),
       qExp.maybeSingle(),
+      getPlatformBranding(supabaseAdmin),
     ]);
 
     playbackUrl = signedPlaybackUrl;
     const brandingVersion = bvRes?.data || null;
-    const exportRow = !expRes?.error && expRes?.data ? expRes.data : null;
+    const bvFoxUrl = brandingVersion?.config?.fox_logo?.url || null;
+    const bvFoxVersion = brandingVersion?.config?.fox_logo?.asset_version || null;
+    const activeCustomFoxUrl = platformBranding?.customVideoLogoUrl || null;
+    const brandingMatchesActiveFoxLogo =
+      !brandingVersion ||
+      (bvFoxUrl === activeCustomFoxUrl &&
+        bvFoxVersion === platformBranding.assetVersion);
+    const exportRow =
+      brandingMatchesActiveFoxLogo && !expRes?.error && expRes?.data
+        ? expRes.data
+        : null;
 
     const arenaObj = replay.quadras?.arenas || null;
     const snap = replay.branding_snapshot || null;
@@ -173,6 +185,7 @@ export async function GET(request, context) {
       nomeArena: brandingVersion?.config?.arena_logo?.name || snap?.arena_nome || arenaObj?.nome || 'Arena Parceira',
       cidadeArena: arenaObj?.cidade || '',
       logoArena: brandingVersion?.config?.arena_logo?.url || snap?.arena_logo_url || arenaObj?.logo_url || null,
+      foxLogoUrl: platformBranding.videoLogoUrl,
       patrocinadores:
         brandingVersion?.config?.sponsors ||
         snap?.patrocinadores ||

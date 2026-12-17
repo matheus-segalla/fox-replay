@@ -24,9 +24,11 @@ Execute no **SQL Editor** do Supabase exatamente nesta ordem:
 16. `016_multi_camera_host_metadata.sql` — Colunas opcionais `host_id`, `canal_indice` e `gpio_pin` + índice parcial `idx_dispositivos_host_id` em `dispositivos` para agrupamento de totens multi-câmera (`MULTI_CAMERA_PI3_PLAN` / `TASK-01`).
 17. `017_noc_scalability_and_audit.sql` — Índices de performance em `dispositivos` e `totem_commands`, tabela `admin_audit_logs` (trilha imutável NOC/LGPD), RPC `admin_buscar_usuarios_por_ids` (elimina N+1 na Auth API) e RPCs `admin_noc_resumo_global` / `admin_noc_listar_arenas` para paginação, filtros e ordenação por criticidade server-side no `/admin`.
 18. `018_fix_noc_listar_arenas_estado_type.sql` — Alinha retorno de colunas textuais (`estado::TEXT`) em `admin_noc_listar_arenas` para compatibilidade estrita com bancos onde `arenas.estado` é `TEXT`.
+19. `019_platform_branding_settings.sql` — Tabela `platform_settings` com RLS restrita para configuração global da logo Fox Replay nos vídeos (preview e download) gerenciada pelo NOC `/admin`.
+20. `020_fix_sha256_native_rpcs.sql` — Substitui `digest(..., 'sha256')` por `sha256(convert_to(..., 'UTF8'))` nativo do PostgreSQL em `vincular_totem_por_codigo` e `validar_totem` (evita erro `42883` com `SET search_path = public`).
 
 ### Ambiente existente em produção
-- Execute **apenas** as migrações incrementais ainda não aplicadas (ex.: `010`..`018`). Todas as migrações são idempotentes.
+- Execute **apenas** as migrações incrementais ainda não aplicadas (ex.: `010`..`020`). Todas as migrações são idempotentes.
 
 ### Scripts administrativos manuais (`../scripts/`)
 - `supabase/scripts/criar_admin.sql` — Criação ou promoção manual de usuário Super Admin (substitua os placeholders antes de rodar).

@@ -1,10 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import ImageUploadField from '@/components/ImageUploadField';
 import { validarUrlHttp } from '@/lib/auth';
 import { isOptimizableImageUrl } from '@/lib/validators';
+
+const DEFAULT_FOX_VIDEO_LOGO = '/images/logo-fox-escudo.png?v=2026-shield-v2';
 
 export default function ArenaSponsorsCard({
   arena,
@@ -15,6 +17,22 @@ export default function ArenaSponsorsCard({
   onSalvar,
   salvando,
 }) {
+  const [foxLogoUrl, setFoxLogoUrl] = useState(DEFAULT_FOX_VIDEO_LOGO);
+
+  useEffect(() => {
+    let ativo = true;
+    fetch('/api/platform/branding')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (ativo && data?.videoLogoUrl) {
+          setFoxLogoUrl(data.videoLogoUrl);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+    };
+  }, []);
   return (
     <div className="glass-card-light rounded-2xl p-6 shadow-sm space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-100 pb-4">
@@ -114,10 +132,15 @@ export default function ArenaSponsorsCard({
             {/* Vídeo Reels Tela Cheia (sem barras pretas) */}
             <div className="absolute inset-x-0 top-[10.6%] h-[10.6%] z-10 px-2.5 flex items-center justify-between pointer-events-none">
               <Image
-                src="/images/logo-fox-escudo.png"
+                src={foxLogoUrl}
                 alt="Fox Replay"
                 width={36}
                 height={36}
+                unoptimized={Boolean(
+                  foxLogoUrl &&
+                  !foxLogoUrl.startsWith('/') &&
+                  !isOptimizableImageUrl(foxLogoUrl)
+                )}
                 className="h-[92%] w-auto aspect-square object-contain drop-shadow"
               />
 

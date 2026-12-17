@@ -9,6 +9,7 @@ import { pruneCacheDir } from './cacheUtils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FOX_LOGO_PATH = path.resolve(__dirname, '../assets/logo-fox-escudo.png');
+const FOX_LOGO_ASSET_VERSION = '2026-shield-v2';
 const CACHE_DIR = path.join(os.tmpdir(), 'fox-replay-image-cache');
 
 const DEFAULT_WIDTH = 1080;
@@ -271,6 +272,10 @@ export async function generateBrandingOverlays(
   const targetHeight = Number.isFinite(height) && height > 0 ? Math.round(height) : DEFAULT_HEIGHT;
   const arenaNome = brandingSnapshot?.arena_nome || 'Arena Parceira';
   const arenaLogoUrl = brandingSnapshot?.arena_logo_url || null;
+  const foxLogoUrl =
+    typeof brandingSnapshot?.fox_logo_url === 'string' && brandingSnapshot.fox_logo_url.trim()
+      ? brandingSnapshot.fox_logo_url.trim()
+      : null;
   const patrocinadores = normalizePatrocinadores(brandingSnapshot?.patrocinadores);
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
@@ -281,6 +286,8 @@ export async function generateBrandingOverlays(
     height: targetHeight,
     arenaNome,
     arenaLogoUrl: arenaLogoUrl || null,
+    foxLogoUrl,
+    foxLogoAssetVersion: FOX_LOGO_ASSET_VERSION,
     patrocinadores,
   });
   const overlayKey = crypto.createHash('sha256').update(canonicalKey).digest('hex');
@@ -302,7 +309,9 @@ export async function generateBrandingOverlays(
   const sy = targetHeight / 1280;
   const s = Math.min(sx, sy);
 
-  const foxRaw = await fs.readFile(FOX_LOGO_PATH).catch(() => null);
+  const foxRaw =
+    (foxLogoUrl ? await fetchImageCached(foxLogoUrl) : null) ||
+    (await fs.readFile(FOX_LOGO_PATH).catch(() => null));
   const foxSize = Math.round(118 * s);
   const foxPng = foxRaw ? await resizeContainPng(foxRaw, foxSize, foxSize) : null;
 

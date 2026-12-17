@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { extractR2Key, isR2Configured } from '@/lib/r2Storage';
 import { ensureArenaBrandingVersion } from '@/lib/brandingService';
+import { getPlatformBranding } from '@/lib/platformBranding';
 import {
   DEFAULT_EXPORT_PROFILE,
   ALLOWED_EXPORT_PROFILES,
@@ -102,6 +103,9 @@ export async function POST(request, context) {
       );
     }
 
+    const platformBranding = await getPlatformBranding(supabaseAdmin);
+    const activeFoxLogoUrl = platformBranding.customVideoLogoUrl || null;
+
     let brandingVersionId = replay.branding_version_id || null;
     const arenaObj = replay.quadras?.arenas || null;
     let overlayKey = null;
@@ -109,14 +113,30 @@ export async function POST(request, context) {
     if (brandingVersionId) {
       const { data: bv } = await supabaseAdmin
         .from('arena_branding_versions')
-        .select('id, overlay_key')
+        .select('id, overlay_key, config')
         .eq('id', brandingVersionId)
         .maybeSingle();
-      overlayKey = bv?.overlay_key || null;
+
+      const bvFoxUrl = bv?.config?.fox_logo?.url || null;
+      const bvFoxVersion = bv?.config?.fox_logo?.asset_version || null;
+      const foxLogoAtualizada =
+        bv &&
+        bvFoxUrl === activeFoxLogoUrl &&
+        bvFoxVersion === platformBranding.assetVersion;
+
+      if (foxLogoAtualizada) {
+        overlayKey = bv.overlay_key || null;
+      } else if (arenaObj) {
+        brandingVersionId = null;
+      } else {
+        overlayKey = bv?.overlay_key || null;
+      }
     }
 
     if (!brandingVersionId && arenaObj) {
-      const bv = await ensureArenaBrandingVersion(supabaseAdmin, arenaObj);
+      const bv = await ensureArenaBrandingVersion(supabaseAdmin, arenaObj, {
+        foxLogoUrl: activeFoxLogoUrl,
+      });
       if (bv) {
         brandingVersionId = bv.id;
         overlayKey = bv.overlay_key;
@@ -127,6 +147,11 @@ export async function POST(request, context) {
       }
     }
 
+    const brandingSnapshotAtualizado = {
+      ...(replay.branding_snapshot || {}),
+      fox_logo_url: activeFoxLogoUrl,
+    };
+
     const result = await enqueueReplayExport({
       supabaseAdmin,
       replayId: replay.id,
@@ -135,7 +160,7 @@ export async function POST(request, context) {
       r2Key,
       brandingVersionId,
       overlayKey,
-      brandingSnapshot: replay.branding_snapshot || {},
+      brandingSnapshot: brandingSnapshotAtualizado,
       exportProfile,
       priority: EXPORT_PRIORITY.MANUAL,
       triggerSource: 'manual',

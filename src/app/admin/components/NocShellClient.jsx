@@ -16,6 +16,7 @@ import NocLgpdSection from './NocLgpdSection';
 import NocEditModals from './NocEditModals';
 import NocLogsModal from './NocLogsModal';
 import NocFleetModal from './NocFleetModal';
+import NocBrandingModal from './NocBrandingModal';
 
 const IconRadio = ({ className = 'w-3.5 h-3.5' }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -95,6 +96,7 @@ export default function NocShellClient() {
 
   // Modais
   const [modalFrota, setModalFrota] = useState(false);
+  const [modalBranding, setModalBranding] = useState(false);
   const [modalLgpd, setModalLgpd] = useState(false);
   const [modalAuditoria, setModalAuditoria] = useState(false);
   const [confirmModal, setConfirmModal] = useState(null);
@@ -725,6 +727,14 @@ export default function NocShellClient() {
             {/* GOVERNANÇA */}
             <button
               type="button"
+              onClick={() => setModalBranding(true)}
+              className="text-xs font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 hover:text-amber-300 px-3 py-2.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+              title="Substituir logo da Fox Replay exibida nos vídeos"
+            >
+              <span>Marca / Logo</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setModalLgpd(true)}
               className="text-xs font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 hover:text-red-300 px-3 py-2.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
             >
@@ -992,6 +1002,13 @@ export default function NocShellClient() {
       />
 
       <NocAuditModal aberto={modalAuditoria} onClose={() => setModalAuditoria(false)} />
+
+      <NocBrandingModal
+        aberto={modalBranding}
+        onClose={() => setModalBranding(false)}
+        onToast={exibirToast}
+        onRequestConfirm={setConfirmModal}
+      />
 
       <NocTokenModal
         tokenInfo={tokenRotacionadoModal}

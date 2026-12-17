@@ -270,6 +270,7 @@ function ConteudoJogada() {
                     nomeArena: payload.nomeArena || 'Arena Parceira',
                     cidadeArena: payload.cidadeArena || '',
                     logoArena: payload.logoArena || null,
+                    foxLogoUrl: payload.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v2',
                     patrocinadores: payload.patrocinadores || [],
                 },
                 exportStatus: payload.exportStatus || null,
@@ -786,10 +787,15 @@ function ConteudoJogada() {
                             style={{ top: `${topLogoPct}%` }}
                         >
                             <Image
-                                src="/images/logo-fox-escudo.png"
+                                src={dados?.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v2'}
                                 alt="Fox Replay"
                                 width={64}
                                 height={64}
+                                unoptimized={Boolean(
+                                    dados?.foxLogoUrl &&
+                                    !dados.foxLogoUrl.startsWith('/') &&
+                                    !isOptimizableImageUrl(dados.foxLogoUrl)
+                                )}
                                 className="h-[92%] w-auto aspect-square object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
                             />
 

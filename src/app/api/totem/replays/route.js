@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { autenticarTotem } from '@/lib/totemAuth';
 import { getR2Config, headR2Object } from '@/lib/r2Storage';
 import { ensureArenaBrandingVersion } from '@/lib/brandingService';
+import { getPlatformBranding } from '@/lib/platformBranding';
 import { enqueueAutoPrerender } from '@/lib/exportQueue';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import {
@@ -167,10 +168,13 @@ export async function POST(request) {
     }
 
     const arenaId = dispositivo.quadras?.arena_id || null;
+    const platformBranding = await getPlatformBranding(supabaseAdmin);
+    const activeFoxLogoUrl = platformBranding.customVideoLogoUrl || null;
 
     let brandingSnapshot = {
       arena_nome: 'Arena Parceira',
       arena_logo_url: null,
+      fox_logo_url: activeFoxLogoUrl,
       patrocinadores: [],
     };
     let brandingVersionId = null;
@@ -187,12 +191,15 @@ export async function POST(request) {
         brandingSnapshot = {
           arena_nome: arenaData.nome || 'Arena Parceira',
           arena_logo_url: arenaData.logo_url || null,
+          fox_logo_url: activeFoxLogoUrl,
           patrocinadores: Array.isArray(arenaData.patrocinadores)
             ? arenaData.patrocinadores.filter((p) => p && p.ativo !== false)
             : [],
         };
 
-        const versionRow = await ensureArenaBrandingVersion(supabaseAdmin, arenaData).catch(
+        const versionRow = await ensureArenaBrandingVersion(supabaseAdmin, arenaData, {
+          foxLogoUrl: activeFoxLogoUrl,
+        }).catch(
           (err) => {
             console.warn('Aviso ao versionar branding da arena:', err?.message || err);
             return null;

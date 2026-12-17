@@ -7,6 +7,7 @@ import { isR2Configured, putR2ObjectBuffer } from './r2Storage';
 const WIDTH = 1080;
 const HEIGHT = 1920;
 const FOX_LOGO_PATH = path.join(process.cwd(), 'public', 'images', 'logo-fox-escudo.png');
+export const DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION = '2026-shield-v2';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/png',
@@ -25,18 +26,23 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
-export function buildArenaBrandingConfig(arena) {
+export function buildArenaBrandingConfig(arena, { foxLogoUrl = null } = {}) {
   const patrocinadores = Array.isArray(arena?.patrocinadores)
     ? arena.patrocinadores
         .filter((p) => p && p.ativo !== false && (p.logo_url || p.nome))
         .map((p) => ({ nome: p.nome || '', logo_url: p.logo_url || null }))
     : [];
 
+  const normalizedFoxLogoUrl =
+    typeof foxLogoUrl === 'string' && foxLogoUrl.trim() ? foxLogoUrl.trim() : null;
+
   return {
     layout: 'vertical_9_16',
     resolution: { width: WIDTH, height: HEIGHT },
     fox_logo: {
       enabled: true,
+      url: normalizedFoxLogoUrl,
+      asset_version: DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION,
       top_pct: 11.5,
       left_px: 36,
       top_px: 220,
@@ -199,7 +205,10 @@ async function resizeContainPng(inputBuffer, maxWidth, maxHeight) {
 }
 
 export async function generateOverlayPng1080x1920(config) {
-  const foxRaw = await fs.readFile(FOX_LOGO_PATH).catch(() => null);
+  const foxCustomUrl = config?.fox_logo?.url || null;
+  const foxRaw =
+    (foxCustomUrl ? await fetchImageBuffer(foxCustomUrl) : null) ||
+    (await fs.readFile(FOX_LOGO_PATH).catch(() => null));
   const foxSize = config?.fox_logo?.size_px || 176;
   const foxPng = foxRaw ? await resizeContainPng(foxRaw, foxSize, foxSize) : null;
 
@@ -253,10 +262,14 @@ export async function generateOverlayPng1080x1920(config) {
  * Garante que exista uma versão imutável em `arena_branding_versions` com overlay PNG 1080x1920 no R2.
  * Reutiliza a versão existente se o config_hash não mudou.
  */
-export async function ensureArenaBrandingVersion(supabaseAdmin, arena) {
+export async function ensureArenaBrandingVersion(
+  supabaseAdmin,
+  arena,
+  { foxLogoUrl = null } = {}
+) {
   if (!arena?.id) return null;
 
-  const config = buildArenaBrandingConfig(arena);
+  const config = buildArenaBrandingConfig(arena, { foxLogoUrl });
   const configHash = crypto.createHash('sha256').update(JSON.stringify(config)).digest('hex');
 
   const { data: existente, error: errExist } = await supabaseAdmin
