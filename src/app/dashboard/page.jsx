@@ -807,13 +807,21 @@ function ConteudoDashboardArena() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleSolicitarExpansao}
-              className="text-xs font-bold text-amber-800 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-4 py-2 rounded-xl transition-all cursor-pointer shrink-0"
-            >
-              Solicitar Expansão / Nova Unidade ↗
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                href="/perfil?acao=senha"
+                className="text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 px-3.5 py-2 rounded-xl transition-all"
+              >
+                Alterar Senha
+              </Link>
+              <button
+                type="button"
+                onClick={handleSolicitarExpansao}
+                className="text-xs font-bold text-amber-800 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-4 py-2 rounded-xl transition-all cursor-pointer"
+              >
+                Solicitar Expansão / Nova Unidade ↗
+              </button>
+            </div>
           </div>
 
           {/* ALERTA DE ARENA PAUSADA (PAUSA SUAVE) */}

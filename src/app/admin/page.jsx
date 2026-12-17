@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
 import { isSuperAdmin } from '../../lib/auth';
@@ -994,6 +995,14 @@ export default function SuperAdminNOCPage() {
               <span className={`w-2 h-2 rounded-full ${autoRefresh ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-600'}`} />
               <span>Auto 30s</span>
             </button>
+            <Link
+              href="/perfil?acao=senha"
+              className="text-xs font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white px-3.5 py-2.5 rounded-xl transition-all flex items-center gap-1.5"
+              title="Alterar senha da conta NOC"
+            >
+              <IconShield className="w-3.5 h-3.5 text-amber-400" />
+              <span>Alterar Senha</span>
+            </Link>
             <button
               type="button"
               disabled={atualizando}

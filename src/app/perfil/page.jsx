@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
+import { isSuperAdmin } from '../../lib/auth';
 import { fetchComToken } from '../../lib/apiClient';
 import { MIN_PASSWORD_LENGTH, validarNovaSenha } from '../../lib/validators';
 import AppHeader from '@/components/AppHeader';
@@ -68,6 +69,13 @@ const IconPlay = ({ className = 'w-5 h-5' }) => (
   </svg>
 );
 
+const IconLock = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M7 11V7a5 5 0 0110 0v4" />
+  </svg>
+);
+
 const ESPORTES = [
   'Beach Tennis',
   'Futevôlei',
@@ -85,10 +93,13 @@ function getIniciais(nome) {
   return (partes[0][0] + partes[1][0]).toUpperCase();
 }
 
-export default function PerfilPage() {
+function ConteudoPerfilPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const acaoUrl = searchParams.get('acao');
 
   const [usuario, setUsuario] = useState(null);
+  const [papelUsuario, setPapelUsuario] = useState('atleta'); // 'super_admin' | 'gestor' | 'atleta'
   const [carregando, setCarregando] = useState(true);
   const [lances, setLances] = useState([]);
   const [toast, setToast] = useState(null);
@@ -97,15 +108,21 @@ export default function PerfilPage() {
   const [buscaTexto, setBuscaTexto] = useState('');
   const [filtroArena, setFiltroArena] = useState('todas');
 
-  // Modal de edição do perfil & senha
+  // Modal de edição do perfil
   const [modalEditarAberto, setModalEditarAberto] = useState(false);
   const [editNome, setEditNome] = useState('');
   const [editEsporte, setEditEsporte] = useState('Beach Tennis');
+  const [salvandoPerfil, setSalvandoPerfil] = useState(false);
+  const [erroPerfil, setErroPerfil] = useState('');
+
+  // Modal dedicado de segurança / alteração de senha
+  const [modalSenhaAberto, setModalSenhaAberto] = useState(false);
   const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
-  const [salvandoPerfil, setSalvandoPerfil] = useState(false);
-  const [erroPerfil, setErroPerfil] = useState('');
+  const [salvandoSenha, setSalvandoSenha] = useState(false);
+  const [erroSenha, setErroSenha] = useState('');
+  const abriuPorUrlRef = useRef(false);
 
   const toastTimerRef = useRef(null);
 
@@ -130,13 +147,25 @@ export default function PerfilPage() {
   }, []);
 
   useEffect(() => {
-    if (!modalEditarAberto) return;
+    if (!modalEditarAberto && !modalSenhaAberto) return;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setModalEditarAberto(false);
+      if (e.key === 'Escape') {
+        setModalEditarAberto(false);
+        setModalSenhaAberto(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modalEditarAberto]);
+  }, [modalEditarAberto, modalSenhaAberto]);
+
+  // Abre modal de senha automaticamente quando acessado via /perfil?acao=senha
+  useEffect(() => {
+    if (acaoUrl === 'senha' && usuario && !abriuPorUrlRef.current) {
+      abriuPorUrlRef.current = true;
+      setErroSenha('');
+      setModalSenhaAberto(true);
+    }
+  }, [acaoUrl, usuario]);
 
   // Carrega usuário autenticado e lances salvos
   useEffect(() => {
@@ -149,6 +178,20 @@ export default function PerfilPage() {
           setUsuario(user);
           setEditNome(user.user_metadata?.nome_completo || '');
           setEditEsporte(user.user_metadata?.esporte_favorito || 'Beach Tennis');
+
+          if (isSuperAdmin(user)) {
+            setPapelUsuario('super_admin');
+          } else {
+            try {
+              const { count } = await supabase
+                .from('arenas')
+                .select('id', { count: 'exact', head: true })
+                .eq('usuario_id', user.id);
+              setPapelUsuario((count || 0) > 0 ? 'gestor' : 'atleta');
+            } catch {
+              setPapelUsuario('atleta');
+            }
+          }
         }
 
         const lancesLocais = JSON.parse(localStorage.getItem('fox_lances_salvos') || '[]');
@@ -232,53 +275,74 @@ export default function PerfilPage() {
       return;
     }
 
-    if (novaSenha) {
-      if (!senhaAtual) {
-        setErroPerfil('Informe sua senha atual para alterar a senha.');
-        return;
-      }
-      const validacaoSenha = validarNovaSenha(novaSenha);
-      if (!validacaoSenha.valido) {
-        setErroPerfil(validacaoSenha.erro);
-        return;
-      }
-      if (novaSenha !== confirmarSenha) {
-        setErroPerfil('As senhas digitadas não conferem.');
-        return;
-      }
-    }
-
     setSalvandoPerfil(true);
     try {
-      if (novaSenha) {
-        await fetchComToken('/api/auth/change-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ senhaAtual, novaSenha }),
-        });
-      }
+      const metadadosAtualizados = {
+        ...usuario.user_metadata,
+        nome_completo: editNome.trim(),
+        ...(papelUsuario === 'atleta' ? { esporte_favorito: editEsporte } : {}),
+      };
 
       const { data, error } = await supabase.auth.updateUser({
-        data: {
-          ...usuario.user_metadata,
-          nome_completo: editNome.trim(),
-          esporte_favorito: editEsporte,
-        },
+        data: metadadosAtualizados,
       });
       if (error) throw error;
 
       if (data?.user) {
         setUsuario(data.user);
       }
-      setSenhaAtual('');
-      setNovaSenha('');
-      setConfirmarSenha('');
       setModalEditarAberto(false);
-      exibirToast(novaSenha ? 'Perfil e senha atualizados com sucesso!' : 'Perfil atualizado com sucesso!');
+      exibirToast('Perfil atualizado com sucesso!');
     } catch (err) {
       setErroPerfil(err.message || 'Não foi possível atualizar seu perfil agora.');
     } finally {
       setSalvandoPerfil(false);
+    }
+  };
+
+  const handleAlterarSenha = async (e) => {
+    e.preventDefault();
+    if (!usuario) return;
+    setErroSenha('');
+
+    if (!senhaAtual) {
+      setErroSenha('Informe sua senha atual para confirmar a alteração.');
+      return;
+    }
+
+    const validacaoSenha = validarNovaSenha(novaSenha);
+    if (!validacaoSenha.valido) {
+      setErroSenha(validacaoSenha.erro);
+      return;
+    }
+
+    if (novaSenha !== confirmarSenha) {
+      setErroSenha('As senhas digitadas não conferem.');
+      return;
+    }
+
+    if (novaSenha === senhaAtual) {
+      setErroSenha('A nova senha deve ser diferente da senha atual.');
+      return;
+    }
+
+    setSalvandoSenha(true);
+    try {
+      await fetchComToken('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senhaAtual, novaSenha }),
+      });
+
+      setSenhaAtual('');
+      setNovaSenha('');
+      setConfirmarSenha('');
+      setModalSenhaAberto(false);
+      exibirToast('Senha alterada com sucesso!');
+    } catch (err) {
+      setErroSenha(err.message || 'Não foi possível alterar sua senha agora.');
+    } finally {
+      setSalvandoSenha(false);
     }
   };
 
@@ -328,6 +392,22 @@ export default function PerfilPage() {
     (usuario?.email ? usuario.email.split('@')[0] : 'Atleta Convidado');
   const esporteExibicao = usuario?.user_metadata?.esporte_favorito || 'Beach Tennis';
 
+  const papelBadge =
+    papelUsuario === 'super_admin'
+      ? {
+          label: 'Super Admin / NOC',
+          className: 'bg-zinc-900 text-amber-400 border-zinc-800',
+        }
+      : papelUsuario === 'gestor'
+      ? {
+          label: 'Gestor de Arena',
+          className: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20',
+        }
+      : {
+          label: 'Atleta',
+          className: 'bg-amber-500/10 text-amber-700 border-amber-500/20',
+        };
+
   return (
     <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans flex flex-col justify-between relative selection:bg-amber-500 selection:text-white safe-pb">
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#e4e4e7_1px,transparent_1px),linear-gradient(to_bottom,#e4e4e7_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-60 pointer-events-none" />
@@ -362,24 +442,43 @@ export default function PerfilPage() {
                 <h1 className="text-lg sm:text-xl font-black text-zinc-900 uppercase">
                   {nomeExibicao}
                 </h1>
-                <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 text-amber-700 border border-amber-500/20 px-2 py-0.5 rounded-full">
-                  Atleta
+                <span
+                  className={`text-[10px] font-bold uppercase tracking-wider border px-2 py-0.5 rounded-full ${papelBadge.className}`}
+                >
+                  {papelBadge.label}
                 </span>
               </div>
               <p className="text-xs text-zinc-500 font-medium">
-                {usuario?.email || 'Navegação local neste aparelho'} &bull; {esporteExibicao}
+                {usuario?.email || 'Navegação local neste aparelho'}
+                {papelUsuario === 'atleta' ? ` • ${esporteExibicao}` : ''}
               </p>
               {usuario && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErroPerfil('');
-                    setModalEditarAberto(true);
-                  }}
-                  className="text-[11px] font-bold text-amber-700 hover:text-amber-800 underline pt-0.5 cursor-pointer"
-                >
-                  Editar perfil e senha
-                </button>
+                <div className="flex items-center gap-2 flex-wrap pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErroPerfil('');
+                      setModalEditarAberto(true);
+                    }}
+                    className="text-[11px] font-bold text-zinc-700 hover:text-zinc-950 bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
+                  >
+                    Editar perfil
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErroSenha('');
+                      setSenhaAtual('');
+                      setNovaSenha('');
+                      setConfirmarSenha('');
+                      setModalSenhaAberto(true);
+                    }}
+                    className="text-[11px] font-bold text-amber-800 hover:text-amber-950 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <IconLock className="w-3 h-3" />
+                    <span>Alterar senha</span>
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -604,7 +703,7 @@ export default function PerfilPage() {
         </div>
       </main>
 
-      {/* MODAL DE EDIÇÃO DE PERFIL E SENHA */}
+      {/* MODAL DE EDIÇÃO DE PERFIL */}
       {modalEditarAberto && usuario && (
         <div
           className="fixed inset-0 bg-zinc-950/45 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
@@ -616,7 +715,7 @@ export default function PerfilPage() {
           >
             <div className="flex justify-between items-center border-b border-zinc-100 pb-3">
               <h3 className="text-sm font-black uppercase tracking-wider text-zinc-900">
-                Editar Perfil e Segurança
+                Editar Perfil
               </h3>
               <button
                 type="button"
@@ -649,56 +748,20 @@ export default function PerfilPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
-                  Esporte Principal
-                </label>
-                <CustomSelect
-                  theme="light"
-                  value={editEsporte}
-                  onChange={(val) => setEditEsporte(val)}
-                  ariaLabel="Esporte Principal"
-                  options={ESPORTES.map((esp) => ({ value: esp, label: esp }))}
-                />
-              </div>
-
-              <div className="pt-3 border-t border-zinc-100 space-y-3">
-                <span className="block text-[10px] font-bold uppercase text-zinc-400 tracking-wider">
-                  Alterar Senha (Opcional)
-                </span>
-                <input
-                  type="password"
-                  minLength={MIN_PASSWORD_LENGTH}
-                  autoComplete="new-password"
-                  value={novaSenha}
-                  onChange={(e) => setNovaSenha(e.target.value)}
-                  placeholder={`Nova senha (mín. ${MIN_PASSWORD_LENGTH} caracteres)`}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
-                />
-                {novaSenha && (
-                  <>
-                    <input
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      value={senhaAtual}
-                      onChange={(e) => setSenhaAtual(e.target.value)}
-                      placeholder="Senha atual (obrigatória)"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
-                    />
-                    <input
-                      type="password"
-                      required
-                      minLength={MIN_PASSWORD_LENGTH}
-                      autoComplete="new-password"
-                      value={confirmarSenha}
-                      onChange={(e) => setConfirmarSenha(e.target.value)}
-                      placeholder="Confirme a nova senha"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
-                    />
-                  </>
-                )}
-              </div>
+              {papelUsuario === 'atleta' && (
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
+                    Esporte Principal
+                  </label>
+                  <CustomSelect
+                    theme="light"
+                    value={editEsporte}
+                    onChange={(val) => setEditEsporte(val)}
+                    ariaLabel="Esporte Principal"
+                    options={ESPORTES.map((esp) => ({ value: esp, label: esp }))}
+                  />
+                </div>
+              )}
 
               <button
                 type="submit"
@@ -712,6 +775,99 @@ export default function PerfilPage() {
         </div>
       )}
 
+      {/* MODAL DEDICADO DE SEGURANÇA / ALTERAR SENHA */}
+      {modalSenhaAberto && usuario && (
+        <div
+          className="fixed inset-0 bg-zinc-950/45 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setModalSenhaAberto(false)}
+        >
+          <div
+            className="bg-white border border-zinc-200 rounded-3xl p-6 w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center border-b border-zinc-100 pb-3">
+              <div>
+                <h3 className="text-sm font-black uppercase tracking-wider text-zinc-900">
+                  Alterar Senha
+                </h3>
+                <p className="text-[11px] text-zinc-500 font-medium">{usuario.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalSenhaAberto(false)}
+                aria-label="Fechar modal"
+                className="text-zinc-400 hover:text-zinc-700 w-9 h-9 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-center text-xs active:scale-95 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {erroSenha && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium">
+                {erroSenha}
+              </div>
+            )}
+
+            <form onSubmit={handleAlterarSenha} className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
+                  Senha Atual
+                </label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={senhaAtual}
+                  onChange={(e) => setSenhaAtual(e.target.value)}
+                  placeholder="Digite sua senha atual"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
+                  Nova Senha
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={MIN_PASSWORD_LENGTH}
+                  autoComplete="new-password"
+                  value={novaSenha}
+                  onChange={(e) => setNovaSenha(e.target.value)}
+                  placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
+                  Confirmar Nova Senha
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={MIN_PASSWORD_LENGTH}
+                  autoComplete="new-password"
+                  value={confirmarSenha}
+                  onChange={(e) => setConfirmarSenha(e.target.value)}
+                  placeholder="Repita a nova senha"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={salvandoSenha}
+                className="w-full py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-black text-xs uppercase tracking-wider transition-all shadow-sm disabled:opacity-50 min-h-[44px] cursor-pointer active:scale-95"
+              >
+                {salvandoSenha ? 'Atualizando Senha...' : 'Confirmar Nova Senha'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* FOOTER */}
       <footer className="w-full border-t border-zinc-200 py-5 text-center z-10 bg-white">
         <p className="text-[11px] text-zinc-500 tracking-wider uppercase font-semibold">
@@ -719,5 +875,19 @@ export default function PerfilPage() {
         </p>
       </footer>
     </div>
+  );
+}
+
+export default function PerfilPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-dvh bg-zinc-50 flex items-center justify-center text-xs text-zinc-400">
+          Carregando perfil...
+        </div>
+      }
+    >
+      <ConteudoPerfilPage />
+    </Suspense>
   );
 }
