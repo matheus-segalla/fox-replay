@@ -1,8 +1,13 @@
-import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
-import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import {
+  exigirSuperAdminApi,
+  jsonAdminNoStore,
+  registrarAuditoriaAdmin,
+  validarOrigemMutacaoAdmin,
+} from '@/lib/adminRouteAuth';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { contemRtspMascarada, isValidUuid, mascararUrlRtsp } from '@/lib/validators';
+import { cacheDel } from '@/lib/redisCache';
 
 function validarUrlRtsp(url) {
   if (!url) return true;
@@ -16,6 +21,9 @@ function validarUrlRtsp(url) {
  * Atualiza a URL RTSP (`camera_url`) de um dispositivo/totem vinculado.
  */
 export async function PATCH(request) {
+  const originError = validarOrigemMutacaoAdmin(request);
+  if (originError) return originError;
+
   const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
 
@@ -26,7 +34,7 @@ export async function PATCH(request) {
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -36,18 +44,18 @@ export async function PATCH(request) {
     const body = await request.json().catch(() => null);
     const id = (body?.id || '').trim();
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
     const cameraUrl = typeof body?.camera_url === 'string' ? body.camera_url.trim() || null : null;
     if (cameraUrl && contemRtspMascarada(cameraUrl)) {
-      return NextResponse.json(
+      return jsonAdminNoStore(
         { error: 'Informe a URL RTSP completa com a senha real (não envie credenciais mascaradas).' },
         { status: 400 }
       );
     }
     if (cameraUrl && !validarUrlRtsp(cameraUrl)) {
-      return NextResponse.json(
+      return jsonAdminNoStore(
         { error: 'URL RTSP inválida. Deve iniciar com rtsp:// ou rtsps:// sem espaços ou aspas.' },
         { status: 400 }
       );
@@ -63,10 +71,18 @@ export async function PATCH(request) {
 
     if (error) {
       console.error('Erro Supabase em PATCH /api/admin/dispositivos:', error);
-      return NextResponse.json({ error: 'Falha ao atualizar dispositivo.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'Falha ao atualizar dispositivo.' }, { status: 400 });
     }
 
-    return NextResponse.json({
+    await registrarAuditoriaAdmin(supabaseAdmin, {
+      actor: user,
+      action: 'dispositivo.update_rtsp',
+      targetType: 'dispositivo',
+      targetId: id,
+      metadata: { possui_camera_url: Boolean(cameraUrl) },
+    });
+
+    return jsonAdminNoStore({
       dispositivo: {
         ...data,
         camera_url: mascararUrlRtsp(data.camera_url),
@@ -74,7 +90,7 @@ export async function PATCH(request) {
     });
   } catch (err) {
     console.error('Erro em PATCH /api/admin/dispositivos:', err);
-    return NextResponse.json({ error: 'Erro interno ao atualizar dispositivo.' }, { status: 500 });
+    return jsonAdminNoStore({ error: 'Erro interno ao atualizar dispositivo.' }, { status: 500 });
   }
 }
 
@@ -83,6 +99,9 @@ export async function PATCH(request) {
  * Desvincula um totem (ex.: equipamento com defeito ou substituição em campo).
  */
 export async function DELETE(request) {
+  const originError = validarOrigemMutacaoAdmin(request);
+  if (originError) return originError;
+
   const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
 
@@ -93,7 +112,7 @@ export async function DELETE(request) {
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -103,7 +122,7 @@ export async function DELETE(request) {
     const { searchParams } = new URL(request.url);
     const id = (searchParams.get('id') || '').trim();
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
@@ -111,12 +130,22 @@ export async function DELETE(request) {
 
     if (error) {
       console.error('Erro Supabase em DELETE /api/admin/dispositivos:', error);
-      return NextResponse.json({ error: 'Falha ao desvincular dispositivo.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'Falha ao desvincular dispositivo.' }, { status: 400 });
     }
 
-    return NextResponse.json({ ok: true });
+    await Promise.all([
+      cacheDel('cache:noc:overview:v1'),
+      registrarAuditoriaAdmin(supabaseAdmin, {
+        actor: user,
+        action: 'dispositivo.unlink',
+        targetType: 'dispositivo',
+        targetId: id,
+      }),
+    ]);
+
+    return jsonAdminNoStore({ ok: true });
   } catch (err) {
     console.error('Erro em DELETE /api/admin/dispositivos:', err);
-    return NextResponse.json({ error: 'Erro interno ao desvincular dispositivo.' }, { status: 500 });
+    return jsonAdminNoStore({ error: 'Erro interno ao desvincular dispositivo.' }, { status: 500 });
   }
 }

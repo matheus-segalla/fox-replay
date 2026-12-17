@@ -1,11 +1,17 @@
-import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
-import { autenticarUsuarioApi, extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
+import {
+  autenticarUsuarioApi,
+  extrairCaminhoBucketReplays,
+  jsonAdminNoStore,
+  registrarAuditoriaAdmin,
+  validarOrigemMutacaoAdmin,
+} from '@/lib/adminRouteAuth';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { isSuperAdmin } from '@/lib/auth';
 import { isValidUuid } from '@/lib/validators';
 import { removerArquivosReplays } from '@/lib/mediaCleanup';
 import { createR2SignedGetUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
+import { cacheDel } from '@/lib/redisCache';
 
 async function resolverPlaybackUrlAssinada(supabaseAdmin, replay) {
   const candidata = replay.video_url || replay.raw_video_url || '';
@@ -71,7 +77,7 @@ export async function GET(request, context) {
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -79,7 +85,7 @@ export async function GET(request, context) {
 
   const { replayId } = await context.params;
   if (!isValidUuid(replayId)) {
-    return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
+    return jsonAdminNoStore({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
   try {
@@ -87,17 +93,17 @@ export async function GET(request, context) {
     const { replay, error } = await buscarReplayComDono(supabaseAdmin, replayId);
 
     if (error || !replay) {
-      return NextResponse.json({ error: 'Replay não encontrado.' }, { status: 404 });
+      return jsonAdminNoStore({ error: 'Replay não encontrado.' }, { status: 404 });
     }
 
     const ehDono = replay.quadras?.arenas?.usuario_id === user.id;
     if (!isSuperAdmin(user) && !ehDono) {
-      return NextResponse.json({ error: 'Sem permissão para acessar este replay.' }, { status: 403 });
+      return jsonAdminNoStore({ error: 'Sem permissão para acessar este replay.' }, { status: 403 });
     }
 
     const playbackUrl = await resolverPlaybackUrlAssinada(supabaseAdmin, replay).catch(() => null);
 
-    return NextResponse.json({
+    return jsonAdminNoStore({
       replay: {
         id: replay.id,
         thumbnail_url: replay.thumbnail_url || null,
@@ -111,7 +117,7 @@ export async function GET(request, context) {
     });
   } catch (err) {
     console.error('Erro em GET /api/replays/[replayId]:', err);
-    return NextResponse.json({ error: 'Erro interno ao consultar replay.' }, { status: 500 });
+    return jsonAdminNoStore({ error: 'Erro interno ao consultar replay.' }, { status: 500 });
   }
 }
 
@@ -121,6 +127,9 @@ export async function GET(request, context) {
  * Permitido para o Dono da Arena correspondente ou para o Super Admin (LGPD / Moderação).
  */
 export async function DELETE(request, context) {
+  const originError = validarOrigemMutacaoAdmin(request);
+  if (originError) return originError;
+
   const { user, errorResponse } = await autenticarUsuarioApi(request);
   if (errorResponse) return errorResponse;
 
@@ -131,7 +140,7 @@ export async function DELETE(request, context) {
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -139,7 +148,7 @@ export async function DELETE(request, context) {
 
   const { replayId } = await context.params;
   if (!isValidUuid(replayId)) {
-    return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
+    return jsonAdminNoStore({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
   try {
@@ -147,12 +156,12 @@ export async function DELETE(request, context) {
     const { replay, error } = await buscarReplayComDono(supabaseAdmin, replayId);
 
     if (error || !replay) {
-      return NextResponse.json({ error: 'Replay não encontrado ou já excluído.' }, { status: 404 });
+      return jsonAdminNoStore({ error: 'Replay não encontrado ou já excluído.' }, { status: 404 });
     }
 
     const ehDono = replay.quadras?.arenas?.usuario_id === user.id;
     if (!isSuperAdmin(user) && !ehDono) {
-      return NextResponse.json(
+      return jsonAdminNoStore(
         { error: 'Você não tem permissão para excluir este replay.' },
         { status: 403 }
       );
@@ -175,7 +184,7 @@ export async function DELETE(request, context) {
 
     if (errDelete) {
       console.error('Erro Supabase ao excluir replay:', errDelete);
-      return NextResponse.json({ error: 'Falha ao excluir replay do banco.' }, { status: 500 });
+      return jsonAdminNoStore({ error: 'Falha ao excluir replay do banco.' }, { status: 500 });
     }
 
     const arquivosRemovidos = await removerArquivosReplays({
@@ -184,9 +193,26 @@ export async function DELETE(request, context) {
       keys: [replay.raw_key, ...exportKeys],
     });
 
-    return NextResponse.json({ ok: true, id: replayId, arquivosRemovidos });
+    await Promise.all([
+      cacheDel('cache:noc:replays_count:v1'),
+      isSuperAdmin(user)
+        ? registrarAuditoriaAdmin(supabaseAdmin, {
+            actor: user,
+            action: 'lgpd.delete_replay',
+            targetType: 'replay',
+            targetId: replayId,
+            metadata: {
+              arena: replay.quadras?.arenas?.nome || null,
+              quadra: replay.quadras?.nome || null,
+              arquivos_removidos: arquivosRemovidos,
+            },
+          })
+        : Promise.resolve(),
+    ]);
+
+    return jsonAdminNoStore({ ok: true, id: replayId, arquivosRemovidos });
   } catch (err) {
     console.error('Erro em DELETE /api/replays/[replayId]:', err);
-    return NextResponse.json({ error: 'Erro interno ao excluir replay.' }, { status: 500 });
+    return jsonAdminNoStore({ error: 'Erro interno ao excluir replay.' }, { status: 500 });
   }
 }

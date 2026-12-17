@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchComToken } from '@/lib/apiClient';
+import CustomSelect from '@/components/CustomSelect';
 import { IconX, IconRefresh } from '@/components/icons';
 
 const ACOES_FROTA = [
@@ -25,10 +26,11 @@ const CMD_STATUS_BADGE = {
 export default function NocFleetModal({
   aberto,
   onClose,
-  arenas,
+  arenasOptions,
   latestTotemRelease,
   resumoGlobal,
   onAtualizado,
+  onRequestConfirm,
 }) {
   const [escopo, setEscopo] = useState('outdated'); // 'outdated' | 'all' | 'arena'
   const [arenaId, setArenaId] = useState('');
@@ -55,7 +57,7 @@ export default function NocFleetModal({
     }
   }, []);
 
-  const arenaSelecionada = arenaId || arenas?.[0]?.id || '';
+  const arenaSelecionada = arenaId || arenasOptions?.[0]?.id || '';
 
   useEffect(() => {
     if (!aberto) return;
@@ -122,19 +124,7 @@ export default function NocFleetModal({
     };
   }, [aberto, temEmAndamento, carregarComandosFrota]);
 
-  const dispararLote = async (action, overrideScope = null) => {
-    if (enviandoAcao) return;
-    const scopeUsado = overrideScope || escopo;
-
-    const acoesCriticas = {
-      reboot: 'Reiniciar TODOS os Raspberry Pis selecionados agora?',
-      restart_service: 'Reiniciar o serviço foxreplay em todos os totens selecionados?',
-      clear_offline_queue: 'Apagar a fila de vídeos pendentes em todos os totens selecionados?',
-    };
-    if (acoesCriticas[action] && !window.confirm(acoesCriticas[action])) {
-      return;
-    }
-
+  const executarLote = async (action, scopeUsado) => {
     setEnviandoAcao(action);
     setErroLote(null);
     setMensagemLote(null);
@@ -176,6 +166,51 @@ export default function NocFleetModal({
     } finally {
       setEnviandoAcao(null);
     }
+  };
+
+  const dispararLote = (action, overrideScope = null) => {
+    if (enviandoAcao) return;
+    const scopeUsado = overrideScope || escopo;
+
+    const acoesCriticas = {
+      reboot: {
+        titulo: 'Confirmar Reboot em Lote',
+        descricao:
+          scopeUsado === 'all'
+            ? 'Você está prestes a reiniciar TODOS os Raspberry Pis da frota. A gravação será interrompida temporariamente.'
+            : 'Reiniciar os Raspberry Pis selecionados agora?',
+        confirmLabel: 'Reiniciar Pis',
+        tone: 'danger',
+        confirmWord: scopeUsado === 'all' ? 'REBOOT' : null,
+      },
+      restart_service: {
+        titulo: 'Reiniciar Serviço Fox Replay',
+        descricao: 'Reiniciar o daemon foxreplay nos totens selecionados?',
+        confirmLabel: 'Reiniciar Serviço',
+        tone: 'warning',
+        confirmWord: null,
+      },
+      clear_offline_queue: {
+        titulo: 'Limpar Fila Offline em Lote',
+        descricao:
+          'Os vídeos ainda não enviados que estiverem na fila offline dos totens selecionados serão descartados permanentemente.',
+        confirmLabel: 'Limpar Fila',
+        tone: 'danger',
+        confirmWord: scopeUsado === 'all' ? 'LIMPAR' : null,
+      },
+    };
+
+    if (acoesCriticas[action] && onRequestConfirm) {
+      const cfg = acoesCriticas[action];
+      onRequestConfirm({
+        ...cfg,
+        detalhe: `Escopo: ${scopeUsado} · Somente online: ${onlyOnline ? 'Sim' : 'Não'}`,
+        onConfirm: () => executarLote(action, scopeUsado),
+      });
+      return;
+    }
+
+    executarLote(action, scopeUsado);
   };
 
   if (!aberto) return null;
@@ -289,17 +324,16 @@ export default function NocFleetModal({
           </div>
 
           {escopo === 'arena' && (
-            <select
+            <CustomSelect
+              theme="dark"
               value={arenaSelecionada}
-              onChange={(e) => setArenaId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-amber-500"
-            >
-              {(arenas || []).map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.nome} ({a.cidade}/{a.estado})
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setArenaId(val)}
+              ariaLabel="Selecionar arena para comando em lote"
+              options={(arenasOptions || []).map((a) => ({
+                value: a.id,
+                label: `${a.nome}${a.cidade ? ` (${a.cidade}${a.estado ? `/${a.estado}` : ''})` : ''}`,
+              }))}
+            />
           )}
 
           <div className="flex flex-wrap gap-1.5 pt-1">

@@ -32,6 +32,7 @@ const CMD_STATUS_BADGE = {
 
 export default function NocLogsModal({
   dispLogs,
+  abaInicial = 'logs',
   onClose,
   logs,
   carregando,
@@ -39,14 +40,21 @@ export default function NocLogsModal({
   limpando,
   onRecarregar,
   onLimpar,
+  onRequestConfirm,
 }) {
-  const [abaAtiva, setAbaAtiva] = useState('logs'); // 'logs' | 'terminal'
+  const [abaOverride, setAbaOverride] = useState(null);
+  const abaAtiva = abaOverride || abaInicial;
   const [comandos, setComandos] = useState([]);
   const [carregandoCmds, setCarregandoCmds] = useState(false);
   const [enviandoCmd, setEnviandoCmd] = useState(null);
   const [erroCmd, setErroCmd] = useState(null);
 
   const dispId = dispLogs?.id;
+
+  const handleFechar = () => {
+    setAbaOverride(null);
+    onClose();
+  };
 
   const carregarComandos = useCallback(async ({ signal } = {}) => {
     if (!dispId) return;
@@ -138,16 +146,8 @@ export default function NocLogsModal({
     };
   }, [dispId, abaAtiva, temComandoEmAndamento, carregarComandos]);
 
-  const enviarComando = async (action) => {
-    if (!dispLogs?.id || enviandoCmd) return;
-    if (action === 'reboot' && !window.confirm('Reiniciar este Raspberry Pi agora?')) return;
-    if (
-      action === 'clear_offline_queue' &&
-      !window.confirm('Apagar os vídeos pendentes na fila offline deste totem?')
-    ) {
-      return;
-    }
-
+  const executarComando = async (action) => {
+    if (!dispLogs?.id) return;
     setEnviandoCmd(action);
     setErroCmd(null);
     try {
@@ -167,12 +167,40 @@ export default function NocLogsModal({
     }
   };
 
+  const enviarComando = (action) => {
+    if (!dispLogs?.id || enviandoCmd) return;
+
+    if (action === 'reboot' && onRequestConfirm) {
+      onRequestConfirm({
+        titulo: 'Reiniciar Raspberry Pi',
+        descricao: `Reiniciar agora o totem da quadra "${dispLogs.quadraNome || 'Totem'}"? A gravação será pausada durante o boot.`,
+        confirmLabel: 'Reiniciar Pi',
+        tone: 'danger',
+        onConfirm: () => executarComando(action),
+      });
+      return;
+    }
+
+    if (action === 'clear_offline_queue' && onRequestConfirm) {
+      onRequestConfirm({
+        titulo: 'Limpar Fila Offline',
+        descricao: `Apagar os vídeos pendentes na fila offline da quadra "${dispLogs.quadraNome || 'Totem'}"?`,
+        confirmLabel: 'Limpar Fila',
+        tone: 'warning',
+        onConfirm: () => executarComando(action),
+      });
+      return;
+    }
+
+    executarComando(action);
+  };
+
   if (!dispLogs) return null;
 
   return (
     <div
       className="fixed inset-0 bg-black/80 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-fadeIn"
-      onClick={onClose}
+      onClick={handleFechar}
     >
       <div
         role="dialog"
@@ -187,7 +215,7 @@ export default function NocLogsModal({
               <span className="text-amber-400">{dispLogs.quadraNome || 'Totem'}</span>
             </h3>
             <p className="text-[11px] text-zinc-400 font-mono truncate">
-              Token (...{dispLogs.token_sufixo || dispLogs.token_autenticacao?.slice(-8) || 'n/a'})
+              Token (...{dispLogs.token_sufixo || 'revogado'})
               {' '}&bull; Daemon:{' '}
               <span className="text-emerald-400">
                 {dispLogs.daemon_version ? `v${dispLogs.daemon_version}` : 'pré-OTA'}
@@ -222,7 +250,7 @@ export default function NocLogsModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleFechar}
               aria-label="Fechar modal"
               className="text-zinc-400 hover:text-white w-9 h-9 rounded-xl bg-zinc-800 flex items-center justify-center cursor-pointer active:scale-95"
             >
@@ -235,7 +263,7 @@ export default function NocLogsModal({
         <div className="flex gap-2 mb-3 shrink-0">
           <button
             type="button"
-            onClick={() => setAbaAtiva('logs')}
+            onClick={() => setAbaOverride('logs')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
               abaAtiva === 'logs'
                 ? 'bg-amber-500 text-zinc-950 border-amber-400'
@@ -246,7 +274,7 @@ export default function NocLogsModal({
           </button>
           <button
             type="button"
-            onClick={() => setAbaAtiva('terminal')}
+            onClick={() => setAbaOverride('terminal')}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
               abaAtiva === 'terminal'
                 ? 'bg-amber-500 text-zinc-950 border-amber-400'

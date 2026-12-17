@@ -1,6 +1,10 @@
-import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
-import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import {
+  exigirSuperAdminApi,
+  jsonAdminNoStore,
+  registrarAuditoriaAdmin,
+  validarOrigemMutacaoAdmin,
+} from '@/lib/adminRouteAuth';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { isValidUuid } from '@/lib/validators';
 import { getTotemRelease } from '@/lib/totemRelease';
@@ -47,7 +51,7 @@ export async function GET(request) {
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -70,7 +74,7 @@ export async function GET(request) {
         .limit(30);
 
       if (error && error.code === '42P01') {
-        return NextResponse.json({ commands: [], tabelaAusente: true });
+        return jsonAdminNoStore({ commands: [], tabelaAusente: true });
       }
       if (error) throw error;
 
@@ -87,11 +91,11 @@ export async function GET(request) {
         arena_nome: row.dispositivos?.quadras?.arenas?.nome || 'Arena',
       }));
 
-      return NextResponse.json({ commands, tabelaAusente: false });
+      return jsonAdminNoStore({ commands, tabelaAusente: false });
     }
 
     if (!isValidUuid(dispositivoId)) {
-      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
     const { data, error } = await supabaseAdmin
@@ -102,14 +106,14 @@ export async function GET(request) {
       .limit(20);
 
     if (error && error.code === '42P01') {
-      return NextResponse.json({ commands: [], tabelaAusente: true });
+      return jsonAdminNoStore({ commands: [], tabelaAusente: true });
     }
     if (error) throw error;
 
-    return NextResponse.json({ commands: data || [], tabelaAusente: false });
+    return jsonAdminNoStore({ commands: data || [], tabelaAusente: false });
   } catch (err) {
     console.error('Erro em GET /api/admin/dispositivos/commands:', err);
-    return NextResponse.json({ error: 'Falha ao consultar comandos remotos.' }, { status: 500 });
+    return jsonAdminNoStore({ error: 'Falha ao consultar comandos remotos.' }, { status: 500 });
   }
 }
 
@@ -120,6 +124,9 @@ export async function GET(request) {
  * - Em lote (frota/arena/desatualizados): { scope: 'all'|'outdated'|'arena', action, arena_id?, only_online? }
  */
 export async function POST(request) {
+  const originError = validarOrigemMutacaoAdmin(request);
+  if (originError) return originError;
+
   const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
 
@@ -130,7 +137,7 @@ export async function POST(request) {
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -142,7 +149,7 @@ export async function POST(request) {
     const scope = typeof body?.scope === 'string' ? body.scope.trim() : '';
 
     if (!ALLOWED_ACTIONS.has(action)) {
-      return NextResponse.json({ error: 'Ação não permitida.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'Ação não permitida.' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
@@ -150,29 +157,41 @@ export async function POST(request) {
     // --- MODO EM LOTE (FROTA / DESATUALIZADOS / ARENA) ---
     if (scope) {
       if (!ALLOWED_SCOPES.has(scope)) {
-        return NextResponse.json({ error: 'Escopo de lote inválido.' }, { status: 400 });
+        return jsonAdminNoStore({ error: 'Escopo de lote inválido.' }, { status: 400 });
       }
 
       const arenaId = typeof body?.arena_id === 'string' ? body.arena_id.trim() : '';
       if (scope === 'arena' && !isValidUuid(arenaId)) {
-        return NextResponse.json({ error: 'ID da arena inválido para ação em lote.' }, { status: 400 });
+        return jsonAdminNoStore({ error: 'ID da arena inválido para ação em lote.' }, { status: 400 });
       }
 
       const onlyOnline = body?.only_online === true;
+      const agoraMs = Date.now();
+      const limiteOnlineIso = new Date(agoraMs - ONLINE_THRESHOLD_MS).toISOString();
 
-      let resDisps = await supabaseAdmin
-        .from('dispositivos')
-        .select('id, ultimo_heartbeat, daemon_version, daemon_sha256, host_id, canal_indice, quadras(arena_id)');
+      const buildQuery = (cols) => {
+        let q = supabaseAdmin.from('dispositivos').select(cols);
+        if (scope === 'arena') {
+          q = q.eq('quadras.arena_id', arenaId);
+        }
+        if (onlyOnline) {
+          q = q.gt('ultimo_heartbeat', limiteOnlineIso);
+        }
+        return q;
+      };
+
+      const quadraJoin = scope === 'arena' ? 'quadras!inner(arena_id)' : 'quadras(arena_id)';
+      let resDisps = await buildQuery(
+        `id, ultimo_heartbeat, daemon_version, daemon_sha256, host_id, canal_indice, ${quadraJoin}`
+      );
 
       if (resDisps.error && resDisps.error.code === '42703') {
-        resDisps = await supabaseAdmin
-          .from('dispositivos')
-          .select('id, ultimo_heartbeat, daemon_version, daemon_sha256, quadras(arena_id)');
+        resDisps = await buildQuery(
+          `id, ultimo_heartbeat, daemon_version, daemon_sha256, ${quadraJoin}`
+        );
       }
       if (resDisps.error && resDisps.error.code === '42703') {
-        resDisps = await supabaseAdmin
-          .from('dispositivos')
-          .select('id, ultimo_heartbeat, quadras(arena_id)');
+        resDisps = await buildQuery(`id, ultimo_heartbeat, ${quadraJoin}`);
       }
       if (resDisps.error) throw resDisps.error;
 
@@ -181,7 +200,6 @@ export async function POST(request) {
         releaseAtual = getTotemRelease({ incluirConteudo: false });
       }
 
-      const agoraMs = Date.now();
       let alvos = (resDisps.data || []).filter((d) => {
         if (scope === 'arena' && d.quadras?.arena_id !== arenaId) return false;
         if (onlyOnline) {
@@ -231,7 +249,7 @@ export async function POST(request) {
 
       const totalTargets = alvos.length;
       if (totalTargets === 0) {
-        return NextResponse.json({
+        return jsonAdminNoStore({
           bulk: true,
           action,
           scope,
@@ -264,7 +282,7 @@ export async function POST(request) {
         .gte('created_at', limiteDedup);
 
       if (errExist && errExist.code === '42P01') {
-        return NextResponse.json(
+        return jsonAdminNoStore(
           { error: 'Execute a migração V7 (totem_commands) no Supabase primeiro.' },
           { status: 400 }
         );
@@ -292,7 +310,7 @@ export async function POST(request) {
 
       const skipped = totalTargets - paraInserir.length;
       if (paraInserir.length === 0) {
-        return NextResponse.json({
+        return jsonAdminNoStore({
           bulk: true,
           action,
           scope,
@@ -309,14 +327,28 @@ export async function POST(request) {
         .select('id, dispositivo_id, action, status, output, created_at, executed_at');
 
       if (errIns && errIns.code === '42P01') {
-        return NextResponse.json(
+        return jsonAdminNoStore(
           { error: 'Execute a migração V7 (totem_commands) no Supabase primeiro.' },
           { status: 400 }
         );
       }
       if (errIns) throw errIns;
 
-      return NextResponse.json(
+      await registrarAuditoriaAdmin(supabaseAdmin, {
+        actor: user,
+        action: `fleet.${action}`,
+        targetType: scope === 'arena' ? 'arena' : 'fleet',
+        targetId: scope === 'arena' ? arenaId : scope,
+        metadata: {
+          scope,
+          only_online: onlyOnline,
+          total_targets: totalTargets,
+          enqueued: inseridos?.length || 0,
+          skipped,
+        },
+      });
+
+      return jsonAdminNoStore(
         {
           bulk: true,
           action,
@@ -333,7 +365,7 @@ export async function POST(request) {
     // --- MODO INDIVIDUAL (COMPATÍVEL COM TERMINAL POR TOTEM) ---
     const dispositivoId = body?.dispositivo_id || '';
     if (!isValidUuid(dispositivoId)) {
-      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
     const { data, error } = await supabaseAdmin
@@ -350,16 +382,24 @@ export async function POST(request) {
       .single();
 
     if (error && error.code === '42P01') {
-      return NextResponse.json(
+      return jsonAdminNoStore(
         { error: 'Execute a migração V7 (totem_commands) no Supabase primeiro.' },
         { status: 400 }
       );
     }
     if (error) throw error;
 
-    return NextResponse.json({ command: data }, { status: 201 });
+    await registrarAuditoriaAdmin(supabaseAdmin, {
+      actor: user,
+      action: `totem.${action}`,
+      targetType: 'dispositivo',
+      targetId: dispositivoId,
+      metadata: { command_id: data?.id || null },
+    });
+
+    return jsonAdminNoStore({ command: data }, { status: 201 });
   } catch (err) {
     console.error('Erro em POST /api/admin/dispositivos/commands:', err);
-    return NextResponse.json({ error: 'Falha ao enfileirar comando remoto.' }, { status: 500 });
+    return jsonAdminNoStore({ error: 'Falha ao enfileirar comando remoto.' }, { status: 500 });
   }
 }

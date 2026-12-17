@@ -22,9 +22,11 @@ Execute no **SQL Editor** do Supabase exatamente nesta ordem:
 14. `014_fast_download_priority_queue.sql` — Fila priorizada em `video_jobs` (`priority`, `trigger_source`, índice parcial `idx_video_jobs_priority_pending` e ordenação priorizada em `claim_next_video_job`) (FAST_DOWNLOAD_PLAN / TASK-01).
 15. `015_totem_ota_version.sql` — Colunas `daemon_version` e `daemon_sha256` em `dispositivos` para rastreamento de versão e atualização OTA da frota pelo NOC `/admin`.
 16. `016_multi_camera_host_metadata.sql` — Colunas opcionais `host_id`, `canal_indice` e `gpio_pin` + índice parcial `idx_dispositivos_host_id` em `dispositivos` para agrupamento de totens multi-câmera (`MULTI_CAMERA_PI3_PLAN` / `TASK-01`).
+17. `017_noc_scalability_and_audit.sql` — Índices de performance em `dispositivos` e `totem_commands`, tabela `admin_audit_logs` (trilha imutável NOC/LGPD), RPC `admin_buscar_usuarios_por_ids` (elimina N+1 na Auth API) e RPCs `admin_noc_resumo_global` / `admin_noc_listar_arenas` para paginação, filtros e ordenação por criticidade server-side no `/admin`.
+18. `018_fix_noc_listar_arenas_estado_type.sql` — Alinha retorno de colunas textuais (`estado::TEXT`) em `admin_noc_listar_arenas` para compatibilidade estrita com bancos onde `arenas.estado` é `TEXT`.
 
 ### Ambiente existente em produção
-- Execute **apenas** as migrações incrementais ainda não aplicadas (ex.: `010`..`016`). Todas as migrações são idempotentes.
+- Execute **apenas** as migrações incrementais ainda não aplicadas (ex.: `010`..`018`). Todas as migrações são idempotentes.
 
 ### Scripts administrativos manuais (`../scripts/`)
 - `supabase/scripts/criar_admin.sql` — Criação ou promoção manual de usuário Super Admin (substitua os placeholders antes de rodar).

@@ -23,6 +23,7 @@ export default function AppHeader({
   lancesFavoritosCount = 0,
   showLogout = false,
   onLogout = null,
+  maxWidthClass = 'max-w-6xl',
 }) {
   const router = useRouter();
   const [usuario, setUsuario] = useState(null);
@@ -122,7 +123,7 @@ export default function AppHeader({
           : 'border-[#EAE8E5] bg-[#FCFBF9]/92 text-[#111111]'
       }`}
     >
-      <div className="w-full max-w-6xl mx-auto px-3.5 sm:px-6 h-16 flex justify-between items-center gap-2 sm:gap-3">
+      <div className={`w-full ${maxWidthClass} mx-auto px-3.5 sm:px-6 h-16 flex justify-between items-center gap-2 sm:gap-3`}>
         {/* BRAND */}
         <Link href="/" className="flex items-center gap-2 sm:gap-2.5 select-none shrink-0 group">
           <Image

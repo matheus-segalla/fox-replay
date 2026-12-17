@@ -22,12 +22,13 @@ export default function NocEditModals({
   // Modal Pareamento Master
   modalPareamento,
   setModalPareamento,
-  arenas,
+  arenasOptions,
   arenaSelModal,
-  setArenaSelModal,
+  onSelecionarArenaModal,
   quadraSelModal,
   setQuadraSelModal,
   quadrasArenaModal,
+  carregandoQuadrasModal,
   codigoTotem,
   setCodigoTotem,
   cameraUrlParear,
@@ -64,32 +65,49 @@ export default function NocEditModals({
             </div>
 
             <form onSubmit={onSalvarEdicaoArena} className="space-y-4">
-              <input
-                type="text"
-                required
-                value={editArenaForm.nome}
-                onChange={(e) => setEditArenaForm((p) => ({ ...p, nome: e.target.value }))}
-                placeholder="Nome da arena"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white"
-              />
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                  Nome da Arena
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={editArenaForm.nome}
+                  onChange={(e) => setEditArenaForm((p) => ({ ...p, nome: e.target.value }))}
+                  placeholder="Nome da arena"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-amber-500"
+                />
+              </div>
               <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  value={editArenaForm.cidade}
-                  onChange={(e) => setEditArenaForm((p) => ({ ...p, cidade: e.target.value }))}
-                  placeholder="Cidade"
-                  className="col-span-2 px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white"
-                />
-                <input
-                  type="text"
-                  maxLength={2}
-                  value={editArenaForm.estado}
-                  onChange={(e) =>
-                    setEditArenaForm((p) => ({ ...p, estado: e.target.value.toUpperCase() }))
-                  }
-                  placeholder="UF"
-                  className="px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white text-center uppercase"
-                />
+                <div className="col-span-2">
+                  <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                    Cidade
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={editArenaForm.cidade}
+                    onChange={(e) => setEditArenaForm((p) => ({ ...p, cidade: e.target.value }))}
+                    placeholder="Cidade"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                    UF
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={2}
+                    value={editArenaForm.estado}
+                    onChange={(e) =>
+                      setEditArenaForm((p) => ({ ...p, estado: e.target.value.toUpperCase() }))
+                    }
+                    placeholder="UF"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white text-center uppercase focus:outline-none focus:border-amber-500"
+                  />
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -256,15 +274,11 @@ export default function NocEditModals({
                 <CustomSelect
                   theme="dark"
                   value={arenaSelModal}
-                  onChange={(val) => {
-                    setArenaSelModal(val);
-                    const a = arenas.find((item) => item.id === val);
-                    setQuadraSelModal(a?.quadras?.[0]?.id || '');
-                  }}
+                  onChange={(val) => onSelecionarArenaModal(val)}
                   ariaLabel="Complexo Esportivo"
-                  options={arenas.map((a) => ({
+                  options={(arenasOptions || []).map((a) => ({
                     value: a.id,
-                    label: `${a.nome} (${a.cidade || 'SP'})`,
+                    label: `${a.nome}${a.cidade ? ` (${a.cidade}${a.estado ? `/${a.estado}` : ''})` : ''}`,
                   }))}
                 />
               </div>
@@ -273,7 +287,11 @@ export default function NocEditModals({
                 <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
                   2. Quadra Específica
                 </label>
-                {quadrasArenaModal.length === 0 ? (
+                {carregandoQuadrasModal ? (
+                  <p className="text-xs text-zinc-400 font-mono p-2.5 bg-zinc-950 border border-zinc-800 rounded-xl animate-pulse">
+                    Carregando quadras...
+                  </p>
+                ) : quadrasArenaModal.length === 0 ? (
                   <p className="text-xs text-amber-500 font-bold p-2 bg-amber-500/10 rounded-xl">
                     Esta arena não possui quadras cadastradas.
                   </p>

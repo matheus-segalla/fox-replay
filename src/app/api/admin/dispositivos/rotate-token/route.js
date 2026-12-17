@@ -1,7 +1,11 @@
 import crypto from 'node:crypto';
-import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
-import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import {
+  exigirSuperAdminApi,
+  jsonAdminNoStore,
+  registrarAuditoriaAdmin,
+  validarOrigemMutacaoAdmin,
+} from '@/lib/adminRouteAuth';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { extrairSufixoToken, hashTokenDispositivo } from '@/lib/totemAuth';
 import { isValidUuid } from '@/lib/validators';
@@ -11,6 +15,9 @@ import { isValidUuid } from '@/lib/validators';
  * Rotaciona (gera novo token e retorna uma única vez) ou revoga o token de um dispositivo.
  */
 export async function POST(request) {
+  const originError = validarOrigemMutacaoAdmin(request);
+  if (originError) return originError;
+
   const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
 
@@ -21,7 +28,7 @@ export async function POST(request) {
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -33,7 +40,7 @@ export async function POST(request) {
     const acao = body?.acao === 'revogar' ? 'revogar' : 'rotacionar';
 
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: 'ID do dispositivo inválido.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'ID do dispositivo inválido.' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
@@ -53,13 +60,20 @@ export async function POST(request) {
         .maybeSingle();
 
       if (error || !data) {
-        return NextResponse.json(
+        return jsonAdminNoStore(
           { error: 'Não foi possível revogar o token do dispositivo.' },
           { status: 400 }
         );
       }
 
-      return NextResponse.json({
+      await registrarAuditoriaAdmin(supabaseAdmin, {
+        actor: user,
+        action: 'dispositivo.revoke_token',
+        targetType: 'dispositivo',
+        targetId: data.id,
+      });
+
+      return jsonAdminNoStore({
         ok: true,
         acao: 'revogar',
         dispositivo_id: data.id,
@@ -85,13 +99,21 @@ export async function POST(request) {
       .maybeSingle();
 
     if (error || !data) {
-      return NextResponse.json(
+      return jsonAdminNoStore(
         { error: 'Não foi possível rotacionar o token do dispositivo.' },
         { status: 400 }
       );
     }
 
-    return NextResponse.json({
+    await registrarAuditoriaAdmin(supabaseAdmin, {
+      actor: user,
+      action: 'dispositivo.rotate_token',
+      targetType: 'dispositivo',
+      targetId: data.id,
+      metadata: { token_sufixo: data.token_sufixo },
+    });
+
+    return jsonAdminNoStore({
       ok: true,
       acao: 'rotacionar',
       dispositivo_id: data.id,
@@ -101,7 +123,7 @@ export async function POST(request) {
     });
   } catch (err) {
     console.error('Erro em POST /api/admin/dispositivos/rotate-token:', err);
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Erro interno ao gerenciar token do dispositivo.' },
       { status: 500 }
     );

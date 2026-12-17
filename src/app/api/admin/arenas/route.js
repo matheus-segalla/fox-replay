@@ -1,18 +1,42 @@
 import crypto from 'node:crypto';
-import { NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
-import { exigirSuperAdminApi } from '@/lib/adminRouteAuth';
+import {
+  exigirSuperAdminApi,
+  jsonAdminNoStore,
+  registrarAuditoriaAdmin,
+  validarOrigemMutacaoAdmin,
+} from '@/lib/adminRouteAuth';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { getServerAppUrl } from '@/lib/appUrl';
 import { isValidUuid, mascararUrlRtsp } from '@/lib/validators';
-import { invalidarCacheArena } from '@/lib/redisCache';
+import {
+  cacheDel,
+  cacheGetJson,
+  cacheSetJson,
+  invalidarCacheArena,
+} from '@/lib/redisCache';
 import { getTotemRelease } from '@/lib/totemRelease';
 
 const ARENA_ADMIN_COLUMNS =
   'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores, limite_quadras, plano_nome, ativa, criado_em';
 const ARENA_ADMIN_COLUMNS_LEGACY =
   'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores, limite_quadras, plano_nome, criado_em';
+
+const ALLOWED_PAGE_SIZES = new Set([12, 15, 20, 50]);
+const ALLOWED_STATUS_FILTERS = new Set([
+  'todas',
+  'alertas',
+  'online',
+  'pausadas',
+  'desatualizadas',
+  'sem_totem',
+]);
+const ALLOWED_SORTS = new Set(['alertas_primeiro', 'nome_asc', 'criado_desc']);
+const ONLINE_THRESHOLD_MS = 3 * 60 * 1000;
+
+const CACHE_KEY_NOC_OVERVIEW = 'cache:noc:overview:v1';
+const CACHE_KEY_NOC_REPLAYS = 'cache:noc:replays_count:v1';
 
 function gerarSlug(texto) {
   const base = texto
@@ -55,11 +79,98 @@ function sanitizarDispositivoNoc(disp) {
   };
 }
 
+function avaliarSaudeTotemServer(disp, agoraMs) {
+  if (!disp) return 'sem_totem';
+  const lastMs = disp.ultimo_heartbeat ? Date.parse(disp.ultimo_heartbeat) : 0;
+  const online = lastMs > 0 && agoraMs - lastMs < ONLINE_THRESHOLD_MS;
+  if (!online) return 'offline';
+  if (disp.camera_online === false) return 'camera_off';
+  return 'online';
+}
+
+function analisarArenaServer(arena, latestTotemRelease, agoraMs) {
+  const quadras = arena.quadras || [];
+  let online = 0;
+  let offline = 0;
+  let cameraOff = 0;
+  let semTotem = 0;
+  let filaOffline = 0;
+  let totensTotal = 0;
+  let totensDesatualizados = 0;
+
+  for (const q of quadras) {
+    const disp = q.dispositivos?.[0] || null;
+    if (!disp) {
+      semTotem += 1;
+      continue;
+    }
+    totensTotal += 1;
+    if (disp.fila_offline_qtd > 0) filaOffline += disp.fila_offline_qtd;
+    const st = avaliarSaudeTotemServer(disp, agoraMs);
+    if (st === 'online') online += 1;
+    else if (st === 'camera_off') cameraOff += 1;
+    else offline += 1;
+
+    if (latestTotemRelease?.sha256) {
+      const atualizado =
+        disp.daemon_sha256 === latestTotemRelease.sha256 &&
+        (!latestTotemRelease.version || disp.daemon_version === latestTotemRelease.version);
+      if (!atualizado) totensDesatualizados += 1;
+    }
+  }
+
+  const ativa = arena.ativa !== false;
+  const temAlerta = ativa && (offline > 0 || cameraOff > 0 || filaOffline > 0);
+  const cemPorcentoOnline =
+    ativa && quadras.length > 0 && online === quadras.length && offline === 0 && cameraOff === 0 && filaOffline === 0;
+
+  let prioridade = 3;
+  if (!ativa) prioridade = 4;
+  else if (cameraOff > 0) prioridade = 0;
+  else if (offline > 0) prioridade = 1;
+  else if (filaOffline > 0 || totensDesatualizados > 0) prioridade = 2;
+
+  return {
+    totalQuadras: quadras.length,
+    totensTotal,
+    online,
+    offline,
+    cameraOff,
+    semTotem,
+    filaOffline,
+    totensDesatualizados,
+    temAlerta,
+    cemPorcentoOnline,
+    prioridade,
+  };
+}
+
 async function buscarMapaGestoresPorIds(supabaseAdmin, userIds) {
   const unicos = Array.from(new Set(userIds.filter(Boolean)));
   const mapa = new Map();
-  const LOTE = 10;
+  if (unicos.length === 0) return mapa;
 
+  // Tenta RPC em lote (migração 017) — 1 única query SQL
+  const { data: rpcUsers, error: rpcErr } = await supabaseAdmin.rpc(
+    'admin_buscar_usuarios_por_ids',
+    { p_ids: unicos }
+  );
+
+  if (!rpcErr && Array.isArray(rpcUsers)) {
+    for (const u of rpcUsers) {
+      if (u?.id) {
+        mapa.set(u.id, {
+          id: u.id,
+          email: u.email,
+          user_metadata: u.raw_user_meta_data || {},
+        });
+      }
+    }
+    return mapa;
+  }
+
+  // Fallback transitório caso a migração 017 ainda não tenha sido aplicada
+  const LOTE = 10;
   for (let i = 0; i < unicos.length; i += LOTE) {
     const slice = unicos.slice(i, i + LOTE);
     const resultados = await Promise.all(
@@ -73,11 +184,73 @@ async function buscarMapaGestoresPorIds(supabaseAdmin, userIds) {
   return mapa;
 }
 
+async function buscarQuadrasPorArenas(supabaseAdmin, arenaIds) {
+  if (!arenaIds.length) return new Map();
+
+  let res = await supabaseAdmin
+    .from('quadras')
+    .select(
+      'id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, daemon_version, daemon_sha256, host_id, canal_indice, gpio_pin, criado_em)'
+    )
+    .in('arena_id', arenaIds)
+    .order('nome', { ascending: true });
+
+  if (res.error && res.error.code === '42703') {
+    res = await supabaseAdmin
+      .from('quadras')
+      .select(
+        'id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, daemon_version, daemon_sha256, criado_em)'
+      )
+      .in('arena_id', arenaIds)
+      .order('nome', { ascending: true });
+  }
+
+  if (res.error && res.error.code === '42703') {
+    res = await supabaseAdmin
+      .from('quadras')
+      .select(
+        'id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, criado_em)'
+      )
+      .in('arena_id', arenaIds)
+      .order('nome', { ascending: true });
+  }
+
+  if (res.error) throw res.error;
+
+  const porArena = new Map();
+  for (const q of res.data || []) {
+    if (!porArena.has(q.arena_id)) porArena.set(q.arena_id, []);
+    porArena.get(q.arena_id).push({
+      ...q,
+      dispositivos: (q.dispositivos || []).map(sanitizarDispositivoNoc),
+    });
+  }
+  return porArena;
+}
+
+async function obterTotalReplays(supabaseAdmin, forceRefresh = false) {
+  if (!forceRefresh) {
+    const cached = await cacheGetJson(CACHE_KEY_NOC_REPLAYS);
+    if (cached && typeof cached.count === 'number') {
+      return cached.count;
+    }
+  }
+  const { count } = await supabaseAdmin
+    .from('replays')
+    .select('id', { count: 'exact', head: true });
+  const total = count || 0;
+  await cacheSetJson(CACHE_KEY_NOC_REPLAYS, { count: total }, 60);
+  return total;
+}
+
+async function invalidarCacheNocOverview() {
+  await cacheDel(CACHE_KEY_NOC_OVERVIEW, CACHE_KEY_NOC_REPLAYS);
+}
+
 async function localizarUsuarioPorEmail(supabaseAdmin, emailAlvo) {
   const alvo = emailAlvo.toLowerCase().trim();
   if (!alvo) return null;
 
-  // Consulta direta via RPC restrita a service_role (sem teto de 4.000 contas)
   const { data, error } = await supabaseAdmin.rpc('admin_buscar_usuario_por_email', {
     p_email: alvo,
   });
@@ -92,7 +265,6 @@ async function localizarUsuarioPorEmail(supabaseAdmin, emailAlvo) {
     };
   }
 
-  // Fallback transitório apenas caso a migração 012 ainda não tenha sido aplicada
   if (error.code === '42883' || error.code === 'PGRST202') {
     let page = 1;
     const perPage = 200;
@@ -116,7 +288,8 @@ async function localizarUsuarioPorEmail(supabaseAdmin, emailAlvo) {
 
 /**
  * GET /api/admin/arenas
- * Retorna todas as arenas com quadras, dispositivos e dados do gestor criador (e-mail e telefone).
+ * - `?mode=options` (e opcional `?arenaId=<uuid>`): catálogo leve para seletores de modais (Pareamento / Frota).
+ * - Padrão: listagem paginada, filtrada e ordenada no servidor + KPIs globais cacheados.
  */
 export async function GET(request) {
   const { user, errorResponse } = await exigirSuperAdminApi(request);
@@ -125,11 +298,11 @@ export async function GET(request) {
   const rl = await verificarRateLimit(request, {
     chave: 'admin_arenas_get',
     identificador: user.id,
-    limite: 60,
+    limite: 90,
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -137,6 +310,162 @@ export async function GET(request) {
 
   try {
     const supabaseAdmin = getSupabaseAdmin();
+    const { searchParams } = new URL(request.url);
+    const mode = (searchParams.get('mode') || '').trim();
+
+    // Modo leve de opções para seletores (Pareamento Master / Frota OTA)
+    if (mode === 'options') {
+      const arenaIdParam = (searchParams.get('arenaId') || '').trim();
+      if (arenaIdParam) {
+        if (!isValidUuid(arenaIdParam)) {
+          return jsonAdminNoStore({ error: 'ID da arena inválido.' }, { status: 400 });
+        }
+        const { data: quadrasData, error: errQ } = await supabaseAdmin
+          .from('quadras')
+          .select('id, nome, status')
+          .eq('arena_id', arenaIdParam)
+          .order('nome', { ascending: true });
+        if (errQ) throw errQ;
+        return jsonAdminNoStore({ quadras: quadrasData || [] });
+      }
+
+      const { data: optionsData, error: errOpt } = await supabaseAdmin
+        .from('arenas')
+        .select('id, nome, cidade, estado, ativa')
+        .order('nome', { ascending: true })
+        .limit(500);
+      if (errOpt) throw errOpt;
+
+      return jsonAdminNoStore({ options: optionsData || [] });
+    }
+
+    // Parâmetros de paginação, busca, filtro e ordenação
+    const pageRaw = parseInt(searchParams.get('page') || '1', 10);
+    const page = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.min(pageRaw, 1000) : 1;
+
+    const pageSizeRaw = parseInt(searchParams.get('pageSize') || '15', 10);
+    const pageSize = ALLOWED_PAGE_SIZES.has(pageSizeRaw) ? pageSizeRaw : 15;
+
+    const q = (searchParams.get('q') || '').trim().slice(0, 100);
+    const statusRaw = (searchParams.get('status') || 'todas').trim();
+    const status = ALLOWED_STATUS_FILTERS.has(statusRaw) ? statusRaw : 'todas';
+
+    const sortRaw = (searchParams.get('sort') || 'alertas_primeiro').trim();
+    const sort = ALLOWED_SORTS.has(sortRaw) ? sortRaw : 'alertas_primeiro';
+
+    const forceRefresh = searchParams.get('refresh') === '1';
+
+    let latestTotemRelease = null;
+    try {
+      const rel = getTotemRelease({ incluirConteudo: false });
+      latestTotemRelease = { version: rel.version, sha256: rel.sha256 };
+    } catch (relErr) {
+      console.warn('Não foi possível ler metadados de release do totem:', relErr?.message);
+    }
+
+    // Caminho principal escalável (Migração 017: RPC paginada + resumo global)
+    const { data: rpcArenas, error: rpcListErr } = await supabaseAdmin.rpc(
+      'admin_noc_listar_arenas',
+      {
+        p_search: q || null,
+        p_status: status,
+        p_sort: sort,
+        p_page: page,
+        p_page_size: pageSize,
+        p_release_version: latestTotemRelease?.version || null,
+        p_release_sha256: latestTotemRelease?.sha256 || null,
+      }
+    );
+
+    if (!rpcListErr && Array.isArray(rpcArenas)) {
+      const totalItems = rpcArenas.length > 0 ? Number(rpcArenas[0].total_filtered) || 0 : 0;
+      const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+      const arenaIds = rpcArenas.map((a) => a.id);
+
+      const [quadrasPorArena, totalReplays, resumoGlobal] = await Promise.all([
+        buscarQuadrasPorArenas(supabaseAdmin, arenaIds),
+        obterTotalReplays(supabaseAdmin, forceRefresh),
+        (async () => {
+          if (!forceRefresh) {
+            const cached = await cacheGetJson(CACHE_KEY_NOC_OVERVIEW);
+            if (cached && typeof cached.totalArenas === 'number') {
+              return cached;
+            }
+          }
+          const { data: resumoData, error: resumoErr } = await supabaseAdmin.rpc(
+            'admin_noc_resumo_global',
+            {
+              p_release_version: latestTotemRelease?.version || null,
+              p_release_sha256: latestTotemRelease?.sha256 || null,
+            }
+          );
+          if (!resumoErr && resumoData) {
+            await cacheSetJson(CACHE_KEY_NOC_OVERVIEW, resumoData, 20);
+            return resumoData;
+          }
+          return null;
+        })(),
+      ]);
+
+      const arenasPagina = rpcArenas.map((row) => ({
+        id: row.id,
+        usuario_id: row.usuario_id,
+        nome: row.nome,
+        slug: row.slug,
+        cidade: row.cidade,
+        estado: row.estado,
+        foto_url: row.foto_url,
+        logo_url: row.logo_url,
+        limite_quadras: row.limite_quadras,
+        plano_nome: row.plano_nome,
+        ativa: row.ativa,
+        criado_em: row.criado_em,
+        gestor_email: row.gestor_email || null,
+        gestor_nome: row.gestor_nome || null,
+        gestor_telefone: row.gestor_telefone || null,
+        quadras: quadrasPorArena.get(row.id) || [],
+      }));
+
+      const resumo = resumoGlobal || {
+        totalArenas: totalItems,
+        arenasAtivas: totalItems,
+        arenasPausadas: 0,
+        arenasComAlerta: 0,
+        arenas100Online: 0,
+        arenasDesatualizadas: 0,
+        arenasSemTotem: 0,
+        quadrasTotal: 0,
+        totensTotal: 0,
+        totensOnline: 0,
+        totensOffline: 0,
+        totensCameraOff: 0,
+        totensDesatualizados: 0,
+        filaOfflineTotal: 0,
+      };
+
+      const contagensFiltro = {
+        todas: resumo.totalArenas || 0,
+        alertas: resumo.arenasComAlerta || 0,
+        online: resumo.arenas100Online || 0,
+        desatualizadas: resumo.arenasDesatualizadas || 0,
+        sem_totem: resumo.arenasSemTotem || 0,
+        pausadas: resumo.arenasPausadas || 0,
+      };
+
+      return jsonAdminNoStore({
+        arenas: arenasPagina,
+        pagination: { page, pageSize, totalItems, totalPages },
+        resumoGlobal: resumo,
+        contagensFiltro,
+        totalReplays,
+        latestTotemRelease,
+      });
+    }
+
+    // Fallback transitório caso a migração 017 ainda não tenha sido aplicada no banco
+    if (rpcListErr && rpcListErr.code !== '42883' && rpcListErr.code !== 'PGRST202') {
+      throw rpcListErr;
+    }
 
     let resArenas = await supabaseAdmin
       .from('arenas')
@@ -154,70 +483,136 @@ export async function GET(request) {
         .order('nome', { ascending: true });
     }
 
-    if (resArenas.error && resArenas.error.code === '42703') {
-      resArenas = await supabaseAdmin
-        .from('arenas')
-        .select(
-          'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_sufixo, token_rotacionado_em, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, criado_em))'
-        )
-        .order('nome', { ascending: true });
-    }
-
-    if (resArenas.error && resArenas.error.code === '42703') {
-      resArenas = await supabaseAdmin
-        .from('arenas')
-        .select(
-          'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, limite_quadras, plano_nome, ativa, criado_em, quadras(id, arena_id, nome, status, foto_url, criado_em, dispositivos(id, quadra_id, token_autenticacao, camera_url, ultimo_heartbeat, camera_online, fila_offline_qtd, ultimo_erro, ultimo_erro_em, criado_em))'
-        )
-        .order('nome', { ascending: true });
-    }
-
-    const resCount = await supabaseAdmin
-      .from('replays')
-      .select('id', { count: 'exact', head: true });
-
     if (resArenas.error) throw resArenas.error;
 
     const listaArenas = resArenas.data || [];
-    const mapaUsuarios = await buscarMapaGestoresPorIds(
-      supabaseAdmin,
-      listaArenas.map((a) => a.usuario_id)
-    );
+    const [mapaUsuarios, totalReplays] = await Promise.all([
+      buscarMapaGestoresPorIds(
+        supabaseAdmin,
+        listaArenas.map((a) => a.usuario_id)
+      ),
+      obterTotalReplays(supabaseAdmin, forceRefresh),
+    ]);
 
+    const agoraMs = Date.now();
     const arenasEnriquecidas = listaArenas.map((arena) => {
       const usuario = arena.usuario_id ? mapaUsuarios.get(arena.usuario_id) : null;
       const meta = usuario?.user_metadata || {};
       const telefone = meta.telefone || meta.phone || usuario?.phone || '';
       const nomeGestor = meta.nome_completo || meta.name || '';
+      const quadras = (arena.quadras || []).map((qd) => ({
+        ...qd,
+        dispositivos: (qd.dispositivos || []).map(sanitizarDispositivoNoc),
+      }));
 
       return {
         ...arena,
-        quadras: (arena.quadras || []).map((q) => ({
-          ...q,
-          dispositivos: (q.dispositivos || []).map(sanitizarDispositivoNoc),
-        })),
+        quadras,
         gestor_email: usuario?.email || null,
         gestor_nome: nomeGestor || null,
         gestor_telefone: telefone || null,
       };
     });
 
-    let latestTotemRelease = null;
-    try {
-      const rel = getTotemRelease({ incluirConteudo: false });
-      latestTotemRelease = { version: rel.version, sha256: rel.sha256 };
-    } catch (relErr) {
-      console.warn('Não foi possível ler metadados de release do totem:', relErr?.message);
-    }
+    const resumoGlobal = {
+      totalArenas: arenasEnriquecidas.length,
+      arenasAtivas: 0,
+      arenasPausadas: 0,
+      arenasComAlerta: 0,
+      arenas100Online: 0,
+      arenasDesatualizadas: 0,
+      arenasSemTotem: 0,
+      quadrasTotal: 0,
+      totensTotal: 0,
+      totensOnline: 0,
+      totensOffline: 0,
+      totensCameraOff: 0,
+      totensDesatualizados: 0,
+      filaOfflineTotal: 0,
+    };
 
-    return NextResponse.json({
-      arenas: arenasEnriquecidas,
-      totalReplays: resCount.count || 0,
+    const analisadas = arenasEnriquecidas.map((a) => {
+      const s = analisarArenaServer(a, latestTotemRelease, agoraMs);
+      if (a.ativa === false) resumoGlobal.arenasPausadas += 1;
+      else resumoGlobal.arenasAtivas += 1;
+      if (s.temAlerta) resumoGlobal.arenasComAlerta += 1;
+      if (s.cemPorcentoOnline) resumoGlobal.arenas100Online += 1;
+      if (a.ativa !== false && s.totensDesatualizados > 0) resumoGlobal.arenasDesatualizadas += 1;
+      if (a.ativa !== false && (s.totalQuadras === 0 || s.semTotem > 0)) resumoGlobal.arenasSemTotem += 1;
+
+      resumoGlobal.quadrasTotal += s.totalQuadras;
+      resumoGlobal.totensTotal += s.totensTotal;
+      resumoGlobal.totensOnline += s.online;
+      resumoGlobal.totensOffline += s.offline;
+      resumoGlobal.totensCameraOff += s.cameraOff;
+      resumoGlobal.totensDesatualizados += s.totensDesatualizados;
+      resumoGlobal.filaOfflineTotal += s.filaOffline;
+
+      return { arena: a, saude: s };
+    });
+
+    const qLower = q.toLowerCase();
+    const filtradas = analisadas.filter(({ arena, saude }) => {
+      if (status === 'pausadas' && arena.ativa !== false) return false;
+      if (status === 'alertas' && !saude.temAlerta) return false;
+      if (status === 'online' && !saude.cemPorcentoOnline) return false;
+      if (status === 'desatualizadas' && (arena.ativa === false || saude.totensDesatualizados === 0)) return false;
+      if (status === 'sem_totem' && (arena.ativa === false || (saude.totalQuadras > 0 && saude.semTotem === 0))) return false;
+
+      if (!qLower) return true;
+      const bateHost = (arena.quadras || []).some((qd) =>
+        (qd.dispositivos?.[0]?.host_id || '').toLowerCase().includes(qLower)
+      );
+      return (
+        bateHost ||
+        (arena.nome || '').toLowerCase().includes(qLower) ||
+        (arena.cidade || '').toLowerCase().includes(qLower) ||
+        (arena.estado || '').toLowerCase().includes(qLower) ||
+        (arena.gestor_email || '').toLowerCase().includes(qLower) ||
+        (arena.gestor_nome || '').toLowerCase().includes(qLower) ||
+        (arena.gestor_telefone || '').toLowerCase().includes(qLower)
+      );
+    });
+
+    filtradas.sort((a, b) => {
+      if (sort === 'alertas_primeiro') {
+        if (a.saude.prioridade !== b.saude.prioridade) {
+          return a.saude.prioridade - b.saude.prioridade;
+        }
+        const scoreA = a.saude.cameraOff * 10 + a.saude.offline * 5 + a.saude.filaOffline;
+        const scoreB = b.saude.cameraOff * 10 + b.saude.offline * 5 + b.saude.filaOffline;
+        if (scoreA !== scoreB) return scoreB - scoreA;
+      } else if (sort === 'criado_desc') {
+        const ta = a.arena.criado_em ? Date.parse(a.arena.criado_em) : 0;
+        const tb = b.arena.criado_em ? Date.parse(b.arena.criado_em) : 0;
+        if (ta !== tb) return tb - ta;
+      }
+      return (a.arena.nome || '').localeCompare(b.arena.nome || '', 'pt-BR');
+    });
+
+    const totalItems = filtradas.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const start = (page - 1) * pageSize;
+    const pagina = filtradas.slice(start, start + pageSize).map((item) => item.arena);
+
+    return jsonAdminNoStore({
+      arenas: pagina,
+      pagination: { page, pageSize, totalItems, totalPages },
+      resumoGlobal,
+      contagensFiltro: {
+        todas: resumoGlobal.totalArenas,
+        alertas: resumoGlobal.arenasComAlerta,
+        online: resumoGlobal.arenas100Online,
+        desatualizadas: resumoGlobal.arenasDesatualizadas,
+        sem_totem: resumoGlobal.arenasSemTotem,
+        pausadas: resumoGlobal.arenasPausadas,
+      },
+      totalReplays,
       latestTotemRelease,
     });
   } catch (err) {
     console.error('Erro em GET /api/admin/arenas:', err);
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Erro interno ao carregar arenas.' },
       { status: 500 }
     );
@@ -229,6 +624,9 @@ export async function GET(request) {
  * Cria uma nova Arena Parceira e cria (ou vincula) a conta do Gestor pelo e-mail.
  */
 export async function POST(request) {
+  const originError = validarOrigemMutacaoAdmin(request);
+  if (originError) return originError;
+
   const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
 
@@ -239,7 +637,7 @@ export async function POST(request) {
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -247,17 +645,21 @@ export async function POST(request) {
 
   try {
     const body = await request.json().catch(() => null);
-    const nome = (body?.nome || '').trim();
-    const cidade = (body?.cidade || '').trim();
+    const nome = (body?.nome || '').trim().slice(0, 120);
+    const cidade = (body?.cidade || '').trim().slice(0, 80);
     const estado = (body?.estado || 'SP').trim().toUpperCase().slice(0, 2);
-    const emailGestor = (body?.email_gestor || '').trim().toLowerCase();
-    const nomeGestor = (body?.nome_gestor || '').trim();
-    const telefoneGestor = (body?.telefone_gestor || '').trim();
+    const emailGestor = (body?.email_gestor || '').trim().toLowerCase().slice(0, 160);
+    const nomeGestor = (body?.nome_gestor || '').trim().slice(0, 120);
+    const telefoneGestor = (body?.telefone_gestor || '').trim().slice(0, 32);
     const limiteQuadras = Math.max(1, Math.min(100, parseInt(body?.limite_quadras, 10) || 2));
-    const planoNome = (body?.plano_nome || `Plano ${limiteQuadras} ${limiteQuadras === 1 ? 'Quadra' : 'Quadras'}`).trim();
+    const planoNome = (
+      body?.plano_nome || `Plano ${limiteQuadras} ${limiteQuadras === 1 ? 'Quadra' : 'Quadras'}`
+    )
+      .trim()
+      .slice(0, 80);
 
     if (!nome || !emailGestor || !emailGestor.includes('@')) {
-      return NextResponse.json(
+      return jsonAdminNoStore(
         { error: 'Informe o nome da arena e um e-mail válido para o gestor.' },
         { status: 400 }
       );
@@ -285,7 +687,7 @@ export async function POST(request) {
       });
 
       if (errAuth || !linkData?.user) {
-        return NextResponse.json(
+        return jsonAdminNoStore(
           { error: 'Não foi possível provisionar o convite da conta do gestor.' },
           { status: 400 }
         );
@@ -297,15 +699,16 @@ export async function POST(request) {
         linkAtivacao = `${appUrl}/redefinir-senha?token_hash=${encodeURIComponent(hashedToken)}&type=invite`;
       }
     } else if (telefoneGestor || nomeGestor) {
-      // Atualiza telefone/nome nos metadados do gestor se informados no cadastro da arena
       const metaAtual = usuarioGestor.user_metadata || {};
-      await supabaseAdmin.auth.admin.updateUserById(usuarioGestor.id, {
-        user_metadata: {
-          ...metaAtual,
-          ...(nomeGestor ? { nome_completo: nomeGestor } : {}),
-          ...(telefoneGestor ? { telefone: telefoneGestor } : {}),
-        },
-      }).catch(() => {});
+      await supabaseAdmin.auth.admin
+        .updateUserById(usuarioGestor.id, {
+          user_metadata: {
+            ...metaAtual,
+            ...(nomeGestor ? { nome_completo: nomeGestor } : {}),
+            ...(telefoneGestor ? { telefone: telefoneGestor } : {}),
+          },
+        })
+        .catch(() => {});
     }
 
     const payloadArena = {
@@ -325,7 +728,6 @@ export async function POST(request) {
       .select(ARENA_ADMIN_COLUMNS)
       .single();
 
-    // Fallback caso a coluna `ativa` ainda não exista antes da migração V3
     if (errArena && (errArena.code === '42703' || String(errArena.message || '').includes('ativa'))) {
       delete payloadArena.ativa;
       const fallback = await supabaseAdmin
@@ -341,11 +743,30 @@ export async function POST(request) {
       throw errArena || new Error('Falha ao criar registro da arena.');
     }
 
-    await invalidarCacheArena(arenaCriada.id);
+    await Promise.all([
+      invalidarCacheArena(arenaCriada.id),
+      invalidarCacheNocOverview(),
+      registrarAuditoriaAdmin(supabaseAdmin, {
+        actor: user,
+        action: 'arena.create',
+        targetType: 'arena',
+        targetId: arenaCriada.id,
+        metadata: {
+          nome: arenaCriada.nome,
+          cidade: arenaCriada.cidade,
+          estado: arenaCriada.estado,
+          limite_quadras: arenaCriada.limite_quadras,
+          plano_nome: arenaCriada.plano_nome,
+          gestor_email: emailGestor,
+          conta_existente: contaExistente,
+        },
+      }),
+    ]);
+
     revalidatePath('/');
     revalidatePath(`/arena/${arenaCriada.id}`);
 
-    return NextResponse.json(
+    return jsonAdminNoStore(
       {
         arena: arenaCriada,
         gestor: {
@@ -360,7 +781,7 @@ export async function POST(request) {
     );
   } catch (err) {
     console.error('Erro em POST /api/admin/arenas:', err);
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Erro interno ao criar arena.' },
       { status: 500 }
     );
@@ -372,17 +793,20 @@ export async function POST(request) {
  * Edita nome, cidade/UF, plano, cota de quadras, status ou telefone do gestor de uma arena.
  */
 export async function PATCH(request) {
+  const originError = validarOrigemMutacaoAdmin(request);
+  if (originError) return originError;
+
   const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
 
   const rl = await verificarRateLimit(request, {
     chave: 'admin_arenas_patch',
     identificador: user.id,
-    limite: 20,
+    limite: 25,
     janelaMs: 60_000,
   });
   if (!rl.permitido) {
-    return NextResponse.json(
+    return jsonAdminNoStore(
       { error: 'Muitas requisições. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
@@ -392,21 +816,21 @@ export async function PATCH(request) {
     const body = await request.json().catch(() => null);
     const id = (body?.id || '').trim();
     if (!isValidUuid(id)) {
-      return NextResponse.json({ error: 'ID da arena inválido.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'ID da arena inválido.' }, { status: 400 });
     }
 
     const atualizacao = {};
     if (typeof body.nome === 'string' && body.nome.trim()) {
-      atualizacao.nome = body.nome.trim();
+      atualizacao.nome = body.nome.trim().slice(0, 120);
     }
     if (typeof body.cidade === 'string') {
-      atualizacao.cidade = body.cidade.trim() || null;
+      atualizacao.cidade = body.cidade.trim().slice(0, 80) || null;
     }
     if (typeof body.estado === 'string') {
       atualizacao.estado = body.estado.trim().toUpperCase().slice(0, 2) || null;
     }
     if (typeof body.plano_nome === 'string' && body.plano_nome.trim()) {
-      atualizacao.plano_nome = body.plano_nome.trim();
+      atualizacao.plano_nome = body.plano_nome.trim().slice(0, 80);
     }
     if (body.limite_quadras !== undefined) {
       const lim = parseInt(body.limite_quadras, 10);
@@ -421,7 +845,7 @@ export async function PATCH(request) {
     const temTelefoneGestor = typeof body.telefone_gestor === 'string';
 
     if (Object.keys(atualizacao).length === 0 && !temTelefoneGestor) {
-      return NextResponse.json({ error: 'Nenhum campo válido para atualizar.' }, { status: 400 });
+      return jsonAdminNoStore({ error: 'Nenhum campo válido para atualizar.' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
@@ -437,7 +861,7 @@ export async function PATCH(request) {
 
       if (error) {
         console.error('Erro Supabase em PATCH /api/admin/arenas (update):', error);
-        return NextResponse.json(
+        return jsonAdminNoStore(
           { error: 'Não foi possível atualizar os dados da arena.' },
           { status: 400 }
         );
@@ -451,12 +875,11 @@ export async function PATCH(request) {
         .single();
       if (error) {
         console.error('Erro Supabase em PATCH /api/admin/arenas (select):', error);
-        return NextResponse.json({ error: 'Arena não encontrada.' }, { status: 404 });
+        return jsonAdminNoStore({ error: 'Arena não encontrada.' }, { status: 404 });
       }
       arenaAtualizada = data;
     }
 
-    // Atualiza telefone nos metadados do gestor, se enviado
     if (temTelefoneGestor && arenaAtualizada?.usuario_id) {
       const { data: userRes, error: errGetUser } = await supabaseAdmin.auth.admin.getUserById(
         arenaAtualizada.usuario_id
@@ -470,7 +893,7 @@ export async function PATCH(request) {
           {
             user_metadata: {
               ...metaAtual,
-              telefone: body.telefone_gestor.trim(),
+              telefone: body.telefone_gestor.trim().slice(0, 32),
             },
           }
         );
@@ -480,13 +903,35 @@ export async function PATCH(request) {
       }
     }
 
-    await invalidarCacheArena(arenaAtualizada.id);
+    const acaoAuditoria =
+      Object.keys(atualizacao).length === 1 && typeof atualizacao.ativa === 'boolean' && !temTelefoneGestor
+        ? atualizacao.ativa
+          ? 'arena.reactivate'
+          : 'arena.pause'
+        : 'arena.update';
+
+    await Promise.all([
+      invalidarCacheArena(arenaAtualizada.id),
+      invalidarCacheNocOverview(),
+      registrarAuditoriaAdmin(supabaseAdmin, {
+        actor: user,
+        action: acaoAuditoria,
+        targetType: 'arena',
+        targetId: arenaAtualizada.id,
+        metadata: {
+          nome: arenaAtualizada.nome,
+          campos: Object.keys(atualizacao),
+          telefone_atualizado: temTelefoneGestor,
+        },
+      }),
+    ]);
+
     revalidatePath('/');
     revalidatePath(`/arena/${arenaAtualizada.id}`);
 
-    return NextResponse.json({ arena: arenaAtualizada });
+    return jsonAdminNoStore({ arena: arenaAtualizada });
   } catch (err) {
     console.error('Erro em PATCH /api/admin/arenas:', err);
-    return NextResponse.json({ error: 'Erro interno ao atualizar arena.' }, { status: 500 });
+    return jsonAdminNoStore({ error: 'Erro interno ao atualizar arena.' }, { status: 500 });
   }
 }
