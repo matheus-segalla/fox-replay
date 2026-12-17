@@ -181,16 +181,26 @@ export async function POST(request) {
     let overlayKey = null;
 
     if (arenaId) {
-      const { data: arenaData } = await supabaseAdmin
+      let { data: arenaData, error: errArena } = await supabaseAdmin
         .from('arenas')
-        .select('id, nome, logo_url, patrocinadores')
+        .select('id, nome, logo_url, logo_video_url, patrocinadores')
         .eq('id', arenaId)
         .maybeSingle();
 
+      if (errArena && errArena.code === '42703') {
+        const fallbackArena = await supabaseAdmin
+          .from('arenas')
+          .select('id, nome, logo_url, patrocinadores')
+          .eq('id', arenaId)
+          .maybeSingle();
+        arenaData = fallbackArena.data;
+      }
+
       if (arenaData) {
+        const arenaVideoLogoUrl = arenaData.logo_video_url || arenaData.logo_url || null;
         brandingSnapshot = {
           arena_nome: arenaData.nome || 'Arena Parceira',
-          arena_logo_url: arenaData.logo_url || null,
+          arena_logo_url: arenaVideoLogoUrl,
           fox_logo_url: activeFoxLogoUrl,
           patrocinadores: Array.isArray(arenaData.patrocinadores)
             ? arenaData.patrocinadores.filter((p) => p && p.ativo !== false)

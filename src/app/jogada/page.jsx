@@ -270,6 +270,7 @@ function ConteudoJogada() {
                     nomeArena: payload.nomeArena || 'Arena Parceira',
                     cidadeArena: payload.cidadeArena || '',
                     logoArena: payload.logoArena || null,
+                    logoVideoArena: payload.logoVideoArena || payload.logoArena || null,
                     foxLogoUrl: payload.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v2',
                     patrocinadores: payload.patrocinadores || [],
                 },
@@ -800,13 +801,13 @@ function ConteudoJogada() {
                             />
 
                             <div className="h-[92%] flex items-center justify-end">
-                                {dados?.logoArena ? (
+                                {dados?.logoVideoArena || dados?.logoArena ? (
                                     <Image
-                                        src={dados.logoArena}
+                                        src={dados.logoVideoArena || dados.logoArena}
                                         alt={dados.nomeArena || 'Arena'}
                                         width={136}
                                         height={64}
-                                        unoptimized={!isOptimizableImageUrl(dados.logoArena)}
+                                        unoptimized={!isOptimizableImageUrl(dados.logoVideoArena || dados.logoArena)}
                                         className="h-full w-auto max-w-[136px] object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
                                     />
                                 ) : (

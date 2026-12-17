@@ -27,9 +27,10 @@ Execute no **SQL Editor** do Supabase exatamente nesta ordem:
 19. `019_platform_branding_settings.sql` — Tabela `platform_settings` com RLS restrita para configuração global da logo Fox Replay nos vídeos (preview e download) gerenciada pelo NOC `/admin`.
 20. `020_fix_sha256_native_rpcs.sql` — Substitui `digest(..., 'sha256')` por `sha256(convert_to(..., 'UTF8'))` nativo do PostgreSQL em `vincular_totem_por_codigo` e `validar_totem` (evita erro `42883` com `SET search_path = public`).
 21. `021_noc_remote_ops_telemetry.sql` — Colunas `telemetria` e `fast_poll_until` em `dispositivos` + `payload` e `result_meta` em `totem_commands` + índice parcial para comandos ativos no Console Remoto NOC v3.1.
+22. `022_arena_logo_video_url.sql` — Coluna `logo_video_url` em `arenas` e exposição na view `public_arenas` para diferenciar logo oficial da arena (`logo_url`) da logo sem fundo sobreposta nos vídeos (`logo_video_url`).
 
 ### Ambiente existente em produção
-- Execute **apenas** as migrações incrementais ainda não aplicadas (ex.: `010`..`021`). Todas as migrações são idempotentes.
+- Execute **apenas** as migrações incrementais ainda não aplicadas (ex.: `010`..`022`). Todas as migrações são idempotentes.
 
 ### Scripts administrativos manuais (`../scripts/`)
 - `supabase/scripts/criar_admin.sql` — Criação ou promoção manual de usuário Super Admin (substitua os placeholders antes de rodar).

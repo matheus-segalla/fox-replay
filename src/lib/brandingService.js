@@ -51,7 +51,7 @@ export function buildArenaBrandingConfig(arena, { foxLogoUrl = null } = {}) {
     },
     arena_logo: {
       name: arena?.nome || 'Arena Parceira',
-      url: arena?.logo_url || null,
+      url: arena?.logo_video_url || arena?.logo_url || null,
       top_pct: 11.5,
       right_px: 36,
       top_px: 220,

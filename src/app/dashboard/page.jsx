@@ -49,7 +49,7 @@ const PERIODOS_METRICAS = [
 ];
 
 const ARENA_DASHBOARD_COLUMNS =
-  'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores, limite_quadras, plano_nome, ativa, criado_em';
+  'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, logo_video_url, patrocinadores, limite_quadras, plano_nome, ativa, criado_em';
 const TAMANHO_PAGINA_MODERACAO = 24;
 
 function ConteudoDashboardArena() {
@@ -85,8 +85,9 @@ function ConteudoDashboardArena() {
   const [filtroDiasModeracao, setFiltroDiasModeracao] = useState('5'); // '1' (hoje) ou '5'
   const [excluindoReplayId, setExcluindoReplayId] = useState(null);
 
-  // Logos e 4 patrocinadores
+  // Logos (oficial e sem fundo para vídeo) e 4 patrocinadores
   const [logoArenaInput, setLogoArenaInput] = useState('');
+  const [logoVideoArenaInput, setLogoVideoArenaInput] = useState('');
   const [patrocinadoresInput, setPatrocinadoresInput] = useState([
     { id: 1, nome: '', logo_url: '', ativo: true },
     { id: 2, nome: '', logo_url: '', ativo: true },
@@ -219,6 +220,7 @@ function ConteudoDashboardArena() {
         }
         setArena(dadosArena);
         setLogoArenaInput(dadosArena.logo_url || '');
+        setLogoVideoArenaInput(dadosArena.logo_video_url || '');
 
         const patsCarregados =
           Array.isArray(dadosArena.patrocinadores) && dadosArena.patrocinadores.length > 0
@@ -377,7 +379,12 @@ function ConteudoDashboardArena() {
     if (!arena?.id) return;
 
     if (!validarUrlHttp(logoArenaInput)) {
-      mostrarAviso('URL Inválida', 'A logomarca da arena precisa ser uma URL válida http:// ou https://.');
+      mostrarAviso('URL Inválida', 'A logo oficial da arena precisa ser uma URL válida http:// ou https://.');
+      return;
+    }
+
+    if (!validarUrlHttp(logoVideoArenaInput)) {
+      mostrarAviso('URL Inválida', 'A logo da arena para o vídeo precisa ser uma URL válida http:// ou https://.');
       return;
     }
 
@@ -390,10 +397,12 @@ function ConteudoDashboardArena() {
     setSalvandoPatrocinadores(true);
     try {
       const logoLimpa = logoArenaInput.trim() || null;
+      const logoVideoLimpa = logoVideoArenaInput.trim() || null;
       const { error: errDb } = await supabase
         .from('arenas')
         .update({
           logo_url: logoLimpa,
+          logo_video_url: logoVideoLimpa,
           patrocinadores: patrocinadoresInput,
         })
         .eq('id', arena.id);
@@ -407,19 +416,21 @@ function ConteudoDashboardArena() {
       }).catch(() => {});
 
       setArena((prev) =>
-        prev ? { ...prev, logo_url: logoLimpa, patrocinadores: patrocinadoresInput } : prev
+        prev
+          ? { ...prev, logo_url: logoLimpa, logo_video_url: logoVideoLimpa, patrocinadores: patrocinadoresInput }
+          : prev
       );
       setMinhasArenas((prev) =>
         prev.map((a) =>
           a.id === arena.id
-            ? { ...a, logo_url: logoLimpa, patrocinadores: patrocinadoresInput }
+            ? { ...a, logo_url: logoLimpa, logo_video_url: logoVideoLimpa, patrocinadores: patrocinadoresInput }
             : a
         )
       );
 
       mostrarAviso(
         'Marcas Atualizadas',
-        'Sua logomarca e os 4 espaços de patrocinadores já estão ativos para todos os replays baixados pelos atletas.'
+        'As logos da arena e os 4 espaços de patrocinadores já estão ativos.'
       );
     } catch (err) {
       console.error('Erro ao salvar patrocinadores:', err);
@@ -895,6 +906,8 @@ function ConteudoDashboardArena() {
             arena={arena}
             logoArenaInput={logoArenaInput}
             setLogoArenaInput={setLogoArenaInput}
+            logoVideoArenaInput={logoVideoArenaInput}
+            setLogoVideoArenaInput={setLogoVideoArenaInput}
             patrocinadoresInput={patrocinadoresInput}
             onAtualizarSlot={handleAtualizarSlotPatrocinador}
             onSalvar={handleSalvarPatrocinadores}

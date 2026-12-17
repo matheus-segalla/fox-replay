@@ -58,7 +58,7 @@ export async function POST(request, context) {
     }
 
     const supabaseAdmin = getSupabaseAdmin();
-    const { data: replay, error: errReplay } = await supabaseAdmin
+    let { data: replay, error: errReplay } = await supabaseAdmin
       .from('replays')
       .select(`
         id,
@@ -75,12 +75,41 @@ export async function POST(request, context) {
             id,
             nome,
             logo_url,
+            logo_video_url,
             patrocinadores
           )
         )
       `)
       .eq('id', replayId)
       .maybeSingle();
+
+    if (errReplay && errReplay.code === '42703') {
+      const fallbackReplay = await supabaseAdmin
+        .from('replays')
+        .select(`
+          id,
+          quadra_id,
+          video_url,
+          raw_video_url,
+          raw_key,
+          branding_version_id,
+          branding_snapshot,
+          quadras (
+            id,
+            arena_id,
+            arenas (
+              id,
+              nome,
+              logo_url,
+              patrocinadores
+            )
+          )
+        `)
+        .eq('id', replayId)
+        .maybeSingle();
+      replay = fallbackReplay.data;
+      errReplay = fallbackReplay.error;
+    }
 
     if (errReplay || !replay) {
       return NextResponse.json({ error: 'Replay não encontrado.' }, { status: 404 });
@@ -108,6 +137,7 @@ export async function POST(request, context) {
 
     let brandingVersionId = replay.branding_version_id || null;
     const arenaObj = replay.quadras?.arenas || null;
+    const activeArenaVideoLogoUrl = arenaObj?.logo_video_url || arenaObj?.logo_url || null;
     let overlayKey = null;
 
     if (brandingVersionId) {
@@ -119,12 +149,14 @@ export async function POST(request, context) {
 
       const bvFoxUrl = bv?.config?.fox_logo?.url || null;
       const bvFoxVersion = bv?.config?.fox_logo?.asset_version || null;
+      const bvArenaUrl = bv?.config?.arena_logo?.url || null;
       const foxLogoAtualizada =
         bv &&
         bvFoxUrl === activeFoxLogoUrl &&
         bvFoxVersion === platformBranding.assetVersion;
+      const arenaLogoAtualizada = !arenaObj || bvArenaUrl === activeArenaVideoLogoUrl;
 
-      if (foxLogoAtualizada) {
+      if (foxLogoAtualizada && arenaLogoAtualizada) {
         overlayKey = bv.overlay_key || null;
       } else if (arenaObj) {
         brandingVersionId = null;
@@ -149,6 +181,8 @@ export async function POST(request, context) {
 
     const brandingSnapshotAtualizado = {
       ...(replay.branding_snapshot || {}),
+      arena_logo_url:
+        activeArenaVideoLogoUrl || replay.branding_snapshot?.arena_logo_url || null,
       fox_logo_url: activeFoxLogoUrl,
     };
 

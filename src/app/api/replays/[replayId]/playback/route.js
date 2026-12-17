@@ -52,6 +52,7 @@ export async function GET(request, context) {
             nome,
             cidade,
             logo_url,
+            logo_video_url,
             patrocinadores
           )
         )
@@ -156,21 +157,31 @@ export async function GET(request, context) {
     ]);
 
     playbackUrl = signedPlaybackUrl;
+    const arenaObj = replay.quadras?.arenas || null;
+    const snap = replay.branding_snapshot || null;
+    const activeArenaVideoLogoUrl = arenaObj?.logo_video_url || arenaObj?.logo_url || null;
+
     const brandingVersion = bvRes?.data || null;
     const bvFoxUrl = brandingVersion?.config?.fox_logo?.url || null;
     const bvFoxVersion = brandingVersion?.config?.fox_logo?.asset_version || null;
+    const bvArenaUrl = brandingVersion?.config?.arena_logo?.url || null;
     const activeCustomFoxUrl = platformBranding?.customVideoLogoUrl || null;
-    const brandingMatchesActiveFoxLogo =
+    const brandingMatchesActiveLogos =
       !brandingVersion ||
       (bvFoxUrl === activeCustomFoxUrl &&
-        bvFoxVersion === platformBranding.assetVersion);
+        bvFoxVersion === platformBranding.assetVersion &&
+        (!arenaObj || bvArenaUrl === activeArenaVideoLogoUrl));
     const exportRow =
-      brandingMatchesActiveFoxLogo && !expRes?.error && expRes?.data
+      brandingMatchesActiveLogos && !expRes?.error && expRes?.data
         ? expRes.data
         : null;
 
-    const arenaObj = replay.quadras?.arenas || null;
-    const snap = replay.branding_snapshot || null;
+    const logoOficialArena = arenaObj?.logo_url || arenaObj?.logo_video_url || null;
+    const logoVideoArena =
+      activeArenaVideoLogoUrl ||
+      brandingVersion?.config?.arena_logo?.url ||
+      snap?.arena_logo_url ||
+      null;
 
     return NextResponse.json({
       id: replay.id,
@@ -184,7 +195,8 @@ export async function GET(request, context) {
       arenaId: arenaObj?.id || null,
       nomeArena: brandingVersion?.config?.arena_logo?.name || snap?.arena_nome || arenaObj?.nome || 'Arena Parceira',
       cidadeArena: arenaObj?.cidade || '',
-      logoArena: brandingVersion?.config?.arena_logo?.url || snap?.arena_logo_url || arenaObj?.logo_url || null,
+      logoArena: logoOficialArena,
+      logoVideoArena,
       foxLogoUrl: platformBranding.videoLogoUrl,
       patrocinadores:
         brandingVersion?.config?.sponsors ||

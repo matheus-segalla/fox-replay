@@ -12,12 +12,20 @@ export default function ArenaSponsorsCard({
   arena,
   logoArenaInput,
   setLogoArenaInput,
+  logoVideoArenaInput,
+  setLogoVideoArenaInput,
   patrocinadoresInput,
   onAtualizarSlot,
   onSalvar,
   salvando,
 }) {
   const [foxLogoUrl, setFoxLogoUrl] = useState(DEFAULT_FOX_VIDEO_LOGO);
+  const logoVideoPreviewUrl =
+    logoVideoArenaInput && validarUrlHttp(logoVideoArenaInput)
+      ? logoVideoArenaInput
+      : logoArenaInput && validarUrlHttp(logoArenaInput)
+      ? logoArenaInput
+      : '';
 
   useEffect(() => {
     let ativo = true;
@@ -60,15 +68,33 @@ export default function ArenaSponsorsCard({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 space-y-5">
-          <div className="p-4 bg-zinc-50 border border-zinc-200/80 rounded-xl">
-            <ImageUploadField
-              arenaId={arena?.id}
-              prefixo="logo-arena"
-              value={logoArenaInput}
-              onChange={setLogoArenaInput}
-              label="Logomarca Oficial da Arena (Topo Direito)"
-              hint="PNG transparente recomendado"
-            />
+          <div className="space-y-3">
+            <div className="p-4 bg-zinc-50 border border-zinc-200/80 rounded-xl">
+              <ImageUploadField
+                arenaId={arena?.id}
+                prefixo="logo-arena"
+                value={logoArenaInput}
+                onChange={setLogoArenaInput}
+                label="Logo Oficial da Arena (Portal e Cabeçalho)"
+                hint="Exibida na página da arena e no topo das jogadas"
+              />
+            </div>
+
+            <div className="p-4 bg-zinc-50 border border-amber-200/80 rounded-xl space-y-2">
+              <ImageUploadField
+                arenaId={arena?.id}
+                prefixo="logo-video-arena"
+                value={logoVideoArenaInput}
+                onChange={setLogoVideoArenaInput}
+                label="Logo da Arena para o Vídeo (Sem Fundo — Topo Direito)"
+                hint="PNG transparente (sem fundo) recomendado"
+              />
+              {!logoVideoArenaInput && logoArenaInput && (
+                <p className="text-[11px] text-amber-700 font-medium">
+                  Enquanto estiver em branco, o vídeo usará a Logo Oficial como padrão.
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="space-y-3">
@@ -145,13 +171,13 @@ export default function ArenaSponsorsCard({
               />
 
               <div className="h-[92%] flex items-center justify-end">
-                {logoArenaInput && validarUrlHttp(logoArenaInput) ? (
+                {logoVideoPreviewUrl ? (
                   <Image
-                    src={logoArenaInput}
-                    alt="Arena Logo"
+                    src={logoVideoPreviewUrl}
+                    alt="Logo da Arena no Vídeo"
                     width={72}
                     height={32}
-                    unoptimized={!isOptimizableImageUrl(logoArenaInput)}
+                    unoptimized={!isOptimizableImageUrl(logoVideoPreviewUrl)}
                     className="h-full w-auto max-w-[72px] object-contain drop-shadow"
                   />
                 ) : (

@@ -19,7 +19,7 @@ import {
 import { getTotemRelease } from '@/lib/totemRelease';
 
 const ARENA_ADMIN_COLUMNS =
-  'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores, limite_quadras, plano_nome, ativa, criado_em';
+  'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, logo_video_url, patrocinadores, limite_quadras, plano_nome, ativa, criado_em';
 const ARENA_ADMIN_COLUMNS_LEGACY =
   'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, patrocinadores, limite_quadras, plano_nome, criado_em';
 
@@ -427,6 +427,7 @@ export async function GET(request) {
         estado: row.estado,
         foto_url: row.foto_url,
         logo_url: row.logo_url,
+        logo_video_url: row.logo_video_url ?? null,
         limite_quadras: row.limite_quadras,
         plano_nome: row.plano_nome,
         ativa: row.ativa,
