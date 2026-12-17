@@ -99,6 +99,7 @@ function ConteudoDashboardArena() {
   const [periodoMetricas, setPeriodoMetricas] = useState('30d');
   const periodoMetricasRef = useRef('30d');
   const usuarioIdRef = useRef(null);
+  const arenaAtivaCarregadaRef = useRef(null);
   const [carregandoMetricas, setCarregandoMetricas] = useState(false);
   const [metricasArena, setMetricasArena] = useState({
     lances: 0,
@@ -278,6 +279,10 @@ function ConteudoDashboardArena() {
 
   // Auth Guard
   useEffect(() => {
+    if (arenaQueryId && arenaAtivaCarregadaRef.current === arenaQueryId) {
+      return;
+    }
+
     let cancelado = false;
     async function verificarSessaoSegura() {
       try {
@@ -295,41 +300,21 @@ function ConteudoDashboardArena() {
         usuarioIdRef.current = user.id;
         if (!cancelado) setEhAdmin(superAdmin);
 
-        const { data: arenasPropriasData } = await supabase
+        let queryArenas = supabase
           .from('arenas')
           .select(ARENA_DASHBOARD_COLUMNS)
-          .eq('usuario_id', user.id)
           .order('nome', { ascending: true });
-        const arenasProprias = arenasPropriasData || [];
 
-        // Super Admin acessando arena específica via NOC Admin (/dashboard?arena=<id>)
-        if (superAdmin && arenaQueryId) {
-          const naPropria = arenasProprias.find((a) => a.id === arenaQueryId);
-          if (naPropria) {
-            if (cancelado) return;
-            setModoSuporteNoc(false);
-            setMinhasArenas(arenasProprias);
-            setArenaAtivaId(naPropria.id);
-            carregarDados(naPropria.id, naPropria);
-            return;
-          }
-
-          const { data: arenaSuporte } = await supabase
-            .from('arenas')
-            .select(ARENA_DASHBOARD_COLUMNS)
-            .eq('id', arenaQueryId)
-            .single();
-
-          if (arenaSuporte) {
-            if (cancelado) return;
-            setModoSuporteNoc(true);
-            setMinhasArenas([arenaSuporte]);
-            carregarDados(arenaSuporte.id, arenaSuporte);
-            return;
-          }
+        if (!superAdmin) {
+          queryArenas = queryArenas.eq('usuario_id', user.id);
         }
 
-        if (arenasProprias.length === 0) {
+        const { data: arenasData, error: erroListaArenas } = await queryArenas;
+        if (erroListaArenas) throw erroListaArenas;
+
+        const arenasDisponiveis = arenasData || [];
+
+        if (arenasDisponiveis.length === 0) {
           if (superAdmin) {
             router.replace('/admin');
           } else {
@@ -339,14 +324,16 @@ function ConteudoDashboardArena() {
         }
 
         if (cancelado) return;
-        setModoSuporteNoc(false);
-        setMinhasArenas(arenasProprias);
+        setMinhasArenas(arenasDisponiveis);
 
         const idPreferido = arenaQueryId || getArenaAtivaId();
         const arenaEncontrada =
-          arenasProprias.find((a) => a.id === idPreferido) || arenasProprias[0];
+          arenasDisponiveis.find((a) => a.id === idPreferido) || arenasDisponiveis[0];
 
+        const ehSuporte = Boolean(superAdmin && arenaEncontrada.usuario_id !== user.id);
+        setModoSuporteNoc(ehSuporte);
         setArenaAtivaId(arenaEncontrada.id);
+        arenaAtivaCarregadaRef.current = arenaEncontrada.id;
         carregarDados(arenaEncontrada.id, arenaEncontrada);
       } catch (err) {
         console.error('Erro no Auth Guard:', err);
@@ -361,15 +348,20 @@ function ConteudoDashboardArena() {
   }, [router, arenaQueryId, carregarDados]);
 
   const handleMudarArenaAtiva = (idNovaArena) => {
+    if (!idNovaArena || idNovaArena === arena?.id) return;
     const selecionada = minhasArenas.find((a) => a.id === idNovaArena) || null;
     const ehSuporte = Boolean(
-      selecionada && usuarioIdRef.current && selecionada.usuario_id !== usuarioIdRef.current
+      ehAdmin && selecionada && usuarioIdRef.current && selecionada.usuario_id !== usuarioIdRef.current
     );
+    arenaAtivaCarregadaRef.current = idNovaArena;
     setModoSuporteNoc(ehSuporte);
-    if (!ehSuporte) {
-      setArenaAtivaId(idNovaArena);
-    }
+    setArenaAtivaId(idNovaArena);
+    setQuadraSelecionada(null);
+    setModalEditarAberto(false);
     carregarDados(idNovaArena, selecionada);
+    if (arenaQueryId) {
+      router.replace(`/dashboard?arena=${encodeURIComponent(idNovaArena)}`, { scroll: false });
+    }
   };
 
   const handleTrocarPeriodo = (novoPeriodo) => {
@@ -782,15 +774,15 @@ function ConteudoDashboardArena() {
               </div>
               <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
                 <span className="text-zinc-400 text-[10px] font-bold uppercase tracking-wider">
-                  Unidade:
+                  {ehAdmin ? 'Arena:' : 'Unidade:'}
                 </span>
-                {!modoSuporteNoc && minhasArenas.length > 1 ? (
+                {minhasArenas.length > 1 ? (
                   <CustomSelect
                     theme="light"
                     value={arena?.id || ''}
                     onChange={(val) => handleMudarArenaAtiva(val)}
-                    ariaLabel="Selecionar unidade"
-                    className="w-full sm:w-64"
+                    ariaLabel="Selecionar arena"
+                    className="w-full sm:w-72"
                     buttonClassName="py-1.5 min-h-[34px] font-black"
                     options={minhasArenas.map((a) => ({
                       value: a.id,
