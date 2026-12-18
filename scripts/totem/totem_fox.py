@@ -17,6 +17,7 @@ import re
 import sys
 import time
 import json
+import math
 import glob
 import uuid
 import queue
@@ -86,6 +87,15 @@ SHM_USAGE_THRESHOLD = 0.85
 SHM_ORPHAN_MAX_AGE_SECONDS = 120
 DISPLAY_REPLAY_TTL_MS = 90_000
 DURACAO_REPLAY_SEGUNDOS = 30
+# Regra do replay: termina POS_CLIQUE_SEGUNDOS depois do toque (t0) e cobre DURACAO_REPLAY_SEGUNDOS no total.
+POS_CLIQUE_SEGUNDOS = float(os.environ.get("FOX_POS_CLIQUE_SEGUNDOS", "3"))
+# Atraso da câmera entre a cena real e a chegada do quadro no Pi (codificação + rede).
+# Ajustável por canal: FOX_LATENCIA_CAMERA_MS_CH1, FOX_LATENCIA_CAMERA_MS_CH2...
+LATENCIA_CAMERA_PADRAO_MS = float(os.environ.get("FOX_LATENCIA_CAMERA_MS", "500"))
+SEGMENTO_SEGUNDOS = 2
+# Buffer circular de ~80s (40 x 2s): folga para o replay não ler um segmento sendo sobrescrito.
+SEGMENTO_WRAP = 40
+SEGMENTOS_LISTA_CSV = "segmentos.csv"
 COOLDOWN_SEGUNDOS = 20
 LIMITE_FILA_BYTES = 2 * 1024 * 1024 * 1024  # Teto global de 2GB para fila offline persistente
 KIOSK_HTTP_HOST = "127.0.0.1"
@@ -380,9 +390,43 @@ class CameraChannel:
     def esta_vinculado(self):
         return bool(self.quadra_id and self.token_autenticacao)
 
-    def acionar_botao_lance(self):
+    def acionar_botao_lance(self, t0=None):
+        """t0 = instante do toque (time.time()), capturado o mais cedo possível pela origem do disparo."""
+        if t0 is None:
+            t0 = time.time()
         if callable(self._on_trigger):
-            self._on_trigger(self)
+            self._on_trigger(self, t0)
+
+    def latencia_camera_segundos(self):
+        """Atraso cena -> chegada no Pi deste canal (FOX_LATENCIA_CAMERA_MS_CH<n> ou padrão global)."""
+        valor = os.environ.get(f"FOX_LATENCIA_CAMERA_MS_CH{self.channel_index}")
+        try:
+            ms = float(valor) if valor is not None else LATENCIA_CAMERA_PADRAO_MS
+        except ValueError:
+            ms = LATENCIA_CAMERA_PADRAO_MS
+        return max(0.0, ms) / 1000.0
+
+    def ler_lista_segmentos(self):
+        """Segmentos FECHADOS segundo o ffmpeg: [(Path, inicio_s, fim_s)] na linha do tempo do vídeo."""
+        lista_csv = self.buffer_dir / SEGMENTOS_LISTA_CSV
+        segmentos = []
+        try:
+            with open(lista_csv, "r", encoding="utf-8") as f:
+                for linha in f:
+                    partes = linha.strip().split(",")
+                    if len(partes) < 3:
+                        continue
+                    try:
+                        inicio, fim = float(partes[1]), float(partes[2])
+                    except ValueError:
+                        continue  # linha em escrita
+                    arq = self.buffer_dir / partes[0]
+                    if fim > inicio and arq.exists():
+                        segmentos.append((arq, inicio, fim))
+        except FileNotFoundError:
+            return []
+        segmentos.sort(key=lambda s: s[1])
+        return segmentos
 
     def definir_estado(self, estado, mensagem=None, notificar=True):
         self.estado = estado
@@ -442,7 +486,8 @@ class CameraChannel:
             self.fila_eventos = self.fila_eventos[qtd:]
 
     def _limpar_segmentos_antigos(self):
-        for arq in self.buffer_dir.glob("seg_*.ts"):
+        # A lista CSV também sai: a linha do tempo recomeça do zero a cada novo ffmpeg.
+        for arq in [*self.buffer_dir.glob("seg_*.ts"), self.buffer_dir / SEGMENTOS_LISTA_CSV]:
             try:
                 arq.unlink()
             except Exception:
@@ -547,8 +592,13 @@ class CameraChannel:
                 "-c:v", "copy",
                 *(["-c:a", "copy"] if self.audio_codec == "aac" else ["-an"]),
                 "-f", "segment", "-segment_format", "mpegts",
-                "-segment_time", "2", "-segment_wrap", "20",
-                "-reset_timestamps", "1", "-flush_packets", "1",
+                "-segment_format_options", "mpegts_flags=+initial_discontinuity",
+                "-segment_time", str(SEGMENTO_SEGUNDOS), "-segment_wrap", str(SEGMENTO_WRAP),
+                # Timestamps contínuos: os .ts emendados byte a byte mantêm a linha do tempo real.
+                "-reset_timestamps", "0", "-flush_packets", "1",
+                # Lista com início/fim de cada segmento fechado (base do corte exato pós-toque).
+                "-segment_list", str(self.buffer_dir / SEGMENTOS_LISTA_CSV),
+                "-segment_list_type", "csv", "-segment_list_size", str(SEGMENTO_WRAP),
                 str(self.buffer_dir / "seg_%02d.ts"),
             ]
 
@@ -1889,20 +1939,7 @@ class TotemSupervisor:
                 lista_concat.append(staging_seg)
 
             with self.remux_semaphore:
-                with open(concat_list, "w", encoding="utf-8") as f:
-                    for seg in lista_concat:
-                        f.write(f"file '{seg.resolve()}'\n")
-
-                cmd_concat = [
-                    "ffmpeg", "-y", "-loglevel", "error",
-                    "-f", "concat", "-safe", "0",
-                    "-i", str(concat_list),
-                    "-c", "copy",
-                ]
-                if channel.audio_codec == "aac":
-                    cmd_concat.extend(["-bsf:a", "aac_adtstoasc"])
-                cmd_concat.extend(["-movflags", "+faststart", str(caminho_final)])
-                subprocess.run(cmd_concat, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=35)
+                self._remux_segmentos_mp4(channel, lista_concat, caminho_final, timeout=35)
 
                 self._validar_mp4_bruto(caminho_final)
                 self._gerar_thumbnail(caminho_final, caminho_thumb)
@@ -2485,8 +2522,13 @@ class TotemSupervisor:
             return True
         return False
 
-    def acionar_botao_lance(self, channel=None):
-        """Disparado quando o botão físico/serial/terminal de um canal é pressionado."""
+    def acionar_botao_lance(self, channel=None, t0=None):
+        """Disparado quando o botão físico/serial/terminal de um canal é pressionado.
+
+        t0 = instante do toque (time.time()) capturado na origem; é a referência do corte.
+        """
+        if t0 is None:
+            t0 = time.time()
         alvo = channel or self.canal_principal
         if not alvo.esta_vinculado():
             print(f"⚠️ [ch{alvo.channel_index}] Canal ainda não vinculado. Disparo ignorado.")
@@ -2502,13 +2544,13 @@ class TotemSupervisor:
 
         print(
             f"\n🎾 [DISPARO ch{alvo.channel_index} - {alvo.nome_quadra}] "
-            f"Lance registrado em {datetime.now().strftime('%H:%M:%S')}!"
+            f"Lance registrado em {datetime.fromtimestamp(t0).strftime('%H:%M:%S.%f')[:-3]}!"
         )
         alvo.definir_estado("gravando", "Recortando os últimos 30 segundos do seu lance...")
 
         threading.Thread(
             target=self.processar_e_enfileirar_lance,
-            args=(alvo,),
+            args=(alvo, t0),
             daemon=True,
         ).start()
 
@@ -2725,24 +2767,118 @@ class TotemSupervisor:
             finally:
                 self.upload_queue.task_done()
 
-    def processar_e_enfileirar_lance(self, channel):
-        """Recorta últimos 30s+ da RAM via hardlink zero-copy, gera thumbnail e enfileira upload."""
+    def _keyframes_segmento(self, arquivo, inicio_segmento):
+        """Instantes (linha do tempo do vídeo) dos quadros-chave de um segmento .ts."""
+        try:
+            saida = subprocess.run(
+                [
+                    "ffprobe", "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", str(arquivo),
+                ],
+                capture_output=True, text=True, timeout=10, check=True,
+            ).stdout
+        except Exception:
+            return []
+        pacotes = []
+        for linha in saida.split():
+            partes = linha.strip(",").split(",")
+            if len(partes) < 2:
+                continue
+            try:
+                pacotes.append((float(partes[0]), partes[1]))
+            except ValueError:
+                continue
+        if not pacotes:
+            return []
+        pts_inicial = min(p for p, _ in pacotes)
+        return sorted(inicio_segmento + (p - pts_inicial) for p, flags in pacotes if "K" in flags)
+
+    def _planejar_janela_replay(self, channel, t0):
+        """Calcula o corte [t0 - (DURACAO - POS), t0 + POS] na linha do tempo do vídeo.
+
+        Mapeia o relógio do Pi para o tempo do vídeo pelo instante em que cada segmento fechou
+        (mtime do .ts vs. fim do segmento na lista CSV), compensa a latência da câmera e espera
+        o segmento que contém t0 + POS fechar. Retorna None se não houver lista (usa o modo antigo).
+        """
+        latencia = channel.latencia_camera_segundos()
+        prazo = t0 + POS_CLIQUE_SEGUNDOS + latencia + (SEGMENTO_SEGUNDOS * 4)
+        segmentos, offset, fim_alvo = [], None, None
+
+        while True:
+            segmentos = channel.ler_lista_segmentos()
+            recentes = segmentos[-10:]
+            offsets = []
+            for arq, _inicio, fim in recentes:
+                try:
+                    offsets.append(arq.stat().st_mtime - fim)
+                except OSError:
+                    continue
+            # O menor offset é o fechamento menos atrasado (atrasos de I/O só aumentam o valor).
+            offset = min(offsets) if offsets else None
+            if offset is not None:
+                t0_video = t0 + latencia - offset
+                fim_alvo = t0_video + POS_CLIQUE_SEGUNDOS
+                if segmentos[-1][2] >= fim_alvo:
+                    break
+            if time.time() > prazo:
+                break
+            time.sleep(0.2)
+
+        if offset is None or not segmentos:
+            return None
+
+        avisos = []
+        if segmentos[-1][2] < fim_alvo:
+            avisos.append("segmento pós-toque não fechou a tempo; fim antecipado")
+            fim_alvo = segmentos[-1][2]
+        inicio_alvo = fim_alvo - DURACAO_REPLAY_SEGUNDOS
+
+        selecionados = [s for s in segmentos if s[2] > inicio_alvo and s[1] < fim_alvo]
+        if not selecionados:
+            return None
+        if selecionados[0][1] > inicio_alvo + 0.5:
+            avisos.append(
+                f"buffer cobre só {fim_alvo - selecionados[0][1]:.1f}s (câmera reiniciou recentemente?)"
+            )
+
+        inicio_lista = selecionados[0][1]
+        # Começa no quadro-chave anterior ao alvo: mantém >= 27s antes do toque (stream copy).
+        chaves = [k for k in self._keyframes_segmento(selecionados[0][0], inicio_lista) if k <= inicio_alvo + 0.001]
+        inicio_corte = chaves[-1] if chaves else max(inicio_lista, inicio_alvo)
+        return {
+            "segmentos": [s[0] for s in selecionados],
+            "ss": max(0.0, inicio_corte - inicio_lista - 0.01),
+            "to": fim_alvo - inicio_lista,
+            "duracao_prevista": fim_alvo - inicio_corte,
+            "latencia": latencia,
+            "offset": offset,
+            "avisos": avisos,
+        }
+
+    def processar_e_enfileirar_lance(self, channel, t0=None):
+        """Recorta [t0 - 27s, t0 + 3s] do buffer em RAM (stream copy), gera thumbnail e enfileira upload."""
+        if t0 is None:
+            t0 = time.time()
         channel.work_dir.mkdir(parents=True, exist_ok=True)
         channel.offline_dir.mkdir(parents=True, exist_ok=True)
 
-        # Aguarda janela pós-clique (3.5s + flush até 5.0s) para incluir aperto do botão + ~2s depois
-        t_clique = time.time()
-        time.sleep(3.5)
-
         buffer_canal = channel.buffer_dir
-        prazo_flush = t_clique + 5.0
-        while time.time() < prazo_flush:
-            segs_atuais = list(buffer_canal.glob("seg_*.ts"))
-            if segs_atuais:
-                ultimo_mtime = max(s.stat().st_mtime for s in segs_atuais)
-                if ultimo_mtime >= (t_clique + 2.0):
-                    break
-            time.sleep(0.25)
+        plano = self._planejar_janela_replay(channel, t0)
+        if plano is None:
+            # Modo de contingência (sem lista de segmentos): espera o pós-toque e usa os últimos fechados.
+            print(f"⚠️ [ch{channel.channel_index}] Lista de segmentos indisponível; usando corte aproximado.")
+            espera = (t0 + POS_CLIQUE_SEGUNDOS + channel.latencia_camera_segundos() + SEGMENTO_SEGUNDOS) - time.time()
+            if espera > 0:
+                time.sleep(espera)
+        else:
+            print(
+                f"✂️ [ch{channel.channel_index}] Corte: {len(plano['segmentos'])} segmentos, "
+                f"~{plano['duracao_prevista']:.1f}s, termina {POS_CLIQUE_SEGUNDOS:.1f}s após o toque "
+                f"(latência {plano['latencia'] * 1000:.0f} ms)"
+            )
+            for aviso in plano["avisos"]:
+                print(f"⚠️ [ch{channel.channel_index}] {aviso}")
+                channel.registrar_evento("camera", f"[Canal {channel.channel_index}] Replay: {aviso}", nivel="warn")
 
         fallback_disco = self._verificar_e_limpar_shm()
         destino_dir = channel.offline_dir if fallback_disco else channel.work_dir
@@ -2755,60 +2891,31 @@ class TotemSupervisor:
         arquivos_staging = [concat_list]
 
         try:
-            segmentos = sorted(buffer_canal.glob("seg_*.ts"), key=os.path.getmtime)
-            lista_para_concat = []
-
-            if segmentos:
+            if plano is not None:
+                origem_segmentos = plano["segmentos"]
+                corte_ss, corte_to = plano["ss"], plano["to"]
+            else:
+                segmentos = sorted(buffer_canal.glob("seg_*.ts"), key=os.path.getmtime)
                 fechados = segmentos[:-1]
-                ultimos_fechados = fechados[-15:] if len(fechados) >= 15 else fechados
+                origem_segmentos = fechados[-math.ceil(DURACAO_REPLAY_SEGUNDOS / SEGMENTO_SEGUNDOS):]
+                corte_ss = corte_to = None
 
-                # Segmentos fechados via hardlink (os.link) no mesmo tmpfs = 0 MB extra em RAM
-                for idx_seg, seg in enumerate(ultimos_fechados):
-                    staging_seg = channel.work_dir / f"lnk_{carimbo}_{idx_seg:02d}.ts"
-                    try:
-                        os.link(str(seg), str(staging_seg))
-                    except OSError:
-                        shutil.copy2(str(seg), str(staging_seg))
-                    arquivos_staging.append(staging_seg)
-                    lista_para_concat.append(staging_seg)
-
-                # Segmento ativo em escrita copiado instantaneamente para não perder os últimos segundos
-                ultimo_ativo = segmentos[-1]
-                seg_ativo_copia = channel.work_dir / f"ativo_{carimbo}.ts"
+            # Hardlink no mesmo tmpfs (0 MB extra): protege os segmentos se o buffer for limpo no meio.
+            lista_para_concat = []
+            for idx_seg, seg in enumerate(origem_segmentos):
+                staging_seg = channel.work_dir / f"lnk_{carimbo}_{idx_seg:02d}.ts"
                 try:
-                    if ultimo_ativo.exists() and ultimo_ativo.stat().st_size > 0:
-                        shutil.copy2(str(ultimo_ativo), str(seg_ativo_copia))
-                        if seg_ativo_copia.stat().st_size > 0:
-                            arquivos_staging.append(seg_ativo_copia)
-                            lista_para_concat.append(seg_ativo_copia)
-                except Exception as err_cp:
-                    print(f"⚠️ [ch{channel.channel_index}] Aviso ao copiar segmento ativo: {err_cp}")
+                    os.link(str(seg), str(staging_seg))
+                except OSError:
+                    shutil.copy2(str(seg), str(staging_seg))
+                arquivos_staging.append(staging_seg)
+                lista_para_concat.append(staging_seg)
 
             with self.remux_semaphore:
                 if lista_para_concat:
-                    with open(concat_list, "w", encoding="utf-8") as f:
-                        for seg in lista_para_concat:
-                            f.write(f"file '{seg.resolve()}'\n")
-
-                    cmd_concat = [
-                        "ffmpeg", "-y", "-loglevel", "error",
-                        "-f", "concat", "-safe", "0",
-                        "-i", str(concat_list),
-                        "-c", "copy",
-                    ]
-                    if channel.audio_codec == "aac":
-                        cmd_concat.extend(["-bsf:a", "aac_adtstoasc"])
-                    cmd_concat.extend([
-                        "-movflags", "+faststart",
-                        str(caminho_final),
-                    ])
-
-                    subprocess.run(
-                        cmd_concat,
-                        check=True,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        timeout=45,
+                    self._remux_segmentos_mp4(
+                        channel, lista_para_concat, caminho_final,
+                        ss=corte_ss, to=corte_to, timeout=45,
                     )
                 elif MODO_SIMULACAO:
                     # Fallback apenas quando FOX_MODO_SIMULACAO=1 estiver explicitamente ativo
@@ -2851,6 +2958,30 @@ class TotemSupervisor:
             channel.definir_estado("pronto", "Não foi possível gerar o vídeo. Tente novamente.")
         finally:
             self._remover_arquivos_locais(*arquivos_staging)
+
+    def _remux_segmentos_mp4(self, channel, segmentos, caminho_final, ss=None, to=None, timeout=45):
+        """Emenda os .ts byte a byte (protocolo concat:) e corta [ss, to] sem recodificar.
+
+        Os segmentos têm timestamps contínuos (-reset_timestamps 0), então a emenda preserva a
+        linha do tempo da câmera. ss/to são relativos ao início do primeiro segmento.
+        """
+        entrada = "concat:" + "|".join(str(Path(s).resolve()) for s in segmentos)
+        cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+        if ss is not None:
+            cmd.extend(["-ss", f"{ss:.3f}"])
+        if to is not None:
+            cmd.extend(["-to", f"{to:.3f}"])
+        cmd.extend(["-i", entrada, "-c", "copy"])
+        if channel.audio_codec == "aac":
+            cmd.extend(["-bsf:a", "aac_adtstoasc"])
+        cmd.extend(["-avoid_negative_ts", "make_zero", "-movflags", "+faststart", str(caminho_final)])
+        subprocess.run(
+            cmd,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+        )
 
     def _validar_mp4_bruto(self, caminho_video):
         """Valida com ffprobe se o MP4 bruto concatenado possui stream de vídeo íntegro antes do upload."""
@@ -3048,6 +3179,8 @@ class TotemSupervisor:
                         linha = ser.readline().decode("utf-8", errors="ignore").strip()
                         if not linha:
                             continue
+                        t0_toque = time.time()  # t0 capturado assim que a linha chega
+
                         match_btn = _REGEX_BOTAO_SERIAL.search(linha)
                         if match_btn:
                             canal_num = int(match_btn.group(1)) if match_btn.group(1) else 1
@@ -3056,7 +3189,7 @@ class TotemSupervisor:
                                 f"⚡ [ARDUINO USB] Lance acionado na porta {porta_alvo} -> "
                                 f"Canal {alvo.channel_index} ({alvo.nome_quadra})!"
                             )
-                            alvo.acionar_botao_lance()
+                            alvo.acionar_botao_lance(t0=t0_toque)
                         elif "FOX_ARDUINO_READY" in linha:
                             print(f"ℹ️ [ARDUINO] Firmware Fox ativo ({porta_alvo})")
             except Exception as e:
@@ -3115,7 +3248,8 @@ class TotemSupervisor:
             for ch in self.channels:
                 try:
                     botao = Button(ch.gpio_pin, pull_up=True, bounce_time=0.15)
-                    botao.when_pressed = ch.acionar_botao_lance
+                    # Lambda sem parâmetros obrigatórios: o gpiozero não injeta o device, e t0 é lido na borda.
+                    botao.when_pressed = (lambda c=ch: c.acionar_botao_lance(t0=time.time()))
                     ch.botao_gpio = botao
                     print(
                         f"🟢 Monitorando botão físico Canal {ch.channel_index} "
