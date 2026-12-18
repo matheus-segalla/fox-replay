@@ -57,7 +57,7 @@ except ImportError:
 # -------------------------------------------------------------
 # CONFIGURAÇÕES DO SISTEMA EDGE
 # -------------------------------------------------------------
-TOTEM_VERSION = "3.1.0"
+TOTEM_VERSION = "3.2.1"
 CONFIG_FILE = Path(os.environ.get("FOX_CONFIG_FILE", "/etc/foxreplay/config.json"))
 APP_DIR = Path(os.environ.get("FOX_APP_DIR", "/opt/foxreplay"))
 BUFFER_DIR = Path(os.environ.get("FOX_BUFFER_DIR", "/dev/shm/fox_buffer"))
@@ -365,6 +365,9 @@ class CameraChannel:
         self.camera_online = False
         self.audio_codec = None
         self._aviso_audio_nao_aac_enviado = False
+        # A sonda de áudio abre uma conexão RTSP extra; algumas Intelbras derrubam a
+        # gravação aberta logo em seguida. Por isso sondamos uma única vez por URL.
+        self._audio_sondado = False
         self.ultimas_linhas_ffmpeg = deque(maxlen=6)
 
         self.lock_disparo = threading.Lock()
@@ -517,10 +520,29 @@ class CameraChannel:
                 pass
 
     def detectar_codec_audio(self):
-        """Sonda o codec de áudio do stream RTSP para operar 100% em remux (AAC ou -an)."""
+        """Sonda o codec de áudio do stream RTSP para operar 100% em remux (AAC ou -an).
+
+        A sonda roda só uma vez por URL (não a cada reinício do FFmpeg) e pode ser
+        dispensada com FOX_AUDIO_CH<n>=off|aac (ou FOX_AUDIO para todos os canais).
+        """
         if not self.rtsp_url:
             self.audio_codec = None
             return None
+
+        modo_fixo = (
+            os.environ.get(f"FOX_AUDIO_CH{self.channel_index}")
+            or os.environ.get("FOX_AUDIO")
+            or ""
+        ).strip().lower()
+        if modo_fixo in ("off", "0", "false", "nao", "não", "sem"):
+            self.audio_codec = None
+            return None
+        if modo_fixo == "aac":
+            self.audio_codec = "aac"
+            return "aac"
+
+        if self._audio_sondado:
+            return self.audio_codec
 
         try:
             probe = subprocess.run(
@@ -538,6 +560,9 @@ class CameraChannel:
                 timeout=8,
             )
             if probe.returncode == 0:
+                self._audio_sondado = True
+                # Dá tempo da câmera liberar a sessão RTSP da sonda antes da gravação.
+                time.sleep(float(os.environ.get("FOX_PAUSA_POS_SONDA_S", "3")))
                 linhas = [ln.strip().lower() for ln in (probe.stdout or "").splitlines() if ln.strip()]
                 codec = linhas[0] if linhas else ""
                 if codec == "aac":
@@ -632,6 +657,7 @@ class CameraChannel:
     def atualizar_rtsp_url(self, nova_url):
         self.rtsp_url = nova_url
         self._aviso_audio_nao_aac_enviado = False
+        self._audio_sondado = False
         self.reiniciar_ffmpeg()
 
     def watchdog_buffer_camera(self):
