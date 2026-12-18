@@ -6,7 +6,7 @@ import ImageUploadField from '@/components/ImageUploadField';
 import { validarUrlHttp } from '@/lib/auth';
 import { isOptimizableImageUrl } from '@/lib/validators';
 
-const DEFAULT_FOX_VIDEO_LOGO = '/images/logo-fox-escudo.png?v=2026-shield-v2';
+const DEFAULT_FOX_VIDEO_LOGO = '/images/logo-fox-escudo.png?v=2026-shield-v3';
 
 export default function ArenaSponsorsCard({
   arena,
@@ -167,7 +167,7 @@ export default function ArenaSponsorsCard({
                   !foxLogoUrl.startsWith('/') &&
                   !isOptimizableImageUrl(foxLogoUrl)
                 )}
-                className="h-[92%] w-auto aspect-square object-contain drop-shadow"
+                className="h-[69%] w-auto aspect-square object-contain drop-shadow"
               />
 
               <div className="h-[92%] flex items-center justify-end">

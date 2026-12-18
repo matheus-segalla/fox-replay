@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { fetchComToken } from '@/lib/apiClient';
 
-const DEFAULT_LOGO_FALLBACK = '/images/logo-fox-escudo.png?v=2026-shield-v2';
+const DEFAULT_LOGO_FALLBACK = '/images/logo-fox-escudo.png?v=2026-shield-v3';
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -317,7 +317,7 @@ export default function NocBrandingModal({
                   <img
                     src={logoExibida}
                     alt="Prévia topo esquerdo"
-                    className="h-[92%] w-auto aspect-square object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]"
+                    className="h-[69%] w-auto aspect-square object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]"
                   />
                   <span className="text-[7px] font-black uppercase text-white/90 bg-black/60 border border-white/15 px-1.5 py-1 rounded">
                     ARENA

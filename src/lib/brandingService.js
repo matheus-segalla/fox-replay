@@ -7,7 +7,7 @@ import { isR2Configured, putR2ObjectBuffer } from './r2Storage';
 const WIDTH = 1080;
 const HEIGHT = 1920;
 const FOX_LOGO_PATH = path.join(process.cwd(), 'public', 'images', 'logo-fox-escudo.png');
-export const DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION = '2026-shield-v2';
+export const DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION = '2026-shield-v3';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/png',
@@ -46,7 +46,7 @@ export function buildArenaBrandingConfig(arena, { foxLogoUrl = null } = {}) {
       top_pct: 11.5,
       left_px: 36,
       top_px: 220,
-      size_px: 176,
+      size_px: 132,
       opacity: 1,
     },
     arena_logo: {
@@ -209,7 +209,7 @@ export async function generateOverlayPng1080x1920(config) {
   const foxRaw =
     (foxCustomUrl ? await fetchImageBuffer(foxCustomUrl) : null) ||
     (await fs.readFile(FOX_LOGO_PATH).catch(() => null));
-  const foxSize = config?.fox_logo?.size_px || 176;
+  const foxSize = config?.fox_logo?.size_px || 132;
   const foxPng = foxRaw ? await resizeContainPng(foxRaw, foxSize, foxSize) : null;
 
   const arenaUrl = config?.arena_logo?.url || null;
@@ -220,10 +220,11 @@ export async function generateOverlayPng1080x1920(config) {
 
   const composites = [];
   if (foxPng) {
+    const foxTop = config?.fox_logo?.top_px ?? 220;
     composites.push({
       input: foxPng,
       left: config?.fox_logo?.left_px ?? 36,
-      top: config?.fox_logo?.top_px ?? 220,
+      top: Math.round(foxTop + (192 - foxSize) / 2),
     });
   }
 

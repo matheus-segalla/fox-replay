@@ -271,7 +271,7 @@ function ConteudoJogada() {
                     cidadeArena: payload.cidadeArena || '',
                     logoArena: payload.logoArena || null,
                     logoVideoArena: payload.logoVideoArena || payload.logoArena || null,
-                    foxLogoUrl: payload.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v2',
+                    foxLogoUrl: payload.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v3',
                     patrocinadores: payload.patrocinadores || [],
                 },
                 exportStatus: payload.exportStatus || null,
@@ -788,7 +788,7 @@ function ConteudoJogada() {
                             style={{ top: `${topLogoPct}%` }}
                         >
                             <Image
-                                src={dados?.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v2'}
+                                src={dados?.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v3'}
                                 alt="Fox Replay"
                                 width={64}
                                 height={64}
@@ -797,7 +797,7 @@ function ConteudoJogada() {
                                     !dados.foxLogoUrl.startsWith('/') &&
                                     !isOptimizableImageUrl(dados.foxLogoUrl)
                                 )}
-                                className="h-[92%] w-auto aspect-square object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
+                                className="h-[69%] w-auto aspect-square object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
                             />
 
                             <div className="h-[92%] flex items-center justify-end">

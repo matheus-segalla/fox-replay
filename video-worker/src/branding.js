@@ -9,7 +9,7 @@ import { pruneCacheDir } from './cacheUtils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FOX_LOGO_PATH = path.resolve(__dirname, '../assets/logo-fox-escudo.png');
-const FOX_LOGO_ASSET_VERSION = '2026-shield-v2';
+const FOX_LOGO_ASSET_VERSION = '2026-shield-v3';
 const CACHE_DIR = path.join(os.tmpdir(), 'fox-replay-image-cache');
 
 const DEFAULT_WIDTH = 1080;
@@ -312,7 +312,7 @@ export async function generateBrandingOverlays(
   const foxRaw =
     (foxLogoUrl ? await fetchImageCached(foxLogoUrl) : null) ||
     (await fs.readFile(FOX_LOGO_PATH).catch(() => null));
-  const foxSize = Math.round(118 * s);
+  const foxSize = Math.round(88 * s);
   const foxPng = foxRaw ? await resizeContainPng(foxRaw, foxSize, foxSize) : null;
 
   const arenaRaw = await fetchImageCached(arenaLogoUrl);
@@ -324,7 +324,11 @@ export async function generateBrandingOverlays(
   const marginX = Math.round(24 * sx);
 
   if (foxPng) {
-    composites.push({ input: foxPng, left: marginX, top: Math.round(147 * sy) });
+    composites.push({
+      input: foxPng,
+      left: marginX,
+      top: Math.round(143 * sy + (128 * sy - foxSize) / 2),
+    });
   }
 
   if (arenaPng) {
