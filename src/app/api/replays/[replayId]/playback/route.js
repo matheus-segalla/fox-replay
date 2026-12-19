@@ -3,6 +3,7 @@ import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { extrairCaminhoBucketReplays } from '@/lib/adminRouteAuth';
 import { createR2SignedGetUrl, extractR2Key, isR2Configured } from '@/lib/r2Storage';
 import { verificarRateLimit } from '@/lib/rateLimit';
+import { OVERLAY_LAYOUT_VERSION } from '@/lib/brandingService';
 import { getPlatformBranding } from '@/lib/platformBranding';
 import { isValidUuid } from '@/lib/validators';
 
@@ -164,12 +165,14 @@ export async function GET(request, context) {
     const brandingVersion = bvRes?.data || null;
     const bvFoxUrl = brandingVersion?.config?.fox_logo?.url || null;
     const bvFoxVersion = brandingVersion?.config?.fox_logo?.asset_version || null;
+    const bvLayoutVersion = brandingVersion?.config?.overlay_layout_version || null;
     const bvArenaUrl = brandingVersion?.config?.arena_logo?.url || null;
     const activeCustomFoxUrl = platformBranding?.customVideoLogoUrl || null;
     const brandingMatchesActiveLogos =
       !brandingVersion ||
       (bvFoxUrl === activeCustomFoxUrl &&
         bvFoxVersion === platformBranding.assetVersion &&
+        bvLayoutVersion === OVERLAY_LAYOUT_VERSION &&
         (!arenaObj || bvArenaUrl === activeArenaVideoLogoUrl));
     const exportRow =
       brandingMatchesActiveLogos && !expRes?.error && expRes?.data

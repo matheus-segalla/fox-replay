@@ -10,6 +10,7 @@ import { pruneCacheDir } from './cacheUtils.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FOX_LOGO_PATH = path.resolve(__dirname, '../assets/logo-fox-escudo.png');
 const FOX_LOGO_ASSET_VERSION = '2026-shield-v3';
+const OVERLAY_LAYOUT_VERSION = '2026-align-v2';
 const CACHE_DIR = path.join(os.tmpdir(), 'fox-replay-image-cache');
 
 const DEFAULT_WIDTH = 1080;
@@ -206,14 +207,13 @@ async function fetchImageCached(url) {
   }
 }
 
-async function resizeContainPng(inputBuffer, maxWidth, maxHeight) {
+async function resizeInsidePng(inputBuffer, maxWidth, maxHeight) {
   try {
     return await sharp(inputBuffer)
       .resize({
         width: maxWidth,
         height: maxHeight,
-        fit: 'contain',
-        background: { r: 0, g: 0, b: 0, alpha: 0 },
+        fit: 'inside',
       })
       .png()
       .toBuffer();
@@ -288,6 +288,7 @@ export async function generateBrandingOverlays(
     arenaLogoUrl: arenaLogoUrl || null,
     foxLogoUrl,
     foxLogoAssetVersion: FOX_LOGO_ASSET_VERSION,
+    overlayLayoutVersion: OVERLAY_LAYOUT_VERSION,
     patrocinadores,
   });
   const overlayKey = crypto.createHash('sha256').update(canonicalKey).digest('hex');
@@ -313,21 +314,24 @@ export async function generateBrandingOverlays(
     (foxLogoUrl ? await fetchImageCached(foxLogoUrl) : null) ||
     (await fs.readFile(FOX_LOGO_PATH).catch(() => null));
   const foxSize = Math.round(88 * s);
-  const foxPng = foxRaw ? await resizeContainPng(foxRaw, foxSize, foxSize) : null;
+  const foxPng = foxRaw ? await resizeInsidePng(foxRaw, foxSize, foxSize) : null;
 
   const arenaRaw = await fetchImageCached(arenaLogoUrl);
   const arenaPng = arenaRaw
-    ? await resizeContainPng(arenaRaw, Math.round(260 * sx), Math.round(118 * sy))
+    ? await resizeInsidePng(arenaRaw, Math.round(260 * sx), Math.round(118 * sy))
     : null;
 
   const composites = [];
   const marginX = Math.round(24 * sx);
+  const topBandY = 147 * sy;
 
   if (foxPng) {
+    const foxMeta = await sharp(foxPng).metadata();
+    const foxH = foxMeta.height || foxSize;
     composites.push({
       input: foxPng,
       left: marginX,
-      top: Math.round(143 * sy + (128 * sy - foxSize) / 2),
+      top: Math.round(topBandY + (128 * sy - foxH) / 2),
     });
   }
 
@@ -338,7 +342,7 @@ export async function generateBrandingOverlays(
     composites.push({
       input: arenaPng,
       left: Math.max(marginX, targetWidth - marginX - w),
-      top: Math.round(143 * sy + (128 * sy - h) / 2),
+      top: Math.round(topBandY + (128 * sy - h) / 2),
     });
   }
 

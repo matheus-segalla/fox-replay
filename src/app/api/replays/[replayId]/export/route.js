@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { extractR2Key, isR2Configured } from '@/lib/r2Storage';
-import { ensureArenaBrandingVersion } from '@/lib/brandingService';
+import {
+  OVERLAY_LAYOUT_VERSION,
+  ensureArenaBrandingVersion,
+} from '@/lib/brandingService';
 import { getPlatformBranding } from '@/lib/platformBranding';
 import {
   DEFAULT_EXPORT_PROFILE,
@@ -149,14 +152,16 @@ export async function POST(request, context) {
 
       const bvFoxUrl = bv?.config?.fox_logo?.url || null;
       const bvFoxVersion = bv?.config?.fox_logo?.asset_version || null;
+      const bvLayoutVersion = bv?.config?.overlay_layout_version || null;
       const bvArenaUrl = bv?.config?.arena_logo?.url || null;
       const foxLogoAtualizada =
         bv &&
         bvFoxUrl === activeFoxLogoUrl &&
         bvFoxVersion === platformBranding.assetVersion;
+      const layoutAtualizado = bvLayoutVersion === OVERLAY_LAYOUT_VERSION;
       const arenaLogoAtualizada = !arenaObj || bvArenaUrl === activeArenaVideoLogoUrl;
 
-      if (foxLogoAtualizada && arenaLogoAtualizada) {
+      if (foxLogoAtualizada && arenaLogoAtualizada && layoutAtualizado) {
         overlayKey = bv.overlay_key || null;
       } else if (arenaObj) {
         brandingVersionId = null;

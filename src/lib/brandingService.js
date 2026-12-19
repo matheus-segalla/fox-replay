@@ -8,6 +8,7 @@ const WIDTH = 1080;
 const HEIGHT = 1920;
 const FOX_LOGO_PATH = path.join(process.cwd(), 'public', 'images', 'logo-fox-escudo.png');
 export const DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION = '2026-shield-v3';
+export const OVERLAY_LAYOUT_VERSION = '2026-align-v2';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/png',
@@ -38,6 +39,7 @@ export function buildArenaBrandingConfig(arena, { foxLogoUrl = null } = {}) {
 
   return {
     layout: 'vertical_9_16',
+    overlay_layout_version: OVERLAY_LAYOUT_VERSION,
     resolution: { width: WIDTH, height: HEIGHT },
     fox_logo: {
       enabled: true,
@@ -188,14 +190,13 @@ async function fetchImageBuffer(url) {
   }
 }
 
-async function resizeContainPng(inputBuffer, maxWidth, maxHeight) {
+async function resizeInsidePng(inputBuffer, maxWidth, maxHeight) {
   try {
     return await sharp(inputBuffer)
       .resize({
         width: maxWidth,
         height: maxHeight,
-        fit: 'contain',
-        background: { r: 0, g: 0, b: 0, alpha: 0 },
+        fit: 'inside',
       })
       .png()
       .toBuffer();
@@ -210,21 +211,23 @@ export async function generateOverlayPng1080x1920(config) {
     (foxCustomUrl ? await fetchImageBuffer(foxCustomUrl) : null) ||
     (await fs.readFile(FOX_LOGO_PATH).catch(() => null));
   const foxSize = config?.fox_logo?.size_px || 132;
-  const foxPng = foxRaw ? await resizeContainPng(foxRaw, foxSize, foxSize) : null;
+  const foxPng = foxRaw ? await resizeInsidePng(foxRaw, foxSize, foxSize) : null;
 
   const arenaUrl = config?.arena_logo?.url || null;
   const arenaMaxW = config?.arena_logo?.max_width_px || 390;
   const arenaMaxH = config?.arena_logo?.max_height_px || 176;
   const arenaRaw = await fetchImageBuffer(arenaUrl);
-  const arenaPng = arenaRaw ? await resizeContainPng(arenaRaw, arenaMaxW, arenaMaxH) : null;
+  const arenaPng = arenaRaw ? await resizeInsidePng(arenaRaw, arenaMaxW, arenaMaxH) : null;
 
   const composites = [];
   if (foxPng) {
+    const foxMeta = await sharp(foxPng).metadata();
+    const foxH = foxMeta.height || foxSize;
     const foxTop = config?.fox_logo?.top_px ?? 220;
     composites.push({
       input: foxPng,
       left: config?.fox_logo?.left_px ?? 36,
-      top: Math.round(foxTop + (192 - foxSize) / 2),
+      top: Math.round(foxTop + (192 - foxH) / 2),
     });
   }
 
