@@ -12,6 +12,8 @@ export default function NocEditModals({
   setEditArenaForm,
   salvandoArena,
   onSalvarEdicaoArena,
+  excluindoArenaId,
+  onExcluirArena,
   // Modal Editar RTSP
   dispEditando,
   setDispEditando,
@@ -168,12 +170,31 @@ export default function NocEditModals({
 
               <button
                 type="submit"
-                disabled={salvandoArena}
+                disabled={salvandoArena || excluindoArenaId === arenaEditando.id}
                 className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs uppercase tracking-wider disabled:opacity-50 cursor-pointer"
               >
                 {salvandoArena ? 'Salvando...' : 'Salvar Alterações'}
               </button>
             </form>
+
+            {onExcluirArena && (
+              <div className="border-t border-zinc-800 pt-4 space-y-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-red-400">
+                  Zona de Perigo
+                </p>
+                <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  Exclui permanentemente a arena, todas as quadras, totens vinculados e gravações.
+                </p>
+                <button
+                  type="button"
+                  disabled={salvandoArena || excluindoArenaId === arenaEditando.id}
+                  onClick={() => onExcluirArena(arenaEditando)}
+                  className="w-full py-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/35 text-red-400 font-black text-xs uppercase tracking-wider disabled:opacity-50 cursor-pointer transition-colors"
+                >
+                  {excluindoArenaId === arenaEditando.id ? 'Excluindo...' : 'Excluir Arena'}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

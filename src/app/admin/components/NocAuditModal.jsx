@@ -9,6 +9,7 @@ const ACTION_BADGE = {
   'arena.update': 'bg-sky-500/15 text-sky-300 border-sky-500/30',
   'arena.pause': 'bg-amber-500/15 text-amber-300 border-amber-500/30',
   'arena.reactivate': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  'arena.delete': 'bg-red-500/20 text-red-300 border-red-500/40',
   'dispositivo.pair': 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   'dispositivo.update_rtsp': 'bg-amber-500/15 text-amber-300 border-amber-500/30',
   'dispositivo.rotate_token': 'bg-amber-500/15 text-amber-300 border-amber-500/30',

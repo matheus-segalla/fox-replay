@@ -90,8 +90,14 @@ export default function NocConfirmModal({ config, onClose }) {
               autoFocus
               value={textoDigitado}
               onChange={(e) => setTextoDigitado(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && palavraOk && !executando) {
+                  e.preventDefault();
+                  handleConfirmar();
+                }
+              }}
               placeholder={confirmWord}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white uppercase focus:outline-none focus:border-red-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-red-500"
             />
           </div>
         )}

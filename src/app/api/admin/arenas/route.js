@@ -17,6 +17,7 @@ import {
   invalidarCacheArena,
 } from '@/lib/redisCache';
 import { getTotemRelease } from '@/lib/totemRelease';
+import { removerArquivosReplays } from '@/lib/mediaCleanup';
 
 const ARENA_ADMIN_COLUMNS =
   'id, usuario_id, nome, slug, cidade, estado, foto_url, logo_url, logo_video_url, patrocinadores, limite_quadras, plano_nome, ativa, criado_em';
@@ -945,5 +946,326 @@ export async function PATCH(request) {
   } catch (err) {
     console.error('Erro em PATCH /api/admin/arenas:', err);
     return jsonAdminNoStore({ error: 'Erro interno ao atualizar arena.' }, { status: 500 });
+  }
+}
+
+function extrairCaminhoBucketMidiaArena(publicUrl, arenaId) {
+  if (!publicUrl || typeof publicUrl !== 'string' || !arenaId) return null;
+  const marcador = '/storage/v1/object/public/midia-arenas/';
+  const idx = publicUrl.indexOf(marcador);
+  if (idx === -1) return null;
+
+  const bruto = publicUrl.slice(idx + marcador.length).split('?')[0];
+  let decoded;
+  try {
+    decoded = decodeURIComponent(bruto).replace(/^\/+/, '');
+  } catch {
+    return null;
+  }
+
+  if (!decoded || decoded.includes('..')) return null;
+  if (!decoded.startsWith(`${arenaId}/`)) return null;
+  return decoded;
+}
+
+async function removerMidiaArenaStorage(supabaseAdmin, arenaId, urls = []) {
+  if (!arenaId) return 0;
+
+  const caminhos = new Set();
+  for (const url of urls) {
+    const caminho = extrairCaminhoBucketMidiaArena(url, arenaId);
+    if (caminho) caminhos.add(caminho);
+  }
+
+  try {
+    let offset = 0;
+    const pageLimit = 1000;
+    while (true) {
+      const { data: itens, error: errList } = await supabaseAdmin.storage
+        .from('midia-arenas')
+        .list(arenaId, { limit: pageLimit, offset });
+
+      if (errList || !Array.isArray(itens) || itens.length === 0) break;
+
+      for (const item of itens) {
+        if (item?.name && item.id !== null) {
+          caminhos.add(`${arenaId}/${item.name}`);
+        }
+      }
+
+      if (itens.length < pageLimit) break;
+      offset += pageLimit;
+    }
+  } catch (err) {
+    console.error('Erro ao listar midia-arenas para expurgo:', err);
+  }
+
+  const lista = Array.from(caminhos).filter(
+    (p) => typeof p === 'string' && p.startsWith(`${arenaId}/`) && !p.includes('..')
+  );
+
+  let removidos = 0;
+  for (let i = 0; i < lista.length; i += 100) {
+    const lote = lista.slice(i, i + 100);
+    try {
+      const { error } = await supabaseAdmin.storage.from('midia-arenas').remove(lote);
+      if (error) {
+        console.error('Erro ao remover lote de midia-arenas:', error);
+      } else {
+        removidos += lote.length;
+      }
+    } catch (err) {
+      console.error('Exceção ao remover lote de midia-arenas:', err);
+    }
+  }
+
+  return removidos;
+}
+
+async function coletarArquivosArenaParaExpurgo(supabaseAdmin, arena) {
+  const urls = [];
+  const keys = [];
+  const midiaUrls = [];
+
+  if (arena.foto_url) midiaUrls.push(arena.foto_url);
+  if (arena.logo_url) midiaUrls.push(arena.logo_url);
+  if (arena.logo_video_url) midiaUrls.push(arena.logo_video_url);
+  if (Array.isArray(arena.patrocinadores)) {
+    for (const pat of arena.patrocinadores) {
+      if (pat?.logo_url) midiaUrls.push(pat.logo_url);
+    }
+  }
+
+  const { data: quadrasData, error: errQuadras } = await supabaseAdmin
+    .from('quadras')
+    .select('id, foto_url, dispositivos(id)')
+    .eq('arena_id', arena.id);
+
+  if (errQuadras) throw errQuadras;
+
+  const quadras = quadrasData || [];
+  const quadraIds = quadras.map((q) => q.id).filter(Boolean);
+  let dispositivosCount = 0;
+  for (const q of quadras) {
+    if (q.foto_url) midiaUrls.push(q.foto_url);
+    dispositivosCount += Array.isArray(q.dispositivos) ? q.dispositivos.length : 0;
+  }
+
+  try {
+    const { data: brandings, error: errBrand } = await supabaseAdmin
+      .from('arena_branding_versions')
+      .select('overlay_key')
+      .eq('arena_id', arena.id);
+
+    if (errBrand && errBrand.code !== '42P01') {
+      console.error('Erro ao consultar arena_branding_versions para expurgo:', errBrand);
+    } else if (Array.isArray(brandings)) {
+      for (const b of brandings) {
+        if (b?.overlay_key) keys.push(b.overlay_key);
+      }
+    }
+  } catch (err) {
+    console.error('Exceção ao consultar arena_branding_versions para expurgo:', err);
+  }
+
+  const replayIds = [];
+  for (let i = 0; i < quadraIds.length; i += 100) {
+    const chunkQuadras = quadraIds.slice(i, i + 100);
+    let from = 0;
+    const pageSize = 1000;
+
+    while (true) {
+      let res = await supabaseAdmin
+        .from('replays')
+        .select('id, video_url, raw_video_url, raw_key, thumbnail_url')
+        .in('quadra_id', chunkQuadras)
+        .range(from, from + pageSize - 1);
+
+      if (res.error && res.error.code === '42703') {
+        res = await supabaseAdmin
+          .from('replays')
+          .select('id, video_url')
+          .in('quadra_id', chunkQuadras)
+          .range(from, from + pageSize - 1);
+      }
+
+      if (res.error) throw res.error;
+
+      const rows = res.data || [];
+      for (const r of rows) {
+        if (r.id) replayIds.push(r.id);
+        if (r.video_url) urls.push(r.video_url);
+        if (r.raw_video_url) urls.push(r.raw_video_url);
+        if (r.thumbnail_url) urls.push(r.thumbnail_url);
+        if (r.raw_key) keys.push(r.raw_key);
+      }
+
+      if (rows.length < pageSize) break;
+      from += pageSize;
+    }
+  }
+
+  for (let i = 0; i < replayIds.length; i += 200) {
+    const chunkReplays = replayIds.slice(i, i + 200);
+    try {
+      const { data: exportsData, error: errExp } = await supabaseAdmin
+        .from('replay_exports')
+        .select('output_key')
+        .in('replay_id', chunkReplays);
+
+      if (errExp && errExp.code !== '42P01') {
+        console.error('Erro ao consultar replay_exports para expurgo:', errExp);
+      } else if (Array.isArray(exportsData)) {
+        for (const exp of exportsData) {
+          if (exp?.output_key) keys.push(exp.output_key);
+        }
+      }
+    } catch (err) {
+      console.error('Exceção ao consultar replay_exports para expurgo:', err);
+    }
+  }
+
+  return {
+    quadrasCount: quadras.length,
+    dispositivosCount,
+    replaysCount: replayIds.length,
+    urls,
+    keys,
+    midiaUrls,
+  };
+}
+
+/**
+ * DELETE /api/admin/arenas
+ * Exclui permanentemente uma Arena, seus dados em cascata e arquivos no Storage/R2.
+ * Exige confirmação textual explícita `"excluir"`. Preserva a conta do gestor em `auth.users`.
+ */
+export async function DELETE(request) {
+  const originError = validarOrigemMutacaoAdmin(request);
+  if (originError) return originError;
+
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
+  if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_arenas_delete',
+    identificador: user.id,
+    limite: 10,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return jsonAdminNoStore(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
+
+  try {
+    const body = await request.json().catch(() => null);
+    const id = (body?.id || '').trim();
+    if (!isValidUuid(id)) {
+      return jsonAdminNoStore({ error: 'ID da arena inválido.' }, { status: 400 });
+    }
+
+    const confirmacao = String(body?.confirmacao || '').trim().toLowerCase();
+    if (confirmacao !== 'excluir') {
+      return jsonAdminNoStore(
+        { error: 'Digite "excluir" para confirmar a exclusão permanente da arena.' },
+        { status: 400 }
+      );
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+
+    let resArena = await supabaseAdmin
+      .from('arenas')
+      .select(ARENA_ADMIN_COLUMNS)
+      .eq('id', id)
+      .maybeSingle();
+
+    if (resArena.error && resArena.error.code === '42703') {
+      resArena = await supabaseAdmin
+        .from('arenas')
+        .select(ARENA_ADMIN_COLUMNS_LEGACY)
+        .eq('id', id)
+        .maybeSingle();
+    }
+
+    if (resArena.error) throw resArena.error;
+
+    const arena = resArena.data;
+    if (!arena) {
+      return jsonAdminNoStore(
+        { error: 'Arena não encontrada ou já excluída.' },
+        { status: 404 }
+      );
+    }
+
+    const expurgo = await coletarArquivosArenaParaExpurgo(supabaseAdmin, arena);
+
+    const { error: errDelete } = await supabaseAdmin
+      .from('arenas')
+      .delete()
+      .eq('id', id);
+
+    if (errDelete) {
+      console.error('Erro Supabase ao excluir arena:', errDelete);
+      return jsonAdminNoStore(
+        { error: 'Falha ao excluir arena do banco de dados.' },
+        { status: 500 }
+      );
+    }
+
+    const [arquivosReplaysRemovidos, arquivosMidiaRemovidos] = await Promise.all([
+      removerArquivosReplays({
+        supabaseAdmin,
+        urls: expurgo.urls,
+        keys: expurgo.keys,
+      }).catch((err) => {
+        console.error('Erro ao limpar arquivos de replays da arena:', err);
+        return 0;
+      }),
+      removerMidiaArenaStorage(supabaseAdmin, id, expurgo.midiaUrls),
+    ]);
+
+    await Promise.all([
+      invalidarCacheArena(id),
+      invalidarCacheNocOverview(),
+      registrarAuditoriaAdmin(supabaseAdmin, {
+        actor: user,
+        action: 'arena.delete',
+        targetType: 'arena',
+        targetId: id,
+        metadata: {
+          nome: arena.nome,
+          cidade: arena.cidade,
+          estado: arena.estado,
+          quadras_removidas: expurgo.quadrasCount,
+          dispositivos_removidos: expurgo.dispositivosCount,
+          replays_removidos: expurgo.replaysCount,
+          arquivos_replays_removidos: arquivosReplaysRemovidos,
+          arquivos_midia_removidos: arquivosMidiaRemovidos,
+        },
+      }),
+    ]);
+
+    revalidatePath('/');
+    revalidatePath(`/arena/${id}`);
+
+    return jsonAdminNoStore({
+      ok: true,
+      id,
+      nome: arena.nome,
+      removidos: {
+        quadras: expurgo.quadrasCount,
+        dispositivos: expurgo.dispositivosCount,
+        replays: expurgo.replaysCount,
+        arquivosReplays: arquivosReplaysRemovidos,
+        arquivosMidia: arquivosMidiaRemovidos,
+      },
+    });
+  } catch (err) {
+    console.error('Erro em DELETE /api/admin/arenas:', err);
+    return jsonAdminNoStore({ error: 'Erro interno ao excluir arena.' }, { status: 500 });
   }
 }

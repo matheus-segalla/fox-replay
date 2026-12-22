@@ -144,6 +144,7 @@ export default function NocShellClient() {
 
   // Estados de loading por item
   const [pausandoArenaId, setPausandoArenaId] = useState(null);
+  const [excluindoArenaId, setExcluindoArenaId] = useState(null);
   const [desvinculandoDispId, setDesvinculandoDispId] = useState(null);
   const [rotacionandoDispId, setRotacionandoDispId] = useState(null);
   const [tokenRotacionadoModal, setTokenRotacionadoModal] = useState(null);
@@ -429,6 +430,50 @@ export default function NocShellClient() {
           exibirToast(err.message || 'Falha ao alterar status da arena.');
         } finally {
           setPausandoArenaId(null);
+        }
+      },
+    });
+  };
+
+  const handleExcluirArena = (arena) => {
+    if (!arena?.id) return;
+    const totalQuadras = Array.isArray(arena.quadras) ? arena.quadras.length : 0;
+    const totalTotens = (arena.quadras || []).reduce(
+      (acc, q) => acc + (Array.isArray(q.dispositivos) ? q.dispositivos.length : 0),
+      0
+    );
+
+    setConfirmModal({
+      titulo: 'Excluir Arena Permanentemente',
+      descricao: `Esta ação exclui permanentemente a arena "${arena.nome}", suas quadras, totens vinculados, gravações e mídias no Storage/R2. A conta de login do gestor será preservada. Não pode ser desfeita.`,
+      detalhe: `Arena: ${arena.nome}${arena.cidade ? ` (${arena.cidade}${arena.estado ? `/${arena.estado}` : ''})` : ''} · ${totalQuadras} quadra(s) · ${totalTotens} totem(ns) · ID: ${arena.id}`,
+      confirmLabel: 'Excluir Arena',
+      tone: 'danger',
+      confirmWord: 'excluir',
+      onConfirm: async () => {
+        setExcluindoArenaId(arena.id);
+        try {
+          await fetchComToken('/api/admin/arenas', {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: arena.id, confirmacao: 'excluir' }),
+          });
+
+          setArenaEditando((prev) => (prev?.id === arena.id ? null : prev));
+          setArenasExpandidas((prev) => {
+            if (!(arena.id in prev)) return prev;
+            const copia = { ...prev };
+            delete copia[arena.id];
+            return copia;
+          });
+          setArenasOptions((prev) => prev.filter((opt) => opt.id !== arena.id));
+
+          await carregarDados({ forceRefresh: true });
+          exibirToast(`Arena "${arena.nome}" excluída permanentemente!`);
+        } catch (err) {
+          exibirToast(err.message || 'Erro ao excluir arena.');
+        } finally {
+          setExcluindoArenaId(null);
         }
       },
     });
@@ -878,12 +923,14 @@ export default function NocShellClient() {
                   onAlternarExpandir={alternarExpandirArena}
                   latestTotemRelease={latestTotemRelease}
                   pausandoArenaId={pausandoArenaId}
+                  excluindoArenaId={excluindoArenaId}
                   rotacionandoDispId={rotacionandoDispId}
                   desvinculandoDispId={desvinculandoDispId}
                   onAbrirDashboard={(id) => router.push(`/dashboard?arena=${id}`)}
                   onAbrirFeed={(id) => router.push(`/arena/${id}`)}
                   onEditarArena={abrirEditarArena}
                   onAlternarPausa={handleAlternarPausaArena}
+                  onExcluirArena={handleExcluirArena}
                   onAbrirPareamentoArena={(aId, qId) => abrirModalPareamento(aId, qId)}
                   onGerenciarToken={handleGerenciarTokenDisp}
                   onAbrirLogs={(disp, qNome) => abrirLogsDispositivo(disp, qNome, 'logs')}
@@ -942,6 +989,8 @@ export default function NocShellClient() {
         setEditArenaForm={setEditArenaForm}
         salvandoArena={salvandoArena}
         onSalvarEdicaoArena={handleSalvarEdicaoArena}
+        excluindoArenaId={excluindoArenaId}
+        onExcluirArena={handleExcluirArena}
         dispEditando={dispEditando}
         setDispEditando={setDispEditando}
         editCameraUrl={editCameraUrl}
@@ -1025,7 +1074,9 @@ export default function NocShellClient() {
         onCopiar={(tok) => copiarTexto(tok, 'Novo token copiado!')}
       />
 
-      <NocConfirmModal config={confirmModal} onClose={() => setConfirmModal(null)} />
+      {confirmModal && (
+        <NocConfirmModal config={confirmModal} onClose={() => setConfirmModal(null)} />
+      )}
     </div>
   );
 }

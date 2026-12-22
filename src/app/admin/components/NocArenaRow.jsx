@@ -23,12 +23,14 @@ export default function NocArenaRow({
   onAlternarExpandir,
   latestTotemRelease,
   pausandoArenaId,
+  excluindoArenaId,
   rotacionandoDispId,
   desvinculandoDispId,
   onAbrirDashboard,
   onAbrirFeed,
   onEditarArena,
   onAlternarPausa,
+  onExcluirArena,
   onAbrirPareamentoArena,
   onGerenciarToken,
   onAbrirLogs,
@@ -262,7 +264,7 @@ export default function NocArenaRow({
                   >
                     Vincular Totem aqui
                   </button>
-                  <div className="border-t border-zinc-800 pt-1">
+                  <div className="border-t border-zinc-800 pt-1 space-y-1">
                     <button
                       type="button"
                       disabled={pausandoArenaId === arena.id}
@@ -284,6 +286,19 @@ export default function NocArenaRow({
                         ? 'Reativar Arena'
                         : 'Pausar Arena'}
                     </button>
+                    {onExcluirArena && (
+                      <button
+                        type="button"
+                        disabled={excluindoArenaId === arena.id}
+                        onClick={() => {
+                          setMenuAberto(false);
+                          onExcluirArena(arena);
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-400 hover:bg-red-500/15 cursor-pointer disabled:opacity-50"
+                      >
+                        {excluindoArenaId === arena.id ? 'Excluindo...' : 'Excluir Arena'}
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
