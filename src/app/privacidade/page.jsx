@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import BrandLogo from '@/components/BrandLogo';
+import SubPageHeader from '@/components/SubPageHeader';
 import {
   RAZAO_SOCIAL,
   CNPJ,
@@ -33,31 +33,12 @@ export default function PoliticaPrivacidadePage() {
   return (
     <div className="min-h-dvh bg-[#0B0C0E] text-[#C4CCD8] font-sans flex flex-col">
       {/* HEADER */}
-      <header className="w-full border-b border-[#2D3139] bg-[#18191C]/95 sticky top-0 z-20 backdrop-blur-xs">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#C4CCD8] hover:text-[#ECF0F5] bg-[#22242A] border border-[#2D3139] px-3 py-2 rounded-xl transition-colors"
-          >
-            <svg
-              className="w-3.5 h-3.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="m15 18-6-6 6-6" />
-            </svg>
-            <span>Voltar ao Início</span>
-          </Link>
-
-          <Link href="/" className="flex items-center select-none">
-            <BrandLogo variant="wordmark" className="h-7 w-auto" />
-          </Link>
-        </div>
-      </header>
+      <SubPageHeader
+        layout="split"
+        maxWidthClass="max-w-4xl"
+        backHref="/"
+        backLabel="Voltar ao Início"
+      />
 
       {/* CONTEÚDO PRINCIPAL */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">

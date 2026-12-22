@@ -8,6 +8,8 @@ import { supabase } from '../../../lib/supabase';
 import { isOptimizableImageUrl } from '@/lib/validators';
 import { IconMapPin, IconRefresh, IconShare } from '@/components/icons';
 import BrandLogo from '@/components/BrandLogo';
+import SubPageHeader from '@/components/SubPageHeader';
+import ArenaAvatar from '@/components/ArenaAvatar';
 import ArenaReplaysGrid from './components/ArenaReplaysGrid';
 
 const TAMANHO_PAGINA = 12;
@@ -38,14 +40,6 @@ function IconClock({ className = "w-3.5 h-3.5" }) {
         <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10" />
             <polyline points="12 6 12 12 16 14" />
-        </svg>
-    );
-}
-
-function IconArrowLeft({ className = "w-3.5 h-3.5" }) {
-    return (
-        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m15 18-6-6 6-6" />
         </svg>
     );
 }
@@ -688,61 +682,51 @@ function ConteudoPortalArena({
     }
 
     return (
-        <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans p-4 pb-16 flex flex-col items-center relative overflow-x-hidden safe-pb">
+        <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans pb-16 flex flex-col items-center relative overflow-x-hidden safe-pb">
             {/* Linhas de fundo e glow */}
             <div className="absolute inset-0 fox-editorial-grid [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-45 pointer-events-none" />
             <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[500px] h-[400px] bg-[#F8A902]/10 rounded-full blur-[140px] pointer-events-none" />
 
             {/* TOAST FLUTUANTE */}
             {toastMensagem && (
-                <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#18191C] text-[#ECF0F5] text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl border border-[#2D3139] animate-fadeIn flex items-center gap-2 safe-pt">
+                <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[60] bg-[#18191C] text-[#ECF0F5] text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl border border-[#2D3139] animate-fadeIn flex items-center gap-2 safe-pt">
                     <span>{toastMensagem}</span>
                 </div>
             )}
 
             {/* HEADER CLEAN */}
-            <header className="w-full max-w-6xl grid grid-cols-3 items-center gap-2 py-2.5 border-b border-[#2D3139] mb-4 shrink-0 relative z-20">
-                <button
-                    type="button"
-                    onClick={() => router.push('/')}
-                    className="justify-self-start btn-fox-secondary text-xs font-bold text-[#C4CCD8] hover:text-[#ECF0F5] bg-[#18191C] border border-[#2D3139] px-3 sm:px-3.5 py-2 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-sm min-h-[40px] cursor-pointer"
-                >
-                    <IconArrowLeft className="w-3.5 h-3.5" />
-                    <span>Início</span>
-                </button>
-                <Link href="/" className="justify-self-center flex items-center select-none group">
-                    <BrandLogo
-                        variant="wordmark"
-                        priority
-                        className="h-7 sm:h-8 w-auto transition-transform duration-200 group-hover:scale-[1.02]"
-                    />
-                </Link>
-                <button
-                    type="button"
-                    onClick={compartilharArena}
-                    aria-label="Compartilhar link da arena"
-                    className={`justify-self-end btn-fox-secondary text-xs font-semibold px-3 sm:px-3.5 py-2 rounded-xl inline-flex items-center justify-center gap-1.5 border min-h-[40px] cursor-pointer transition-all ${
-                        linkArenaCopiado
-                            ? 'bg-[#F8A902]/10 border-[#F8A902]/40 text-[#FBBF24]'
-                            : 'bg-[#18191C] border-[#2D3139] text-[#C4CCD8] hover:text-[#ECF0F5]'
-                    }`}
-                >
-                    {linkArenaCopiado ? (
-                        <>
-                            <IconCheck className="w-3.5 h-3.5 shrink-0" />
-                            <span className="hidden sm:inline">Copiado!</span>
-                        </>
-                    ) : (
-                        <>
-                            <IconShare className="w-3.5 h-3.5 shrink-0" />
-                            <span className="hidden sm:inline">Compartilhar</span>
-                        </>
-                    )}
-                </button>
-            </header>
+            <SubPageHeader
+                maxWidthClass="max-w-6xl"
+                backLabel="Início"
+                onBack={() => router.push('/')}
+                right={
+                    <button
+                        type="button"
+                        onClick={compartilharArena}
+                        aria-label="Compartilhar link da arena"
+                        className={`btn-fox-secondary text-xs font-semibold px-3 sm:px-3.5 py-1.5 rounded-xl inline-flex items-center justify-center gap-1.5 border min-h-[36px] cursor-pointer transition-all duration-200 motion-reduce:transition-none ${
+                            linkArenaCopiado
+                                ? 'bg-[#F8A902]/10 border-[#F8A902]/40 text-[#FBBF24]'
+                                : 'bg-[#18191C]/90 border-[#2D3139] text-[#C4CCD8] hover:text-[#ECF0F5]'
+                        }`}
+                    >
+                        {linkArenaCopiado ? (
+                            <>
+                                <IconCheck className="w-3.5 h-3.5 shrink-0" />
+                                <span className="hidden sm:inline">Copiado!</span>
+                            </>
+                        ) : (
+                            <>
+                                <IconShare className="w-3.5 h-3.5 shrink-0" />
+                                <span className="hidden sm:inline">Compartilhar</span>
+                            </>
+                        )}
+                    </button>
+                }
+            />
 
             {/* CONTEÚDO PRINCIPAL */}
-            <main className="w-full max-w-6xl relative z-10 space-y-5">
+            <main className="w-full max-w-6xl px-4 pt-4 relative z-10 space-y-5">
 
                 {/* BLOCO UNIFICADO DA ARENA: BANNER + AVATAR + BARRA DE FILTROS */}
                 <section
@@ -785,27 +769,13 @@ function ConteudoPortalArena({
                     {/* 2. IDENTIDADE DA ARENA SOBREPONDO A BASE DO BANNER */}
                     <div className="relative z-20 px-4 sm:px-6 pb-4 sm:pb-5 -mt-10 sm:-mt-12">
                         <div className="flex items-end gap-3.5 sm:gap-4">
-                            <div
-                                className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl shrink-0 ring-4 ring-[#18191C] border border-[#2D3139] shadow-xl shadow-black/40 overflow-hidden flex items-center justify-center ${
-                                    logoArena ? 'bg-[#F6F7F9] p-1.5 sm:p-2' : 'bg-[#22242A]'
-                                }`}
-                            >
-                                {logoArena ? (
-                                    <div className="relative w-full h-full">
-                                        <Image
-                                            src={logoArena}
-                                            alt={arena?.nome || 'Arena'}
-                                            fill
-                                            unoptimized={!isOptimizableImageUrl(logoArena)}
-                                            className="object-contain"
-                                        />
-                                    </div>
-                                ) : (
-                                    <span className="text-[#F8A902] font-black tracking-wider text-lg sm:text-xl">
-                                        {iniciaisArena}
-                                    </span>
-                                )}
-                            </div>
+                            <ArenaAvatar
+                                src={logoArena}
+                                name={arena?.nome}
+                                fallbackText={iniciaisArena}
+                                size="lg"
+                                className="ring-4 ring-[#18191C] shadow-xl shadow-black/40"
+                            />
 
                             <div className="min-w-0 pb-0.5 space-y-1.5">
                                 <h1 className="text-lg sm:text-2xl font-black text-[#ECF0F5] tracking-tight uppercase leading-tight line-clamp-2 sm:truncate">

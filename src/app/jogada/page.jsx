@@ -8,17 +8,12 @@ import { supabase } from '../../lib/supabase';
 import { isOptimizableImageUrl } from '@/lib/validators';
 import { IconDownload, IconShare } from '@/components/icons';
 import BrandLogo from '@/components/BrandLogo';
+import SubPageHeader from '@/components/SubPageHeader';
+import ArenaAvatar from '@/components/ArenaAvatar';
 import JogadaModals from './components/JogadaModals';
 import LoadingJogada from './loading';
 
 // Ícones SVG minimalistas padronizados com a página da Arena
-function IconArrowLeft({ className = "w-3.5 h-3.5" }) {
-    return (
-        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m15 18-6-6 6-6" />
-        </svg>
-    );
-}
 
 function IconClock({ className = "w-3 h-3" }) {
     return (
@@ -74,6 +69,7 @@ function ConteudoJogada() {
     const [telaCheiaSimulada, setTelaCheiaSimulada] = useState(false);
     const [exportState, setExportState] = useState(null);
     const [erroVideo, setErroVideo] = useState(false);
+    const [videoLandscape, setVideoLandscape] = useState(false);
     const [renovandoPlayback, setRenovandoPlayback] = useState(false);
     const playerContainerRef = useRef(null);
     const toastTimerRef = useRef(null);
@@ -308,6 +304,7 @@ function ConteudoJogada() {
                 if (!cancelado) {
                     setDados(dadosReplay);
                     setErroVideo(false);
+                    setVideoLandscape(false);
                     setDownloadSolicitado(false);
                     if (exportStatus) {
                         setExportState(exportStatus);
@@ -639,10 +636,16 @@ function ConteudoJogada() {
         );
     }
 
-    const dataLance = dados?.criadoEm ? new Date(dados.criadoEm) : null;
+    const dataLanceRaw = dados?.criadoEm ? new Date(dados.criadoEm) : null;
+    const dataLance = dataLanceRaw && !Number.isNaN(dataLanceRaw.getTime()) ? dataLanceRaw : null;
+    const dataFormatada = dataLance
+        ? dataLance.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+        : null;
     const horarioFormatado = dataLance
         ? dataLance.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
         : null;
+    const dataHoraBadge =
+        dataFormatada && horarioFormatado ? `${dataFormatada} • ${horarioFormatado}` : horarioFormatado;
 
     const dataExpiracao = dataLance ? new Date(dataLance.getTime() + 5 * 24 * 60 * 60 * 1000) : null;
     const expiracaoFormatada = dataExpiracao
@@ -662,349 +665,381 @@ function ConteudoJogada() {
         : [];
 
     return (
-        <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans p-4 pb-14 flex flex-col items-center relative overflow-x-hidden safe-pb">
+        <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col items-center relative overflow-x-hidden">
             {/* Grid de fundo sutil */}
             <div className="absolute inset-0 fox-editorial-grid [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-45 pointer-events-none" />
 
             {/* TOAST FLUTUANTE */}
             {toastMensagem && (
-                <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#18191C] text-[#ECF0F5] text-xs font-bold px-4 py-2.5 rounded-full shadow-xl border border-[#2D3139] animate-fadeIn safe-pt">
+                <div className="fixed top-[4.5rem] left-1/2 -translate-x-1/2 z-[60] bg-[#18191C] text-[#ECF0F5] text-xs font-bold px-4 py-2.5 rounded-full shadow-xl border border-[#2D3139] animate-fadeIn safe-pt">
                     {toastMensagem}
                 </div>
             )}
 
-            {/* HEADER CLEAN COM BOTÃO VOLTAR PADRONIZADO */}
-            <header className="w-full max-w-xl flex justify-between items-center py-2.5 border-b border-[#2D3139] mb-3.5 shrink-0 relative z-20">
-                <button
-                    onClick={voltarParaArena}
-                    className="text-xs font-bold text-[#C4CCD8] hover:text-[#ECF0F5] transition-all duration-200 ease-out bg-[#18191C] border border-[#2D3139] px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] min-h-[48px] min-w-[48px] cursor-pointer"
-                >
-                    <IconArrowLeft className="w-4 h-4" />
-                    <span>Voltar</span>
-                </button>
-                <div className="flex items-center select-none cursor-pointer" onClick={() => router.push('/')}>
-                    <BrandLogo variant="wordmark" priority className="h-7 sm:h-8 w-auto" />
-                </div>
-                <div className="w-[65px] h-[28px] opacity-0 pointer-events-none" />
-            </header>
+            {/* HEADER RETRÁTIL COM BOTÃO VOLTAR PADRONIZADO */}
+            <SubPageHeader
+                maxWidthClass="max-w-5xl"
+                backLabel="Voltar"
+                onBack={voltarParaArena}
+                disabled={estaEmTelaCheia}
+                hidden={estaEmTelaCheia}
+            />
 
-            <main className="w-full max-w-xl relative z-10 space-y-3.5">
-
-                {/* CARD PRINCIPAL CLEAN DO REPLAY */}
-                <div className="bg-[#18191C] border border-[#2D3139] rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
-
-                    {/* Cabeçalho Compacto do Lance: Arena, Quadra e Horário */}
-                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#2D3139]">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                            {dados?.logoArena ? (
-                                <Image
-                                    src={dados.logoArena}
-                                    alt={dados.nomeArena || 'Arena'}
-                                    width={40}
-                                    height={40}
-                                    unoptimized={!isOptimizableImageUrl(dados.logoArena)}
-                                    className="w-9 h-9 rounded-xl object-cover border border-[#2D3139] shrink-0"
+            <main className={`w-full max-w-5xl mx-auto px-3 sm:px-4 lg:px-6 pt-2 sm:pt-3 lg:pt-5 pb-4 relative ${telaCheiaSimulada ? 'z-[70]' : 'z-10'}`}>
+                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px] gap-3 lg:gap-8 items-start">
+                    {/* COLUNA ESQUERDA: CABEÇALHO COMPACTO MOBILE + PLAYER LIMPO */}
+                    <div className="space-y-2.5 lg:space-y-0 min-w-0">
+                        {/* Cabeçalho da arena em uma única linha compacta (Mobile) */}
+                        <div className="lg:hidden flex items-center justify-between gap-2.5 px-0.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <ArenaAvatar
+                                    src={dados?.logoArena}
+                                    name={dados?.nomeArena}
+                                    size="sm"
                                 />
-                            ) : (
-                                <div className="w-9 h-9 rounded-xl bg-[#22242A] border border-[#2D3139] text-[#F8A902] flex items-center justify-center font-black text-xs shrink-0">
-                                    FR
+                                <div className="min-w-0">
+                                    <h1 className="text-sm font-black text-[#ECF0F5] tracking-tight uppercase truncate leading-tight">
+                                        {dados?.nomeArena}
+                                    </h1>
+                                    <p className="text-[11px] font-semibold text-[#9FA8B6] truncate leading-tight">
+                                        {dados?.nomeQuadra}{dados?.cidadeArena ? ` • ${dados.cidadeArena}` : ''}
+                                    </p>
                                 </div>
-                            )}
-                            <div className="min-w-0">
-                                <h1 className="text-sm sm:text-base font-black text-[#ECF0F5] tracking-tight uppercase truncate">
-                                    {dados?.nomeArena}
-                                </h1>
-                                <p className="text-[11px] font-semibold text-[#9FA8B6] truncate">
-                                    {dados?.nomeQuadra}{dados?.cidadeArena ? ` • ${dados.cidadeArena}` : ''}
-                                </p>
                             </div>
+
+                            {dataHoraBadge && (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-[#18191C] text-[#C4CCD8] border border-[#2D3139] shrink-0">
+                                    <IconClock className="w-3 h-3 text-[#8A93A2]" />
+                                    <span>{dataHoraBadge}</span>
+                                </span>
+                            )}
                         </div>
 
-                        {horarioFormatado && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-[#22242A] text-[#C4CCD8] border border-[#2D3139] shrink-0">
-                                <IconClock className="w-3 h-3 text-[#8A93A2]" />
-                                <span>{horarioFormatado}</span>
-                            </span>
-                        )}
-                    </div>
-
-                    {/* PRÉ-VISUALIZAÇÃO REELS 9:16 TELA CHEIA UNIVERSAL (ZERO ZOOM INDEVIDO + LOGOS SOBREPOSTAS) */}
-                    <div
-                        ref={playerContainerRef}
-                        className={`${
-                            telaCheiaSimulada
-                                ? 'fixed inset-0 z-50 w-full h-dvh rounded-none border-0 flex items-center justify-center bg-[#000000] p-2 safe-pt safe-pb'
-                                : emTelaCheia
-                                ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex items-center justify-center bg-[#000000]'
-                                : 'max-w-[330px] sm:max-w-[360px] max-h-[58dvh] sm:max-h-none mx-auto w-auto sm:w-full aspect-[9/16] rounded-2xl border border-[#2D3139] shadow-lg bg-[#000000]'
-                        } overflow-hidden relative`}
-                    >
-                        <div className={estaEmTelaCheia ? 'h-full max-w-full aspect-[9/16] relative mx-auto' : 'w-full h-full relative'}>
-                        <video
-                            key={dados?.videoUrl || 'video-player'}
-                            id="video-lance-player"
-                            src={dados?.videoUrl}
-                            poster={dados?.thumbnailUrl || undefined}
-                            preload="metadata"
-                            onError={() => setErroVideo(true)}
-                            onLoadedData={() => setErroVideo(false)}
-                            className={`w-full h-full object-contain object-center ${
-                                !jaTemMarcasNoVideo ? 'fox-video-no-native-fs' : ''
-                            }`}
-                            controls
-                            controlsList={jaTemMarcasNoVideo ? 'nodownload' : 'nodownload nofullscreen'}
-                            playsInline
-                            webkit-playsinline="true"
-                        />
-
-                        {erroVideo && (
-                            <div className="absolute inset-0 z-30 bg-zinc-950/90 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center gap-3">
-                                <p className="text-xs font-bold text-white uppercase tracking-wide">
-                                    Não foi possível reproduzir o vídeo
-                                </p>
-                                <p className="text-[11px] text-zinc-400 leading-relaxed max-w-[230px]">
-                                    A conexão oscila ou o link temporário expirou. Toque abaixo para renovar.
-                                </p>
-                                <button
-                                    type="button"
-                                    disabled={renovandoPlayback}
-                                    onClick={tentarRenovarPlayback}
-                                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-zinc-950 font-black text-xs uppercase tracking-wider cursor-pointer active:scale-95 transition-all"
-                                >
-                                    {renovandoPlayback ? 'Renovando...' : 'Tentar Novamente'}
-                                </button>
-                            </div>
-                        )}
-
-                        {/* Logos sem fundo sobrepostas apenas no topo quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
-                        {!jaTemMarcasNoVideo && (
-                        <>
+                        {/* PLAYER LIMPO (ZERO ZOOM INDEVIDO + LOGOS SOBREPOSTAS) */}
                         <div
-                            className="absolute inset-x-0 h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10"
-                            style={{ top: `${topLogoPct}%` }}
+                            ref={playerContainerRef}
+                            className={`${
+                                telaCheiaSimulada
+                                    ? 'fixed inset-0 z-[70] w-full h-dvh rounded-none border-0 flex items-center justify-center bg-[#000000] p-2 safe-pt safe-pb'
+                                    : emTelaCheia
+                                    ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex items-center justify-center bg-[#000000]'
+                                    : `${
+                                        videoLandscape && jaTemMarcasNoVideo
+                                            ? 'w-full aspect-video lg:max-h-[calc(100svh-112px)]'
+                                            : 'w-full aspect-[9/16] max-h-[60svh] sm:max-h-[65svh] lg:w-auto lg:h-[min(calc(100svh-112px),760px)] lg:max-h-[calc(100svh-112px)] lg:max-w-full mx-auto'
+                                    } rounded-2xl bg-[#000000] border border-[#2D3139]/80 shadow-2xl shadow-black/60`
+                            } overflow-hidden relative`}
                         >
-                            <Image
-                                src={dados?.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v4'}
-                                alt="Fox Replay"
-                                width={64}
-                                height={64}
-                                unoptimized={Boolean(
-                                    dados?.foxLogoUrl &&
-                                    !dados.foxLogoUrl.startsWith('/') &&
-                                    !isOptimizableImageUrl(dados.foxLogoUrl)
-                                )}
-                                className="h-[69%] w-auto aspect-square object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
-                            />
-
-                            <div className="h-[92%] flex items-center justify-end">
-                                {dados?.logoVideoArena || dados?.logoArena ? (
-                                    <Image
-                                        src={dados.logoVideoArena || dados.logoArena}
-                                        alt={dados.nomeArena || 'Arena'}
-                                        width={136}
-                                        height={64}
-                                        unoptimized={!isOptimizableImageUrl(dados.logoVideoArena || dados.logoArena)}
-                                        className="h-full w-auto max-w-[136px] object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
-                                    />
-                                ) : (
-                                    <span className="text-[10px] font-black text-white uppercase tracking-wider bg-black/65 backdrop-blur-xs px-3 py-2 rounded-xl border border-white/20 inline-block max-w-[150px] truncate">
-                                        {dados?.nomeArena || 'Arena'}
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={alternarTelaCheia}
-                            aria-label={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
-                            title={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
-                            className="absolute right-2.5 bottom-14 z-20 w-12 h-12 rounded-xl bg-black/70 hover:bg-black/90 text-white border border-white/25 flex items-center justify-center transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer shadow-md"
-                        >
-                            {estaEmTelaCheia ? (
-                                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
-                                </svg>
-                            ) : (
-                                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-                                </svg>
-                            )}
-                        </button>
-                        </>
-                        )}
-                        </div>
-                    </div>
-                </div>
-
-                {/* BOTÕES DE AÇÃO: DOWNLOAD & COMPARTILHAMENTO */}
-                <div className="space-y-2.5">
-                    {querBaixar && !exportando && !downloadConcluido && (
-                        <div className="p-2.5 rounded-xl bg-[#F8A902]/12 border border-[#F8A902]/35 text-[#FBBF24] text-[11px] font-semibold text-center">
-                            Toque abaixo para salvar seu replay 9:16 em HD com áudio e marcas da arena.
-                        </div>
-                    )}
-
-                    {/* Botão Principal de Download (Von Restorff + Fitts + Pico-e-Fim) */}
-                    <div className="space-y-1.5">
-                        <button
-                            onClick={baixarVideo}
-                            disabled={exportando}
-                            className={`btn-fox-primary w-full py-3.5 px-4 text-xs sm:text-sm uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 min-h-[54px] cursor-pointer disabled:opacity-75 ${
-                                downloadConcluido && !exportando
-                                    ? 'bg-[#22C55E] hover:bg-[#22C55E]/90 text-[#0B0C0E] font-black shadow-lg shadow-[#22C55E]/20'
-                                    : 'bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-black shadow-lg shadow-[#F8A902]/25'
-                            } ${querBaixar && !exportando && !downloadConcluido ? 'ring-2 ring-[#FCDC0B]/35' : ''}`}
-                        >
-                            {exportando && exportState?.status === 'processing' ? (
-                                <>
-                                    <span className="w-4 h-4 border-2 border-[#0B0C0E] border-t-transparent rounded-full animate-spin shrink-0" />
-                                    <span>Processando Vídeo em HD...</span>
-                                </>
-                            ) : exportando ? (
-                                <>
-                                    <span className="w-4 h-4 border-2 border-[#0B0C0E] border-t-transparent rounded-full animate-spin shrink-0" />
-                                    <span>Aguardando Processamento...</span>
-                                </>
-                            ) : downloadConcluido ? (
-                                <>
-                                    <IconCheck className="w-5 h-5 shrink-0" />
-                                    <span>Replay salvo! Pronto para postar</span>
-                                </>
-                            ) : exportState?.status === 'ready' ? (
-                                <>
-                                    <IconDownload className="w-4 h-4 shrink-0" />
-                                    <span>Baixar Replay na Galeria (HD)</span>
-                                </>
-                            ) : exportState?.status === 'failed' ? (
-                                <>
-                                    <IconDownload className="w-4 h-4 shrink-0" />
-                                    <span>Falha na Exportação — Tentar Novamente</span>
-                                </>
-                            ) : (
-                                <>
-                                    <IconDownload className="w-4 h-4 shrink-0" />
-                                    <span>Baixar Replay na Galeria</span>
-                                </>
-                            )}
-                        </button>
-
-                        {exportando && (
                             <div
-                                role="progressbar"
-                                aria-label="Preparando vídeo em HD"
-                                className="w-full h-1.5 bg-[#22242A] rounded-full overflow-hidden"
+                                className={
+                                    estaEmTelaCheia
+                                        ? videoLandscape && jaTemMarcasNoVideo
+                                            ? 'w-full max-h-full aspect-video relative mx-auto'
+                                            : 'h-full max-w-full aspect-[9/16] relative mx-auto'
+                                        : 'w-full h-full relative'
+                                }
                             >
-                                <div className="h-full w-1/3 bg-[#F8A902] rounded-full animate-indeterminate-bar" />
-                            </div>
-                        )}
+                                <video
+                                    key={dados?.videoUrl || 'video-player'}
+                                    id="video-lance-player"
+                                    src={dados?.videoUrl}
+                                    poster={dados?.thumbnailUrl || undefined}
+                                    preload="metadata"
+                                    onError={() => setErroVideo(true)}
+                                    onLoadedData={() => setErroVideo(false)}
+                                    onLoadedMetadata={(e) => {
+                                        const v = e.currentTarget;
+                                        if (v.videoWidth && v.videoHeight) {
+                                            setVideoLandscape(v.videoWidth > v.videoHeight);
+                                        }
+                                    }}
+                                    className={`w-full h-full object-contain object-center ${
+                                        !jaTemMarcasNoVideo ? 'fox-video-no-native-fs' : ''
+                                    }`}
+                                    controls
+                                    controlsList={jaTemMarcasNoVideo ? 'nodownload' : 'nodownload nofullscreen'}
+                                    playsInline
+                                    webkit-playsinline="true"
+                                />
 
-                        {downloadConcluido && !exportando && (
-                            <div className="p-2.5 px-3.5 rounded-xl bg-[#22C55E]/12 border border-[#22C55E]/35 text-[#ECF0F5] text-xs font-semibold flex items-center justify-between gap-2 animate-fadeIn">
-                                <span>Poste nos Stories ou mande o lance para a galera do jogo!</span>
+                                {erroVideo && (
+                                    <div className="absolute inset-0 z-30 bg-zinc-950/90 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center gap-3">
+                                        <p className="text-xs font-bold text-white uppercase tracking-wide">
+                                            Não foi possível reproduzir o vídeo
+                                        </p>
+                                        <p className="text-[11px] text-zinc-400 leading-relaxed max-w-[230px]">
+                                            A conexão oscila ou o link temporário expirou. Toque abaixo para renovar.
+                                        </p>
+                                        <button
+                                            type="button"
+                                            disabled={renovandoPlayback}
+                                            onClick={tentarRenovarPlayback}
+                                            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-zinc-950 font-black text-xs uppercase tracking-wider cursor-pointer active:scale-95 transition-all"
+                                        >
+                                            {renovandoPlayback ? 'Renovando...' : 'Tentar Novamente'}
+                                        </button>
+                                    </div>
+                                )}
+
+                                {/* Logos sem fundo sobrepostas apenas no topo quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
+                                {!jaTemMarcasNoVideo && (
+                                <>
+                                <div
+                                    className="absolute inset-x-0 h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10"
+                                    style={{ top: `max(${topLogoPct}%, 48px)` }}
+                                >
+                                    <Image
+                                        src={dados?.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v4'}
+                                        alt="Fox Replay"
+                                        width={64}
+                                        height={64}
+                                        unoptimized={Boolean(
+                                            dados?.foxLogoUrl &&
+                                            !dados.foxLogoUrl.startsWith('/') &&
+                                            !isOptimizableImageUrl(dados.foxLogoUrl)
+                                        )}
+                                        className="h-[69%] w-auto aspect-square object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
+                                    />
+
+                                    <div className="h-[92%] flex items-center justify-end">
+                                        {dados?.logoVideoArena || dados?.logoArena ? (
+                                            <Image
+                                                src={dados.logoVideoArena || dados.logoArena}
+                                                alt={dados.nomeArena || 'Arena'}
+                                                width={136}
+                                                height={64}
+                                                unoptimized={!isOptimizableImageUrl(dados.logoVideoArena || dados.logoArena)}
+                                                className="h-full w-auto max-w-[136px] object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
+                                            />
+                                        ) : (
+                                            <span className="text-[10px] font-black text-white uppercase tracking-wider bg-black/65 backdrop-blur-xs px-3 py-2 rounded-xl border border-white/20 inline-block max-w-[150px] truncate">
+                                                {dados?.nomeArena || 'Arena'}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
                                 <button
                                     type="button"
-                                    onClick={compartilharNativo}
-                                    className="shrink-0 font-black text-[#22C55E] hover:underline underline-offset-2 cursor-pointer py-1 px-1.5"
+                                    onClick={alternarTelaCheia}
+                                    aria-label={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
+                                    title={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
+                                    className="absolute top-2.5 right-2.5 z-20 h-9 w-9 rounded-xl bg-black/50 hover:bg-black/75 backdrop-blur-sm text-white border border-white/10 flex items-center justify-center transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer shadow-md"
                                 >
-                                    Compartilhar
+                                    {estaEmTelaCheia ? (
+                                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+                                        </svg>
+                                    ) : (
+                                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                                        </svg>
+                                    )}
+                                </button>
+                                </>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* COLUNA DIREITA: INFORMAÇÕES DA ARENA, AÇÕES E CONFIANÇA */}
+                    <aside className="lg:sticky lg:top-20 min-w-0 lg:bg-[#18191C] lg:border lg:border-[#2D3139] lg:rounded-2xl lg:p-5 lg:shadow-lg space-y-3 lg:space-y-4">
+                        {/* Cabeçalho da arena (Desktop) */}
+                        <div className="hidden lg:flex items-start justify-between gap-3 pb-4 border-b border-[#2D3139]">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <ArenaAvatar
+                                    src={dados?.logoArena}
+                                    name={dados?.nomeArena}
+                                    size="md"
+                                />
+                                <div className="min-w-0">
+                                    <h1 className="text-base font-black text-[#ECF0F5] tracking-tight uppercase truncate">
+                                        {dados?.nomeArena}
+                                    </h1>
+                                    <p className="text-xs font-semibold text-[#9FA8B6] truncate">
+                                        {dados?.nomeQuadra}{dados?.cidadeArena ? ` • ${dados.cidadeArena}` : ''}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {dataHoraBadge && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-[#22242A] text-[#C4CCD8] border border-[#2D3139] shrink-0">
+                                    <IconClock className="w-3 h-3 text-[#8A93A2]" />
+                                    <span>{dataHoraBadge}</span>
+                                </span>
+                            )}
+                        </div>
+
+                        {/* BOTÕES DE AÇÃO: DOWNLOAD & COMPARTILHAMENTO */}
+                        <div className="space-y-2.5">
+                            {querBaixar && !exportando && !downloadConcluido && (
+                                <div className="p-2.5 rounded-xl bg-[#F8A902]/12 border border-[#F8A902]/35 text-[#FBBF24] text-[11px] font-semibold text-center">
+                                    Toque abaixo para salvar seu replay 9:16 em HD com áudio e marcas da arena.
+                                </div>
+                            )}
+
+                            {/* Botão Principal de Download */}
+                            <div className="space-y-1.5">
+                                <button
+                                    onClick={baixarVideo}
+                                    disabled={exportando}
+                                    className={`btn-fox-primary w-full py-3 px-4 text-xs sm:text-sm uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 min-h-[52px] cursor-pointer disabled:opacity-75 ${
+                                        downloadConcluido && !exportando
+                                            ? 'bg-[#22C55E] hover:bg-[#22C55E]/90 text-[#0B0C0E] font-black shadow-lg shadow-[#22C55E]/20'
+                                            : 'bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-black shadow-lg shadow-[#F8A902]/25'
+                                    } ${querBaixar && !exportando && !downloadConcluido ? 'ring-2 ring-[#FCDC0B]/35' : ''}`}
+                                >
+                                    {exportando && exportState?.status === 'processing' ? (
+                                        <>
+                                            <span className="w-4 h-4 border-2 border-[#0B0C0E] border-t-transparent rounded-full animate-spin shrink-0" />
+                                            <span>Processando Vídeo em HD...</span>
+                                        </>
+                                    ) : exportando ? (
+                                        <>
+                                            <span className="w-4 h-4 border-2 border-[#0B0C0E] border-t-transparent rounded-full animate-spin shrink-0" />
+                                            <span>Aguardando Processamento...</span>
+                                        </>
+                                    ) : downloadConcluido ? (
+                                        <>
+                                            <IconCheck className="w-5 h-5 shrink-0" />
+                                            <span>Replay salvo! Pronto para postar</span>
+                                        </>
+                                    ) : exportState?.status === 'ready' ? (
+                                        <>
+                                            <IconDownload className="w-4 h-4 shrink-0" />
+                                            <span>Baixar Replay na Galeria (HD)</span>
+                                        </>
+                                    ) : exportState?.status === 'failed' ? (
+                                        <>
+                                            <IconDownload className="w-4 h-4 shrink-0" />
+                                            <span>Falha na Exportação — Tentar Novamente</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <IconDownload className="w-4 h-4 shrink-0" />
+                                            <span>Baixar Replay na Galeria</span>
+                                        </>
+                                    )}
+                                </button>
+
+                                {exportando && (
+                                    <div
+                                        role="progressbar"
+                                        aria-label="Preparando vídeo em HD"
+                                        className="w-full h-1.5 bg-[#22242A] rounded-full overflow-hidden"
+                                    >
+                                        <div className="h-full w-1/3 bg-[#F8A902] rounded-full animate-indeterminate-bar" />
+                                    </div>
+                                )}
+
+                                {downloadConcluido && !exportando && (
+                                    <div className="p-2.5 px-3.5 rounded-xl bg-[#22C55E]/12 border border-[#22C55E]/35 text-[#ECF0F5] text-xs font-semibold flex items-center justify-between gap-2 animate-fadeIn">
+                                        <span>Poste nos Stories ou mande o lance para a galera do jogo!</span>
+                                        <button
+                                            type="button"
+                                            onClick={compartilharNativo}
+                                            className="shrink-0 font-black text-[#22C55E] hover:underline underline-offset-2 cursor-pointer py-1 px-1.5"
+                                        >
+                                            Compartilhar
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Botões Secundários Lado a Lado */}
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                    onClick={compartilharNativo}
+                                    className="btn-fox-secondary py-2.5 px-3 bg-[#18191C] hover:bg-[#22242A] text-[#ECF0F5] font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 border border-[#2D3139] shadow-xs min-h-[46px] min-w-0 cursor-pointer"
+                                >
+                                    <IconShare className="w-4 h-4 text-[#C4CCD8] shrink-0" />
+                                    <span className="truncate">Compartilhar</span>
+                                </button>
+
+                                <button
+                                    onClick={alternarFavorito}
+                                    className={`btn-fox-secondary py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border shadow-xs min-h-[46px] min-w-0 cursor-pointer ${
+                                        salvoFavorito
+                                            ? 'bg-[#22242A] border-[#F8A902]/50 text-[#ECF0F5]'
+                                            : 'bg-[#18191C] border-[#2D3139] text-[#ECF0F5] hover:bg-[#22242A]'
+                                    }`}
+                                >
+                                    <IconStar filled={salvoFavorito} className={`w-4 h-4 shrink-0 transition-transform duration-200 ${salvoFavorito ? 'text-[#F8A902] scale-110' : 'text-[#9FA8B6]'}`} />
+                                    <span className="truncate">{salvoFavorito ? 'Salvo' : 'Salvar no Perfil'}</span>
                                 </button>
                             </div>
-                        )}
-                    </div>
-
-                    {/* Botões Secundários (Lei de Hick: 2 ações amplas >= 48px) */}
-                    <div className="grid grid-cols-2 gap-2.5">
-                        <button
-                            onClick={compartilharNativo}
-                            className="btn-fox-secondary py-2.5 px-3 bg-[#18191C] hover:bg-[#22242A] text-[#ECF0F5] font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 border border-[#2D3139] shadow-xs min-h-[48px] min-w-0 cursor-pointer"
-                        >
-                            <IconShare className="w-4 h-4 text-[#C4CCD8] shrink-0" />
-                            <span className="truncate">Compartilhar</span>
-                        </button>
-
-                        <button
-                            onClick={alternarFavorito}
-                            className={`btn-fox-secondary py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border shadow-xs min-h-[48px] min-w-0 cursor-pointer ${
-                                salvoFavorito
-                                    ? 'bg-[#22242A] border-[#F8A902]/50 text-[#ECF0F5]'
-                                    : 'bg-[#18191C] border-[#2D3139] text-[#ECF0F5] hover:bg-[#22242A]'
-                            }`}
-                        >
-                            <IconStar filled={salvoFavorito} className={`w-4 h-4 shrink-0 transition-transform duration-200 ${salvoFavorito ? 'text-[#F8A902] scale-110' : 'text-[#9FA8B6]'}`} />
-                            <span className="truncate">{salvoFavorito ? 'Salvo' : 'Salvar no Perfil'}</span>
-                        </button>
-                    </div>
-                </div>
-
-                {/* TRANSPARÊNCIA DE PATROCINADORES DA ARENA */}
-                {patrocinadoresAtivos.length > 0 && (
-                    <section
-                        aria-label="Patrocinadores da arena"
-                        className="bg-[#18191C] border border-[#2D3139] rounded-2xl p-3.5 shadow-xs space-y-2.5"
-                    >
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#8A93A2] text-center">
-                            Apoio da Arena • Patrocinadores
-                        </p>
-                        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5">
-                            {patrocinadoresAtivos.map((p, idx) => (
-                                <div
-                                    key={`${p.nome || 'patrocinador'}-${idx}`}
-                                    className="flex items-center justify-center px-2.5 py-1.5 rounded-xl bg-[#22242A] border border-[#2D3139] min-h-[40px]"
-                                >
-                                    {p.logo_url ? (
-                                        <Image
-                                            src={p.logo_url}
-                                            alt={p.nome || 'Patrocinador da arena'}
-                                            width={112}
-                                            height={36}
-                                            loading="lazy"
-                                            unoptimized={!isOptimizableImageUrl(p.logo_url)}
-                                            className="h-7 w-auto max-w-[108px] object-contain"
-                                        />
-                                    ) : (
-                                        <span className="text-[11px] font-bold text-[#C4CCD8] px-1 truncate max-w-[120px]">
-                                            {p.nome}
-                                        </span>
-                                    )}
-                                </div>
-                            ))}
                         </div>
-                    </section>
-                )}
 
-                {/* RETENÇÃO & PRIVACIDADE */}
-                <div className="pt-2 text-center space-y-1.5">
-                    {expiracaoFormatada && (
-                        <p className="text-[10px] text-[#8A93A2] font-medium">
-                            Disponível na nuvem até {expiracaoFormatada} (5 dias).
-                        </p>
-                    )}
+                        {/* TRANSPARÊNCIA DE PATROCINADORES DA ARENA */}
+                        {patrocinadoresAtivos.length > 0 && (
+                            <section
+                                aria-label="Patrocinadores da arena"
+                                className="bg-[#18191C] lg:bg-[#22242A]/50 border border-[#2D3139] rounded-2xl p-3 shadow-xs space-y-2"
+                            >
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#8A93A2] text-center">
+                                    Apoio da Arena • Patrocinadores
+                                </p>
+                                <div className="flex flex-wrap items-center justify-center gap-2">
+                                    {patrocinadoresAtivos.map((p, idx) => (
+                                        <div
+                                            key={`${p.nome || 'patrocinador'}-${idx}`}
+                                            className="flex items-center justify-center px-2.5 py-1.5 rounded-xl bg-[#22242A] border border-[#2D3139] min-h-[38px]"
+                                        >
+                                            {p.logo_url ? (
+                                                <Image
+                                                    src={p.logo_url}
+                                                    alt={p.nome || 'Patrocinador da arena'}
+                                                    width={112}
+                                                    height={36}
+                                                    loading="lazy"
+                                                    unoptimized={!isOptimizableImageUrl(p.logo_url)}
+                                                    className="h-6 w-auto max-w-[96px] object-contain"
+                                                />
+                                            ) : (
+                                                <span className="text-[11px] font-bold text-[#C4CCD8] px-1 truncate max-w-[110px]">
+                                                    {p.nome}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
 
-                    <button
-                        onClick={() => setModalPrivacidadeAberto(true)}
-                        className="text-[11px] text-[#9FA8B6] hover:text-[#ECF0F5] underline font-medium py-2 px-3 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl transition-colors cursor-pointer"
-                    >
-                        <IconShield className="w-3.5 h-3.5 shrink-0" />
-                        <span>Privacidade: Solicitar remoção deste vídeo</span>
-                    </button>
+                        {/* BLOCO DISCRETO DE CONFIANÇA, RETENÇÃO & PRIVACIDADE */}
+                        <div className="pt-2 lg:pt-3 lg:border-t lg:border-[#2D3139] text-center space-y-1.5 pb-[env(safe-area-inset-bottom)]">
+                            {expiracaoFormatada && (
+                                <p className="text-[11px] text-[#8A93A2] font-medium">
+                                    Disponível na nuvem até {expiracaoFormatada} (5 dias).
+                                </p>
+                            )}
 
-                    <nav aria-label="Links legais" className="flex items-center justify-center gap-3 text-[11px] font-medium text-[#9FA8B6] pt-1">
-                        <Link href="/termos" className="hover:text-[#ECF0F5] underline-offset-2 hover:underline transition-colors">
-                            Termos de Uso
-                        </Link>
-                        <span className="text-[#2D3139]" aria-hidden="true">•</span>
-                        <Link href="/privacidade" className="hover:text-[#ECF0F5] underline-offset-2 hover:underline transition-colors">
-                            Política de Privacidade
-                        </Link>
-                    </nav>
+                            <button
+                                onClick={() => setModalPrivacidadeAberto(true)}
+                                className="text-[11px] text-[#9FA8B6] hover:text-[#ECF0F5] underline font-medium py-1.5 px-3 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl transition-colors cursor-pointer"
+                            >
+                                <IconShield className="w-3.5 h-3.5 shrink-0" />
+                                <span>Privacidade: Solicitar remoção deste vídeo</span>
+                            </button>
 
-                    <div className="flex items-center justify-center gap-2 pt-2">
-                        <span className="text-[9px] text-[#8A93A2] tracking-widest uppercase font-bold">
-                            Powered by
-                        </span>
-                        <BrandLogo variant="wordmark" className="h-4 w-auto" />
-                    </div>
+                            <nav aria-label="Links legais" className="flex items-center justify-center gap-3 text-[11px] font-medium text-[#9FA8B6] pt-0.5">
+                                <Link href="/termos" className="hover:text-[#ECF0F5] underline-offset-2 hover:underline transition-colors">
+                                    Termos de Uso
+                                </Link>
+                                <span className="text-[#2D3139]" aria-hidden="true">•</span>
+                                <Link href="/privacidade" className="hover:text-[#ECF0F5] underline-offset-2 hover:underline transition-colors">
+                                    Política de Privacidade
+                                </Link>
+                            </nav>
+
+                            <div className="flex items-center justify-center gap-2 pt-1.5">
+                                <span className="text-[9px] text-[#8A93A2] tracking-widest uppercase font-bold">
+                                    Powered by
+                                </span>
+                                <BrandLogo variant="wordmark" className="h-4 w-auto" />
+                            </div>
+                        </div>
+                    </aside>
                 </div>
             </main>
 

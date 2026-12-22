@@ -5,14 +5,16 @@ const SKELETON_CARDS = Array.from({ length: 8 });
 
 export default function LoadingArena() {
   return (
-    <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans p-4 pb-16 flex flex-col items-center">
-      <header className="w-full max-w-6xl grid grid-cols-3 items-center gap-2 py-2.5 border-b border-[#2D3139] mb-4">
-        <div className="justify-self-start h-10 w-20 rounded-xl bg-[#18191C] border border-[#2D3139] animate-pulse" />
-        <BrandLogo variant="wordmark" priority className="justify-self-center h-7 sm:h-8 w-auto opacity-85 animate-brand-pulse" />
-        <div className="justify-self-end h-10 w-10 sm:w-28 rounded-xl bg-[#18191C] border border-[#2D3139] animate-pulse" />
+    <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans pb-16 flex flex-col items-center">
+      <header className="w-full bg-[#0B0C0E]/90">
+        <div className="w-full max-w-6xl mx-auto px-3.5 sm:px-6 h-16 grid grid-cols-3 items-center gap-2">
+          <div className="justify-self-start h-9 w-20 rounded-xl bg-[#18191C] border border-[#2D3139] animate-pulse" />
+          <BrandLogo variant="wordmark" priority className="justify-self-center h-7 sm:h-8 w-auto opacity-85 animate-brand-pulse" />
+          <div className="justify-self-end h-9 w-10 sm:w-28 rounded-xl bg-[#18191C] border border-[#2D3139] animate-pulse" />
+        </div>
       </header>
 
-      <main className="w-full max-w-6xl space-y-5">
+      <main className="w-full max-w-6xl px-4 pt-4 space-y-5">
         <div className="bg-[#18191C] border border-[#2D3139] rounded-2xl overflow-hidden animate-pulse">
           <div className="h-40 sm:h-48 bg-[#22242A]/70" />
           <div className="px-4 sm:px-6 pb-4 sm:pb-5 -mt-10 sm:-mt-12 flex items-end gap-3.5 sm:gap-4">

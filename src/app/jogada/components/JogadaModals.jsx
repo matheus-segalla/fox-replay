@@ -40,7 +40,7 @@ export default function JogadaModals({
       {/* MODAL DE CONVITE PARA SALVAR NO PERFIL */}
       {modalPerfilAberto && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-backdrop-enter"
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-backdrop-enter"
           onClick={() => setModalPerfilAberto(false)}
         >
           <div
@@ -83,7 +83,7 @@ export default function JogadaModals({
       {/* MODAL DE PRIVACIDADE E EXCLUSÃO DE VÍDEO (LGPD) */}
       {modalPrivacidadeAberto && (
         <div
-          className="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-backdrop-enter"
+          className="fixed inset-0 bg-black/70 backdrop-blur-xs z-[60] flex items-center justify-center p-4 animate-backdrop-enter"
           onClick={() => setModalPrivacidadeAberto(false)}
         >
           <div
@@ -170,7 +170,7 @@ export default function JogadaModals({
 
       {/* MODAL DE RENDERIZAÇÃO DO VÍDEO COM PATROCINADORES */}
       {modalDownloadAberto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 animate-fadeIn">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 animate-fadeIn">
           <div
             role="dialog"
             aria-modal="true"

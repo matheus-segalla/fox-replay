@@ -3,17 +3,11 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import BrandLogo from '@/components/BrandLogo';
+import { useScrolled } from '@/hooks/useScrolled';
 
 export default function Navbar() {
-    const [scrolled, setScrolled] = useState(false);
+    const scrolled = useScrolled({ enterAt: 36, exitAt: 16 });
     const [menuAberto, setMenuAberto] = useState(false);
-
-    useEffect(() => {
-        const handleScroll = () => setScrolled(window.scrollY > 12);
-        handleScroll();
-        window.addEventListener('scroll', handleScroll, { passive: true });
-        return () => window.removeEventListener('scroll', handleScroll);
-    }, []);
 
     useEffect(() => {
         if (!menuAberto) return;
@@ -33,25 +27,26 @@ export default function Navbar() {
     };
 
     return (
+        <>
         <header
-            className={`sticky top-0 z-50 w-full transition-all duration-300 border-b ${
+            className={`fixed top-0 inset-x-0 z-50 w-full pt-[env(safe-area-inset-top)] transition-all duration-200 motion-reduce:transition-none border-b ${
                 scrolled
-                    ? 'bg-[#18191C]/95 backdrop-blur-md border-[#2D3139] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.6)] py-3'
-                    : 'bg-[#18191C]/85 backdrop-blur-sm border-[#2D3139]/80 py-3.5'
+                    ? 'bg-[#0B0C0E]/75 backdrop-blur-md border-white/[0.06] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.65)]'
+                    : 'bg-[#0B0C0E]/90 border-transparent'
             }`}
         >
-            <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 flex justify-between items-center gap-4">
+            <div className={`w-full max-w-6xl mx-auto px-4 sm:px-6 flex justify-between items-center gap-4 transition-all duration-200 motion-reduce:transition-none ${scrolled ? 'h-12' : 'h-16'}`}>
                 {/* LOGOTIPO */}
                 <Link href="/" className="flex items-center gap-2.5 select-none group shrink-0">
                     <BrandLogo
                         variant="wordmark"
                         priority
-                        className="hidden sm:block h-8 md:h-9 w-auto transition-transform duration-200 group-hover:scale-[1.02]"
+                        className={`hidden sm:block w-auto transition-all duration-200 motion-reduce:transition-none group-hover:scale-[1.02] ${scrolled ? 'h-6' : 'h-8 md:h-9'}`}
                     />
                     <BrandLogo
                         variant="shield"
                         priority
-                        className="block sm:hidden h-8 w-8 transition-transform duration-200 group-hover:scale-[1.03]"
+                        className={`block sm:hidden transition-all duration-200 motion-reduce:transition-none group-hover:scale-[1.03] ${scrolled ? 'h-6 w-6' : 'h-8 w-8'}`}
                     />
                     <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider bg-[#22242A] text-[#F8A902] border border-[#2D3139] px-2.5 py-0.5 rounded-full">
                         Arenas
@@ -87,7 +82,9 @@ export default function Navbar() {
                     <button
                         type="button"
                         onClick={() => scrollTo('contato')}
-                        className="btn-fox-primary hidden sm:inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-extrabold text-xs uppercase tracking-wider shadow-xs cursor-pointer"
+                        className={`btn-fox-primary hidden sm:inline-flex items-center justify-center px-4 rounded-xl bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-extrabold text-xs uppercase tracking-wider shadow-xs cursor-pointer transition-all duration-200 motion-reduce:transition-none ${
+                            scrolled ? 'py-1.5' : 'py-2.5'
+                        }`}
                     >
                         Solicitar demonstração
                     </button>
@@ -96,7 +93,9 @@ export default function Navbar() {
                         type="button"
                         onClick={() => setMenuAberto(!menuAberto)}
                         aria-label={menuAberto ? 'Fechar menu' : 'Abrir menu'}
-                        className="md:hidden w-10 h-10 rounded-xl bg-[#22242A] border border-[#2D3139] text-[#ECF0F5] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+                        className={`md:hidden rounded-xl bg-[#22242A] border border-[#2D3139] text-[#ECF0F5] flex items-center justify-center cursor-pointer active:scale-95 transition-all duration-200 motion-reduce:transition-none ${
+                            scrolled ? 'w-9 h-9' : 'w-10 h-10'
+                        }`}
                     >
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             {menuAberto ? (
@@ -156,5 +155,10 @@ export default function Navbar() {
                 </div>
             </div>
         </header>
+        <div
+            aria-hidden="true"
+            className="h-16 shrink-0 pt-[env(safe-area-inset-top)] box-content"
+        />
+        </>
     );
 }

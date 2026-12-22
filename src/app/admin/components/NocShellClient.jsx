@@ -714,6 +714,7 @@ export default function NocShellClient() {
         badge="NOC Super Admin"
         showLogout={true}
         maxWidthClass="max-w-7xl"
+        retractable={false}
       />
 
       {/* TOAST FLUTUANTE */}
