@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../../lib/supabase';
 import { isOptimizableImageUrl } from '@/lib/validators';
-import { IconMapPin, IconRefresh } from '@/components/icons';
+import { IconMapPin, IconRefresh, IconShare } from '@/components/icons';
 import BrandLogo from '@/components/BrandLogo';
 import ArenaReplaysGrid from './components/ArenaReplaysGrid';
 
@@ -50,18 +50,10 @@ function IconArrowLeft({ className = "w-3.5 h-3.5" }) {
     );
 }
 
-function IconSliders({ className = "w-3.5 h-3.5" }) {
+function IconCheck({ className = "w-3.5 h-3.5" }) {
     return (
-        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="4" x2="4" y1="21" y2="14" />
-            <line x1="4" x2="4" y1="10" y2="3" />
-            <line x1="12" x2="12" y1="21" y2="12" />
-            <line x1="12" x2="12" y1="8" y2="3" />
-            <line x1="20" x2="20" y1="21" y2="16" />
-            <line x1="20" x2="20" y1="12" y2="3" />
-            <line x1="1" x2="7" y1="14" y2="14" />
-            <line x1="9" x2="15" y1="8" y2="8" />
-            <line x1="17" x2="23" y1="16" y2="16" />
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12" />
         </svg>
     );
 }
@@ -90,7 +82,10 @@ function ConteudoPortalArena({
     const [erroArena, setErroArena] = useState(false);
     const feedTopRef = useRef(null);
     const toastTimerRef = useRef(null);
+    const copyTimerRef = useRef(null);
     const pulouPrimeiroFetchReplaysRef = useRef(false);
+    const [linkArenaCopiado, setLinkArenaCopiado] = useState(false);
+    const [refreshTick, setRefreshTick] = useState(0);
 
     const lerFiltrosSalvos = () => {
         if (typeof window === 'undefined' || !arenaId) return {};
@@ -133,7 +128,12 @@ function ConteudoPortalArena({
         return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
     }, [arena]);
 
-    const logoArena = arena?.logo_url || arena?.foto_url || null;
+    const bannerArena = arena?.foto_url && arena.foto_url !== arena?.logo_url ? arena.foto_url : null;
+    const logoArena = arena?.logo_url || null;
+    const quadrasAtivasCount = useMemo(
+        () => quadras.filter((q) => !q.status || q.status === 'ativa').length,
+        [quadras]
+    );
     
     // Data padrão: hoje em YYYY-MM-DD local
     const hojeStr = useMemo(() => {
@@ -155,9 +155,9 @@ function ConteudoPortalArena({
 
     const [dataFiltro, setDataFiltro] = useState(() => {
         const urlData = searchParams.get('data');
-        if (dataDentroDaJanela5Dias(urlData, hojeStr)) return urlData;
+        if (urlData === 'todas' || dataDentroDaJanela5Dias(urlData, hojeStr)) return urlData;
         const salvoData = lerFiltrosSalvos().data;
-        if (dataDentroDaJanela5Dias(salvoData, hojeStr)) return salvoData;
+        if (salvoData === 'todas' || dataDentroDaJanela5Dias(salvoData, hojeStr)) return salvoData;
         return hojeStr;
     });
     const [periodoFiltro, setPeriodoFiltro] = useState(() => {
@@ -223,6 +223,12 @@ function ConteudoPortalArena({
         return encontrada ? `${encontrada.curto} ▾` : 'Horário ▾';
     }, [periodoFiltro, faixasHorario]);
 
+    const horarioSelecionadoLabel = useMemo(() => {
+        if (periodoFiltro === 'todos') return null;
+        const encontrada = faixasHorario.find((f) => f.id === periodoFiltro);
+        return encontrada ? encontrada.label : null;
+    }, [periodoFiltro, faixasHorario]);
+
     // Janela de retenção de 5 dias (hoje + 4 dias anteriores)
     const diasDisponiveis = useMemo(() => {
         const diasSemana = [
@@ -252,6 +258,7 @@ function ConteudoPortalArena({
 
     const formatarDataAmigavel = (dataYmd) => {
         if (!dataYmd) return '';
+        if (dataYmd === 'todas') return 'Todas as datas';
         if (dataYmd === hojeStr) return 'Hoje';
         if (dataYmd === ontemStr) return 'Ontem';
         const partes = dataYmd.split('-');
@@ -277,6 +284,10 @@ function ConteudoPortalArena({
             if (toastTimerRef.current) {
                 clearTimeout(toastTimerRef.current);
                 toastTimerRef.current = null;
+            }
+            if (copyTimerRef.current) {
+                clearTimeout(copyTimerRef.current);
+                copyTimerRef.current = null;
             }
         };
     }, []);
@@ -345,7 +356,6 @@ function ConteudoPortalArena({
             return { lista: [], total: 0 };
         }
 
-        const [ano, mes, dia] = dataFiltro.split('-').map(Number);
         let horaInicio = 0;
         let horaFim = 23;
 
@@ -366,8 +376,27 @@ function ConteudoPortalArena({
             }
         }
 
-        const inicioRange = new Date(ano, mes - 1, dia, horaInicio, 0, 0, 0);
-        const fimRange = new Date(ano, mes - 1, dia, horaFim, 59, 59, 999);
+        const ehTodasDatas = dataFiltro === 'todas';
+        let inicioRange = null;
+        let fimRange = null;
+        let filtrosOr = null;
+
+        if (ehTodasDatas) {
+            if (periodoFiltro !== 'todos') {
+                filtrosOr = diasDisponiveis
+                    .map((item) => {
+                        const [a, m, d] = item.dataStr.split('-').map(Number);
+                        const ini = new Date(a, m - 1, d, horaInicio, 0, 0, 0).toISOString();
+                        const fim = new Date(a, m - 1, d, horaFim, 59, 59, 999).toISOString();
+                        return `and(criado_em.gte.${ini},criado_em.lte.${fim})`;
+                    })
+                    .join(',');
+            }
+        } else {
+            const [ano, mes, dia] = dataFiltro.split('-').map(Number);
+            inicioRange = new Date(ano, mes - 1, dia, horaInicio, 0, 0, 0);
+            fimRange = new Date(ano, mes - 1, dia, horaFim, 59, 59, 999);
+        }
 
         const montarQuery = (usarViewPublica) => {
             const tabela = usarViewPublica ? 'public_replays' : 'replays';
@@ -378,10 +407,16 @@ function ConteudoPortalArena({
             let q = supabase
                 .from(tabela)
                 .select(campos, { count: 'exact' })
-                .gte('criado_em', inicioRange.toISOString())
-                .lte('criado_em', fimRange.toISOString())
                 .order('criado_em', { ascending: false })
                 .range(offset, offset + TAMANHO_PAGINA - 1);
+
+            if (!ehTodasDatas && inicioRange && fimRange) {
+                q = q
+                    .gte('criado_em', inicioRange.toISOString())
+                    .lte('criado_em', fimRange.toISOString());
+            } else if (ehTodasDatas && filtrosOr) {
+                q = q.or(filtrosOr);
+            }
 
             if (quadraAtiva !== 'todas') {
                 q = q.eq('quadra_id', quadraAtiva);
@@ -405,7 +440,7 @@ function ConteudoPortalArena({
         const lista = data || [];
         const total = typeof count === 'number' ? count : offset + lista.length;
         return { lista, total };
-    }, [quadras, dataFiltro, periodoFiltro, quadraAtiva]);
+    }, [quadras, dataFiltro, periodoFiltro, quadraAtiva, diasDisponiveis]);
 
     const aplicarQuadra = (novaQuadra) => {
         setQuadraAtiva(novaQuadra);
@@ -432,6 +467,30 @@ function ConteudoPortalArena({
         setMenuQuadraAberto(false);
     };
 
+    const verTodasAsDatas = () => {
+        setDataFiltro('todas');
+        setPaginaAtual(1);
+        setCalendarioAberto(false);
+        setMenuHoraAberto(false);
+        setMenuQuadraAberto(false);
+    };
+
+    const limparFiltrosEspecificos = () => {
+        setQuadraAtiva('todas');
+        setPeriodoFiltro('todos');
+        if (dataFiltro !== hojeStr && dataFiltro !== 'todas') {
+            setDataFiltro('todas');
+        }
+        setPaginaAtual(1);
+        setCalendarioAberto(false);
+        setMenuHoraAberto(false);
+        setMenuQuadraAberto(false);
+    };
+
+    const recarregarReplays = () => {
+        setRefreshTick((n) => n + 1);
+    };
+
     useEffect(() => {
         if (quadras.length === 0) return;
 
@@ -439,6 +498,7 @@ function ConteudoPortalArena({
         if (
             temDadosSsr &&
             !pulouPrimeiroFetchReplaysRef.current &&
+            refreshTick === 0 &&
             quadraAtiva === 'todas' &&
             periodoFiltro === 'todos' &&
             paginaAtual === 1 &&
@@ -471,7 +531,7 @@ function ConteudoPortalArena({
         return () => {
             cancelado = true;
         };
-    }, [quadras.length, executarConsultaReplays, paginaAtual, temDadosSsr, quadraAtiva, periodoFiltro, dataFiltro, initialDateStr]);
+    }, [quadras.length, executarConsultaReplays, paginaAtual, temDadosSsr, quadraAtiva, periodoFiltro, dataFiltro, initialDateStr, refreshTick]);
 
     const totalPaginas = Math.max(1, Math.ceil(totalReplays / TAMANHO_PAGINA));
 
@@ -541,6 +601,34 @@ function ConteudoPortalArena({
     const abrirDownloadComMarcas = (e, id) => {
         e.stopPropagation();
         router.push(`/jogada?id=${id}&baixar=1`);
+    };
+
+    // Compartilhar link da arena
+    const compartilharArena = async () => {
+        const urlArena = `${window.location.origin}/arena/${arenaId}`;
+        try {
+            await navigator.clipboard.writeText(urlArena);
+            setLinkArenaCopiado(true);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => {
+                setLinkArenaCopiado(false);
+                copyTimerRef.current = null;
+            }, 2200);
+            exibirToast('Link da arena copiado!');
+            return;
+        } catch {}
+
+        if (navigator.share) {
+            try {
+                await navigator.share({
+                    title: `${arena?.nome || 'Arena'} — FOX REPLAY`,
+                    url: urlArena,
+                });
+                return;
+            } catch {}
+        }
+
+        exibirToast('Link: ' + urlArena);
     };
 
     // Compartilhamento rápido
@@ -613,234 +701,439 @@ function ConteudoPortalArena({
             )}
 
             {/* HEADER CLEAN */}
-            <header className="w-full max-w-6xl flex justify-between items-center py-2.5 border-b border-[#2D3139] mb-3.5 shrink-0 relative z-20">
+            <header className="w-full max-w-6xl grid grid-cols-3 items-center gap-2 py-2.5 border-b border-[#2D3139] mb-4 shrink-0 relative z-20">
                 <button
+                    type="button"
                     onClick={() => router.push('/')}
-                    className="btn-fox-secondary text-xs font-bold text-[#C4CCD8] hover:text-[#ECF0F5] bg-[#18191C] border border-[#2D3139] px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm min-h-[48px] sm:min-h-[40px] cursor-pointer"
+                    className="justify-self-start btn-fox-secondary text-xs font-bold text-[#C4CCD8] hover:text-[#ECF0F5] bg-[#18191C] border border-[#2D3139] px-3 sm:px-3.5 py-2 rounded-xl inline-flex items-center justify-center gap-1.5 shadow-sm min-h-[40px] cursor-pointer"
                 >
                     <IconArrowLeft className="w-3.5 h-3.5" />
                     <span>Início</span>
                 </button>
-                <Link href="/" className="flex items-center select-none group">
+                <Link href="/" className="justify-self-center flex items-center select-none group">
                     <BrandLogo
                         variant="wordmark"
                         priority
                         className="h-7 sm:h-8 w-auto transition-transform duration-200 group-hover:scale-[1.02]"
                     />
                 </Link>
-                <div className="w-[60px] h-[28px] opacity-0 pointer-events-none" />
+                <button
+                    type="button"
+                    onClick={compartilharArena}
+                    aria-label="Compartilhar link da arena"
+                    className={`justify-self-end btn-fox-secondary text-xs font-semibold px-3 sm:px-3.5 py-2 rounded-xl inline-flex items-center justify-center gap-1.5 border min-h-[40px] cursor-pointer transition-all ${
+                        linkArenaCopiado
+                            ? 'bg-[#F8A902]/10 border-[#F8A902]/40 text-[#FBBF24]'
+                            : 'bg-[#18191C] border-[#2D3139] text-[#C4CCD8] hover:text-[#ECF0F5]'
+                    }`}
+                >
+                    {linkArenaCopiado ? (
+                        <>
+                            <IconCheck className="w-3.5 h-3.5 shrink-0" />
+                            <span className="hidden sm:inline">Copiado!</span>
+                        </>
+                    ) : (
+                        <>
+                            <IconShare className="w-3.5 h-3.5 shrink-0" />
+                            <span className="hidden sm:inline">Compartilhar</span>
+                        </>
+                    )}
+                </button>
             </header>
 
             {/* CONTEÚDO PRINCIPAL */}
             <main className="w-full max-w-6xl relative z-10 space-y-5">
 
-                {/* CARD UNIFICADO DA ARENA, QUADRAS E FILTROS (CENTRALIZADO E COMPACTO) */}
-                <div
+                {/* BLOCO UNIFICADO DA ARENA: BANNER + AVATAR + BARRA DE FILTROS */}
+                <section
                     ref={filtrosContainerRef}
-                    className="w-full max-w-2xl mx-auto relative z-30 overflow-visible bg-[#18191C] border border-[#2D3139] rounded-2xl p-3 sm:p-3.5 shadow-sm space-y-2.5"
+                    className="w-full relative z-30 overflow-visible bg-[#18191C] border border-[#2D3139] rounded-2xl shadow-lg shadow-black/30"
                 >
-                    {/* Fundo sutil com fade da logo da Arena (com overflow-hidden próprio para não cortar dropdowns) */}
-                    <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none select-none">
-                        <div className="absolute right-[-15px] top-[-15px] bottom-[-15px] w-48 opacity-[0.05] flex items-center justify-center">
-                            {logoArena ? (
-                                <Image src={logoArena} alt="" fill unoptimized={!isOptimizableImageUrl(logoArena)} className="object-contain filter grayscale scale-125" />
-                            ) : (
-                                <span className="text-[100px] font-black text-[#ECF0F5] tracking-tighter">
-                                    {iniciaisArena}
-                                </span>
-                            )}
+                    {/* 1. BANNER DE CAPA NO TOPO */}
+                    <div className="relative h-40 sm:h-48 rounded-t-2xl overflow-hidden bg-[#121316]">
+                        {bannerArena ? (
+                            <Image
+                                src={bannerArena}
+                                alt={`Capa da ${arena?.nome || 'Arena'}`}
+                                fill
+                                priority
+                                unoptimized={!isOptimizableImageUrl(bannerArena)}
+                                className="object-cover"
+                            />
+                        ) : (
+                            <>
+                                <div className="absolute inset-0 bg-gradient-to-br from-[#1C1F26] via-[#14161A] to-[#0E1013]" />
+                                <div className="absolute inset-0 bg-[radial-gradient(ellipse_75%_80%_at_82%_12%,rgba(248,169,2,0.13),transparent_65%),radial-gradient(ellipse_55%_65%_at_18%_88%,rgba(236,240,245,0.05),transparent_60%)]" />
+                                <div
+                                    aria-hidden="true"
+                                    className="absolute inset-0 pointer-events-none"
+                                    style={{
+                                        backgroundImage:
+                                            'linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px)',
+                                        backgroundSize: '32px 32px',
+                                    }}
+                                />
+                                <div
+                                    aria-hidden="true"
+                                    className="absolute -right-14 -top-14 w-56 h-56 rounded-full border border-white/[0.04] pointer-events-none"
+                                />
+                            </>
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#18191C] via-[#18191C]/50 to-transparent pointer-events-none" />
+                    </div>
+
+                    {/* 2. IDENTIDADE DA ARENA SOBREPONDO A BASE DO BANNER */}
+                    <div className="relative z-20 px-4 sm:px-6 pb-4 sm:pb-5 -mt-10 sm:-mt-12">
+                        <div className="flex items-end gap-3.5 sm:gap-4">
+                            <div
+                                className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl shrink-0 ring-4 ring-[#18191C] border border-[#2D3139] shadow-xl shadow-black/40 overflow-hidden flex items-center justify-center ${
+                                    logoArena ? 'bg-[#F6F7F9] p-1.5 sm:p-2' : 'bg-[#22242A]'
+                                }`}
+                            >
+                                {logoArena ? (
+                                    <div className="relative w-full h-full">
+                                        <Image
+                                            src={logoArena}
+                                            alt={arena?.nome || 'Arena'}
+                                            fill
+                                            unoptimized={!isOptimizableImageUrl(logoArena)}
+                                            className="object-contain"
+                                        />
+                                    </div>
+                                ) : (
+                                    <span className="text-[#F8A902] font-black tracking-wider text-lg sm:text-xl">
+                                        {iniciaisArena}
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="min-w-0 pb-0.5 space-y-1.5">
+                                <h1 className="text-lg sm:text-2xl font-black text-[#ECF0F5] tracking-tight uppercase leading-tight line-clamp-2 sm:truncate">
+                                    {arena?.nome}
+                                </h1>
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-[#9FA8B6]">
+                                    {arena?.cidade && (
+                                        <span className="inline-flex items-center gap-1 font-medium">
+                                            <IconMapPin className="w-3.5 h-3.5 text-[#8A93A2] shrink-0" />
+                                            <span>
+                                                {arena.cidade}
+                                                {arena.estado ? `, ${arena.estado}` : ''}
+                                            </span>
+                                        </span>
+                                    )}
+                                    {quadrasAtivasCount > 0 && (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#22242A] border border-[#2D3139] text-[11px] font-semibold text-[#C4CCD8]">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
+                                            {quadrasAtivasCount === 1
+                                                ? '1 quadra ativa'
+                                                : `${quadrasAtivasCount} quadras ativas`}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    {/* Topo do Módulo: Avatar + Nome + Cidade | Botão Selecionar Quadra */}
-                    <div className="relative z-20 flex items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-[#0B0C0E] text-[#ECF0F5] flex items-center justify-center font-black text-xs shrink-0 shadow-sm border border-[#2D3139] overflow-hidden relative">
-                                {logoArena ? (
-                                    <Image src={logoArena} alt={arena?.nome || 'Arena'} fill unoptimized={!isOptimizableImageUrl(logoArena)} className="object-cover" />
-                                ) : (
-                                    <span className="text-[#F8A902] tracking-wider text-xs">{iniciaisArena}</span>
-                                )}
-                            </div>
+                    {/* 3. BARRA DE FILTROS COMPACTA E COESA */}
+                    <div className="relative z-20 border-t border-[#2D3139] bg-[#141518]/65 rounded-b-2xl px-4 sm:px-6 py-3">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                            {/* Seletor de Quadras */}
+                            {quadras.length > 0 && (
+                                <div className="relative">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setMenuQuadraAberto(!menuQuadraAberto);
+                                            setCalendarioAberto(false);
+                                            setMenuHoraAberto(false);
+                                        }}
+                                        className={`min-h-[40px] max-w-[200px] sm:max-w-[220px] px-3 rounded-xl text-xs font-semibold transition-all duration-200 ease-out flex items-center gap-2 border cursor-pointer active:scale-[0.98] ${
+                                            quadraAtiva !== 'todas'
+                                                ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                : menuQuadraAberto
+                                                ? 'bg-[#22242A] border-[#8A93A2] text-[#ECF0F5]'
+                                                : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:border-[#3E434E] hover:text-[#ECF0F5]'
+                                        }`}
+                                    >
+                                        <span className="truncate">
+                                            {quadraSelecionadaObj ? quadraSelecionadaObj.nome : 'Todas as Quadras'}
+                                        </span>
+                                        <span className={`shrink-0 text-[10px] opacity-60 inline-block transition-transform duration-200 ${menuQuadraAberto ? 'rotate-180' : ''}`}>▾</span>
+                                    </button>
 
-                            <div className="min-w-0">
-                                <h1 className="text-sm sm:text-base font-black text-[#ECF0F5] tracking-tight uppercase truncate">
-                                    {arena?.nome}
-                                </h1>
-                                {arena?.cidade && (
-                                    <div className="flex items-center gap-1 text-[11px] text-[#9FA8B6] font-medium truncate">
-                                        <IconMapPin className="w-3 h-3 text-[#8A93A2] shrink-0" />
-                                        <span className="truncate">{arena.cidade}{arena.estado ? `, ${arena.estado}` : ''}</span>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
+                                    {menuQuadraAberto && (
+                                        <div className="absolute left-0 top-full mt-2 w-64 max-w-[calc(100vw-2.5rem)] p-2.5 bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.75)] border border-[#2D3139] space-y-2 z-50 animate-dropdown-enter">
+                                            <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#2D3139]">
+                                                <span className="text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
+                                                    Selecionar Quadra
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMenuQuadraAberto(false)}
+                                                    aria-label="Fechar seletor de quadra"
+                                                    className="w-8 h-8 rounded-lg hover:bg-[#22242A] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-base font-bold transition-all cursor-pointer"
+                                                >
+                                                    ×
+                                                </button>
+                                            </div>
 
-                        {/* Botão Único Dinâmico de Selecionar Quadra (com Popover Flutuante) */}
-                        {quadras.length > 0 && (
-                            <div className="relative shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setMenuQuadraAberto(!menuQuadraAberto);
-                                        setCalendarioAberto(false);
-                                        setMenuHoraAberto(false);
-                                    }}
-                                    className={`min-h-[48px] sm:min-h-[40px] max-w-[155px] sm:max-w-[190px] px-3 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out flex items-center gap-1.5 border cursor-pointer active:scale-[0.98] ${
-                                        quadraAtiva !== 'todas'
-                                            ? 'bg-[#F8A902]/15 text-[#FBBF24] border-[#F8A902]/50 font-bold'
-                                            : menuQuadraAberto
-                                            ? 'bg-[#22242A] border-[#8A93A2] text-[#ECF0F5]'
-                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/60 hover:text-[#ECF0F5]'
-                                    }`}
-                                >
-                                    <span className="truncate">
-                                        {quadraSelecionadaObj ? quadraSelecionadaObj.nome : 'Todas as Quadras'}
-                                    </span>
-                                    <span className={`shrink-0 text-[10px] opacity-60 inline-block transition-transform duration-200 ${menuQuadraAberto ? 'rotate-180' : ''}`}>▾</span>
-                                </button>
+                                            <div className="flex flex-col gap-1 max-h-[220px] overflow-y-auto overscroll-contain scrollbar-none">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        aplicarQuadra('todas');
+                                                        setMenuQuadraAberto(false);
+                                                    }}
+                                                    className={`min-h-[40px] py-2 px-3 rounded-lg text-xs font-semibold transition-all text-left flex items-center justify-between cursor-pointer border ${
+                                                        quadraAtiva === 'todas'
+                                                            ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                            : 'border-transparent hover:bg-[#22242A] text-[#C4CCD8]'
+                                                    }`}
+                                                >
+                                                    <span className="truncate">Todas as Quadras</span>
+                                                    {quadraAtiva === 'todas' && <span className="text-xs text-[#FBBF24]">✓</span>}
+                                                </button>
 
-                                {/* DROPDOWN FLUTUANTE CLEAN DE QUADRA */}
-                                {menuQuadraAberto && (
-                                    <div className="absolute right-0 top-full mt-1.5 w-60 sm:w-64 max-w-[calc(100vw-2rem)] p-2.5 bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.75)] border border-[#2D3139] space-y-2 z-50 animate-dropdown-enter">
-                                        <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#2D3139]">
+                                                {quadras.map((q) => {
+                                                    const selecionada = quadraAtiva === q.id;
+                                                    return (
+                                                        <button
+                                                            key={q.id}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                aplicarQuadra(q.id);
+                                                                setMenuQuadraAberto(false);
+                                                            }}
+                                                            className={`min-h-[40px] py-2 px-3 rounded-lg text-xs font-semibold transition-all text-left flex items-center justify-between cursor-pointer border ${
+                                                                selecionada
+                                                                    ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                                    : 'border-transparent hover:bg-[#22242A] text-[#C4CCD8]'
+                                                            }`}
+                                                        >
+                                                            <span className="truncate">{q.nome}</span>
+                                                            {selecionada && <span className="text-xs text-[#FBBF24]">✓</span>}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Grupo segmentado: Data (Hoje | Data ▾) */}
+                            <div className="relative">
+                                <div className="inline-flex items-center p-1 rounded-xl bg-[#0B0C0E] border border-[#2D3139] gap-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            aplicarData(hojeStr);
+                                            setCalendarioAberto(false);
+                                            setMenuHoraAberto(false);
+                                            setMenuQuadraAberto(false);
+                                        }}
+                                        className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out cursor-pointer border ${
+                                            dataFiltro === hojeStr
+                                                ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                : 'border-transparent text-[#9FA8B6] hover:text-[#ECF0F5] hover:bg-[#22242A]/70'
+                                        }`}
+                                    >
+                                        Hoje
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setCalendarioAberto(!calendarioAberto);
+                                            setMenuHoraAberto(false);
+                                            setMenuQuadraAberto(false);
+                                        }}
+                                        className={`min-h-[32px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out inline-flex items-center gap-1.5 cursor-pointer border ${
+                                            dataFiltro !== hojeStr
+                                                ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                : calendarioAberto
+                                                ? 'bg-[#22242A] border-[#8A93A2] text-[#ECF0F5]'
+                                                : 'border-transparent text-[#9FA8B6] hover:text-[#ECF0F5] hover:bg-[#22242A]/70'
+                                        }`}
+                                    >
+                                        <IconCalendar className="w-3.5 h-3.5 opacity-80 shrink-0" />
+                                        <span>
+                                            {dataFiltro === 'todas'
+                                                ? 'Todas'
+                                                : dataFiltro !== hojeStr
+                                                ? formatarDataAmigavel(dataFiltro)
+                                                : 'Data'}
+                                        </span>
+                                        <span className={`text-[10px] opacity-60 transition-transform duration-200 ${calendarioAberto ? 'rotate-180' : ''}`}>▾</span>
+                                    </button>
+                                </div>
+
+                                {calendarioAberto && (
+                                    <div className="absolute right-0 sm:left-0 sm:right-auto top-full mt-2 w-64 sm:w-72 max-w-[calc(100vw-2.5rem)] p-3 bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.75)] border border-[#2D3139] space-y-2 z-50 animate-dropdown-enter">
+                                        <div className="flex items-center justify-between border-b border-[#2D3139] pb-2">
                                             <span className="text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
-                                                Selecionar Quadra
+                                                Últimos 5 Dias
                                             </span>
                                             <button
                                                 type="button"
-                                                onClick={() => setMenuQuadraAberto(false)}
-                                                aria-label="Fechar seletor de quadra"
-                                                className="w-10 h-10 rounded-lg hover:bg-[#22242A] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
+                                                onClick={() => setCalendarioAberto(false)}
+                                                aria-label="Fechar seletor de datas"
+                                                className="w-8 h-8 rounded-lg hover:bg-[#22242A] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-base font-bold transition-all cursor-pointer"
                                             >
                                                 ×
                                             </button>
                                         </div>
 
-                                        <div className="flex flex-col gap-1 max-h-[220px] overflow-y-auto overscroll-contain scrollbar-none">
+                                        <div className="space-y-1">
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    aplicarQuadra('todas');
-                                                    setMenuQuadraAberto(false);
+                                                    aplicarData('todas');
+                                                    setCalendarioAberto(false);
                                                 }}
-                                                className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out text-left flex items-center justify-between active:scale-[0.98] cursor-pointer ${
-                                                    quadraAtiva === 'todas'
-                                                        ? 'bg-[#F8A902] text-[#0B0C0E] font-bold'
-                                                        : 'hover:bg-[#22242A] text-[#C4CCD8]'
+                                                className={`w-full min-h-[40px] py-2 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-between cursor-pointer border ${
+                                                    dataFiltro === 'todas'
+                                                        ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                        : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border-[#2D3139]'
                                                 }`}
                                             >
-                                                <span className="truncate">Todas as Quadras</span>
-                                                {quadraAtiva === 'todas' && <span className="text-xs">✓</span>}
+                                                <span>Todas as datas</span>
+                                                <span className={`text-[10px] ${dataFiltro === 'todas' ? 'text-[#FBBF24]/80' : 'text-[#8A93A2]'}`}>
+                                                    Últimos 5 dias
+                                                </span>
                                             </button>
 
-                                            {quadras.map((q) => {
-                                                const selecionada = quadraAtiva === q.id;
+                                            {diasDisponiveis.map((item) => {
+                                                const selecionado = dataFiltro === item.dataStr;
                                                 return (
                                                     <button
-                                                        key={q.id}
                                                         type="button"
+                                                        key={item.dataStr}
                                                         onClick={() => {
-                                                            aplicarQuadra(q.id);
-                                                            setMenuQuadraAberto(false);
+                                                            aplicarData(item.dataStr);
+                                                            setCalendarioAberto(false);
                                                         }}
-                                                        className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out text-left flex items-center justify-between active:scale-[0.98] cursor-pointer ${
-                                                            selecionada
-                                                                ? 'bg-[#F8A902]/15 text-[#FBBF24] border border-[#F8A902]/40 font-bold'
-                                                                : 'hover:bg-[#22242A] text-[#C4CCD8]'
+                                                        className={`w-full min-h-[40px] py-2 px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-between cursor-pointer border ${
+                                                            selecionado
+                                                                ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                                : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border-[#2D3139]'
                                                         }`}
                                                     >
-                                                        <span className="truncate">{q.nome}</span>
-                                                        {selecionada && <span className="text-xs text-[#F8A902]">✓</span>}
+                                                        <span className="flex items-center gap-2">
+                                                            {item.ehHoje && (
+                                                                <span className={`w-1.5 h-1.5 rounded-full ${selecionado ? 'bg-[#FBBF24]' : 'bg-[#F8A902]'}`} />
+                                                            )}
+                                                            <span>{item.rotulo}</span>
+                                                        </span>
+                                                        <span className={`text-[11px] font-mono ${selecionado ? 'text-[#FBBF24]/85' : 'text-[#8A93A2]'}`}>
+                                                            {item.dataCurta}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        <p className="text-[10px] text-[#8A93A2] font-medium pt-0.5">
+                                            Retenção em nuvem de 5 dias para gravação e download.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Grupo segmentado: Horário (Todos | Horário ▾) */}
+                            <div className="relative">
+                                <div className="inline-flex items-center p-1 rounded-xl bg-[#0B0C0E] border border-[#2D3139] gap-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            aplicarPeriodo('todos');
+                                            setMenuHoraAberto(false);
+                                            setCalendarioAberto(false);
+                                            setMenuQuadraAberto(false);
+                                        }}
+                                        className={`min-h-[32px] px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out cursor-pointer border ${
+                                            periodoFiltro === 'todos'
+                                                ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                : 'border-transparent text-[#9FA8B6] hover:text-[#ECF0F5] hover:bg-[#22242A]/70'
+                                        }`}
+                                    >
+                                        Todos
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setMenuHoraAberto(!menuHoraAberto);
+                                            setCalendarioAberto(false);
+                                            setMenuQuadraAberto(false);
+                                        }}
+                                        className={`min-h-[32px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out inline-flex items-center gap-1.5 cursor-pointer border ${
+                                            periodoFiltro !== 'todos'
+                                                ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                : menuHoraAberto
+                                                ? 'bg-[#22242A] border-[#8A93A2] text-[#ECF0F5]'
+                                                : 'border-transparent text-[#9FA8B6] hover:text-[#ECF0F5] hover:bg-[#22242A]/70'
+                                        }`}
+                                    >
+                                        <IconClock className="w-3.5 h-3.5 opacity-80 shrink-0" />
+                                        <span>{rotuloHoraSelecionada}</span>
+                                    </button>
+                                </div>
+
+                                {menuHoraAberto && (
+                                    <div className="absolute left-0 top-full mt-2 w-64 sm:w-72 max-w-[calc(100vw-2.5rem)] p-3 bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.75)] border border-[#2D3139] space-y-2.5 z-50 animate-dropdown-enter">
+                                        <div className="flex items-center justify-between border-b border-[#2D3139] pb-2">
+                                            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
+                                                <IconClock className="w-3.5 h-3.5 text-[#8A93A2]" />
+                                                <span>Filtrar por Horário</span>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setMenuHoraAberto(false)}
+                                                aria-label="Fechar seletor de horários"
+                                                className="w-8 h-8 rounded-lg hover:bg-[#22242A] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-base font-bold transition-all cursor-pointer"
+                                            >
+                                                ×
+                                            </button>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                aplicarPeriodo('todos');
+                                                setMenuHoraAberto(false);
+                                            }}
+                                            className={`w-full min-h-[40px] py-2 px-3 rounded-lg text-xs font-semibold transition-all text-center flex items-center justify-center cursor-pointer border ${
+                                                periodoFiltro === 'todos'
+                                                    ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                    : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border-[#2D3139]'
+                                            }`}
+                                        >
+                                            <span>Todos os horários do dia</span>
+                                        </button>
+
+                                        <div className="grid grid-cols-2 gap-1 max-h-[220px] overflow-y-auto overscroll-contain pr-0.5 scrollbar-none">
+                                            {faixasHorario.map((faixa) => {
+                                                const selecionado = periodoFiltro === faixa.id;
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        key={faixa.id}
+                                                        onClick={() => {
+                                                            aplicarPeriodo(faixa.id);
+                                                            setMenuHoraAberto(false);
+                                                        }}
+                                                        className={`min-h-[40px] py-2 px-2 rounded-lg text-[11px] font-semibold transition-all flex items-center justify-center text-center cursor-pointer border ${
+                                                            selecionado
+                                                                ? 'bg-[#F8A902]/15 border-[#F8A902]/40 text-[#FBBF24] font-bold'
+                                                                : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border-[#2D3139]'
+                                                        }`}
+                                                    >
+                                                        {faixa.label}
                                                     </button>
                                                 );
                                             })}
                                         </div>
                                     </div>
                                 )}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Toolbar de Filtros: 4 Botões Sutis na Mesma Linha */}
-                    <div className="relative z-10 pt-2 border-t border-[#2D3139]">
-                        <div className="flex items-center gap-1.5">
-                            <div className="grid grid-cols-4 gap-1.5 flex-1 min-w-0">
-                                {/* 1. Hoje */}
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        aplicarData(hojeStr);
-                                        setCalendarioAberto(false);
-                                        setMenuHoraAberto(false);
-                                        setMenuQuadraAberto(false);
-                                    }}
-                                    className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out text-center cursor-pointer active:scale-[0.98] truncate border ${
-                                        dataFiltro === hojeStr
-                                            ? 'bg-[#F8A902] text-[#0B0C0E] border-[#F8A902] shadow-xs font-bold'
-                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/70 hover:text-[#ECF0F5]'
-                                    }`}
-                                >
-                                    Hoje
-                                </button>
-
-                                {/* 2. Outra Data */}
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setCalendarioAberto(!calendarioAberto);
-                                        setMenuHoraAberto(false);
-                                        setMenuQuadraAberto(false);
-                                    }}
-                                    className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-[0.98] min-w-0 ${
-                                        dataFiltro !== hojeStr
-                                            ? 'bg-[#F8A902]/15 text-[#FBBF24] border-[#F8A902]/50 font-bold'
-                                            : calendarioAberto
-                                            ? 'bg-[#2D3139] border-[#8A93A2] text-[#ECF0F5]'
-                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/70 hover:text-[#ECF0F5]'
-                                    }`}
-                                >
-                                    <IconCalendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-70 shrink-0 hidden xs:inline" />
-                                    <span className="truncate">{dataFiltro !== hojeStr ? formatarDataAmigavel(dataFiltro) : 'Data'}</span>
-                                </button>
-
-                                {/* 3. Todos */}
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        aplicarPeriodo('todos');
-                                        setMenuHoraAberto(false);
-                                        setCalendarioAberto(false);
-                                        setMenuQuadraAberto(false);
-                                    }}
-                                    className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out text-center cursor-pointer active:scale-[0.98] truncate border ${
-                                        periodoFiltro === 'todos'
-                                            ? 'bg-[#F8A902] text-[#0B0C0E] border-[#F8A902] shadow-xs font-bold'
-                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/70 hover:text-[#ECF0F5]'
-                                    }`}
-                                >
-                                    Todos
-                                </button>
-
-                                {/* 4. Horário */}
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setMenuHoraAberto(!menuHoraAberto);
-                                        setCalendarioAberto(false);
-                                        setMenuQuadraAberto(false);
-                                    }}
-                                    className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-[0.98] min-w-0 ${
-                                        periodoFiltro !== 'todos'
-                                            ? 'bg-[#F8A902]/15 text-[#FBBF24] border-[#F8A902]/50 font-bold'
-                                            : menuHoraAberto
-                                            ? 'bg-[#2D3139] border-[#8A93A2] text-[#ECF0F5]'
-                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/70 hover:text-[#ECF0F5]'
-                                    }`}
-                                >
-                                    <IconClock className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-70 shrink-0 hidden xs:inline" />
-                                    <span className="truncate">{rotuloHoraSelecionada}</span>
-                                </button>
                             </div>
 
                             {filtrosPersonalizadosAtivos && (
@@ -849,124 +1142,21 @@ function ConteudoPortalArena({
                                     onClick={redefinirFiltros}
                                     title="Limpar todos os filtros"
                                     aria-label="Limpar todos os filtros"
-                                    className="min-h-[48px] min-w-[48px] sm:min-h-[40px] sm:min-w-[40px] rounded-lg bg-[#22242A] hover:bg-[#2D3139] border border-[#2D3139] text-[#9FA8B6] hover:text-[#ECF0F5] transition-all duration-200 ease-out shrink-0 flex items-center justify-center active:scale-[0.98] cursor-pointer"
+                                    className="min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-[#9FA8B6] hover:text-[#ECF0F5] hover:bg-[#22242A] border border-transparent hover:border-[#2D3139] transition-all inline-flex items-center gap-1.5 cursor-pointer"
                                 >
-                                    <IconRefresh className="w-4 h-4" />
+                                    <IconRefresh className="w-3.5 h-3.5" />
+                                    <span>Limpar</span>
                                 </button>
                             )}
+
+                            {!carregandoReplays && totalReplays > 0 && (
+                                <span className="md:ml-auto text-xs font-medium text-[#8A93A2] whitespace-nowrap">
+                                    {totalReplays} {totalReplays === 1 ? 'lance' : 'lances'}
+                                </span>
+                            )}
                         </div>
-
-                        {/* DROPDOWN FLUTUANTE CLEAN DE DATAS (5 DIAS DISPONÍVEIS) */}
-                        {calendarioAberto && (
-                            <div className="absolute left-0 right-0 sm:left-auto sm:w-72 top-full mt-1.5 p-3 bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.75)] border border-[#2D3139] space-y-2 z-50 animate-dropdown-enter">
-                                <div className="flex items-center justify-between border-b border-[#2D3139] pb-2">
-                                    <span className="text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
-                                        Últimos 5 Dias
-                                    </span>
-                                    <button
-                                        onClick={() => setCalendarioAberto(false)}
-                                        aria-label="Fechar seletor de datas"
-                                        className="w-10 h-10 rounded-lg hover:bg-[#22242A] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
-                                    >
-                                        ×
-                                    </button>
-                                </div>
-
-                                <div className="space-y-1">
-                                    {diasDisponiveis.map((item) => {
-                                        const selecionado = dataFiltro === item.dataStr;
-                                        return (
-                                            <button
-                                                key={item.dataStr}
-                                                onClick={() => {
-                                                    aplicarData(item.dataStr);
-                                                    setCalendarioAberto(false);
-                                                }}
-                                                className={`w-full min-h-[44px] py-2 px-3 rounded-xl text-xs font-semibold transition-all duration-200 ease-out flex items-center justify-between cursor-pointer active:scale-[0.98] ${
-                                                    selecionado
-                                                        ? 'bg-[#F8A902] text-[#0B0C0E] font-bold shadow-xs'
-                                                        : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border border-[#2D3139]'
-                                                }`}
-                                            >
-                                                <span className="flex items-center gap-2">
-                                                    {item.ehHoje && (
-                                                        <span className={`w-1.5 h-1.5 rounded-full ${selecionado ? 'bg-[#0B0C0E]' : 'bg-[#F8A902]'}`} />
-                                                    )}
-                                                    <span>{item.rotulo}</span>
-                                                </span>
-                                                <span className={`text-[11px] font-mono ${selecionado ? 'text-[#0B0C0E]/80' : 'text-[#8A93A2]'}`}>
-                                                    {item.dataCurta}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-
-                                <p className="text-[10px] text-[#8A93A2] font-medium pt-0.5">
-                                    Retenção em nuvem de 5 dias para gravação e download.
-                                </p>
-                            </div>
-                        )}
-
-                        {/* DROPDOWN FLUTUANTE CLEAN DE HORÁRIO (SOBREPÕE SEM EXPANDIR O CARD) */}
-                        {menuHoraAberto && (
-                            <div className="absolute right-0 top-full mt-1.5 w-64 sm:w-72 p-3 bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.75)] border border-[#2D3139] space-y-2.5 z-50 animate-dropdown-enter">
-                                {/* Topo do Menu: Título e Botão Fechar */}
-                                <div className="flex items-center justify-between border-b border-[#2D3139] pb-2">
-                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
-                                        <IconClock className="w-3.5 h-3.5 text-[#8A93A2]" />
-                                        <span>Filtrar por Horário</span>
-                                    </div>
-                                    <button
-                                        onClick={() => setMenuHoraAberto(false)}
-                                        aria-label="Fechar seletor de horários"
-                                        className="w-10 h-10 rounded-lg hover:bg-[#22242A] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
-                                    >
-                                        ×
-                                    </button>
-                                </div>
-
-                                {/* Opção Rápida: Todos os horários */}
-                                <button
-                                    onClick={() => {
-                                        aplicarPeriodo('todos');
-                                        setMenuHoraAberto(false);
-                                    }}
-                                    className={`w-full min-h-[44px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out text-center flex items-center justify-center active:scale-[0.98] cursor-pointer ${
-                                        periodoFiltro === 'todos'
-                                            ? 'bg-[#F8A902] text-[#0B0C0E] font-bold'
-                                            : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border border-[#2D3139]'
-                                    }`}
-                                >
-                                    <span>Todos os horários do dia</span>
-                                </button>
-
-                                {/* Grade de 2 colunas com as faixas de 1 hora com scroll seguro anti-overflow */}
-                                <div className="grid grid-cols-2 gap-1 max-h-[220px] overflow-y-auto overscroll-contain pr-0.5 scrollbar-none">
-                                    {faixasHorario.map((faixa) => {
-                                        const selecionado = periodoFiltro === faixa.id;
-                                        return (
-                                            <button
-                                                key={faixa.id}
-                                                onClick={() => {
-                                                    aplicarPeriodo(faixa.id);
-                                                    setMenuHoraAberto(false);
-                                                }}
-                                                className={`min-h-[44px] py-2 px-2 rounded-lg text-[11px] font-semibold transition-all duration-200 ease-out flex items-center justify-center text-center cursor-pointer active:scale-[0.98] ${
-                                                    selecionado
-                                                        ? 'bg-[#F8A902]/15 text-[#FBBF24] border border-[#F8A902]/50 font-bold'
-                                                        : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border border-[#2D3139]'
-                                                }`}
-                                            >
-                                                {faixa.label}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        )}
                     </div>
-                </div>
+                </section>
 
                 {/* ============================================================ */}
                 {/* 3. FEED DE REPLAYS (GRID RESPONSIVO ATÉ 4 COLUNAS NO DESKTOP)*/}
@@ -984,6 +1174,17 @@ function ConteudoPortalArena({
                     totalReplays={totalReplays}
                     paginasVisiveis={paginasVisiveis}
                     mudarPagina={mudarPagina}
+                    quadraAtiva={quadraAtiva}
+                    quadraSelecionadaNome={quadraSelecionadaObj?.nome || null}
+                    dataFiltro={dataFiltro}
+                    hojeStr={hojeStr}
+                    ontemStr={ontemStr}
+                    dataFiltroLabel={formatarDataAmigavel(dataFiltro)}
+                    periodoFiltro={periodoFiltro}
+                    horarioSelecionadoLabel={horarioSelecionadoLabel}
+                    verTodasAsDatas={verTodasAsDatas}
+                    limparFiltrosEspecificos={limparFiltrosEspecificos}
+                    recarregarReplays={recarregarReplays}
                 />
 
                 <footer className="pt-8 text-center space-y-2.5">

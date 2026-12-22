@@ -5,31 +5,28 @@ const SKELETON_CARDS = Array.from({ length: 8 });
 
 export default function LoadingArena() {
   return (
-    <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans pb-16">
-      <header className="w-full border-b border-[#2D3139] bg-[#18191C]">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="h-9 w-24 rounded-xl bg-[#22242A] animate-pulse" />
-          <BrandLogo variant="wordmark" priority className="h-7 w-auto opacity-85 animate-brand-pulse" />
-          <div className="h-9 w-24 rounded-xl bg-[#22242A] animate-pulse" />
-        </div>
+    <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans p-4 pb-16 flex flex-col items-center">
+      <header className="w-full max-w-6xl grid grid-cols-3 items-center gap-2 py-2.5 border-b border-[#2D3139] mb-4">
+        <div className="justify-self-start h-10 w-20 rounded-xl bg-[#18191C] border border-[#2D3139] animate-pulse" />
+        <BrandLogo variant="wordmark" priority className="justify-self-center h-7 sm:h-8 w-auto opacity-85 animate-brand-pulse" />
+        <div className="justify-self-end h-10 w-10 sm:w-28 rounded-xl bg-[#18191C] border border-[#2D3139] animate-pulse" />
       </header>
 
-      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-6 space-y-6">
-        <div className="bg-[#18191C] border border-[#2D3139] rounded-3xl p-5 sm:p-6 shadow-xs space-y-5 animate-pulse">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#22242A] shrink-0" />
-            <div className="space-y-2 flex-1 max-w-xs">
-              <div className="h-5 w-3/4 rounded-lg bg-[#22242A]" />
+      <main className="w-full max-w-6xl space-y-5">
+        <div className="bg-[#18191C] border border-[#2D3139] rounded-2xl overflow-hidden animate-pulse">
+          <div className="h-40 sm:h-48 bg-[#22242A]/70" />
+          <div className="px-4 sm:px-6 pb-4 sm:pb-5 -mt-10 sm:-mt-12 flex items-end gap-3.5 sm:gap-4">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-[#22242A] ring-4 ring-[#18191C] border border-[#2D3139] shrink-0" />
+            <div className="space-y-2 flex-1 max-w-sm pb-1">
+              <div className="h-5 sm:h-6 w-3/4 rounded-lg bg-[#22242A]" />
               <div className="h-3.5 w-1/2 rounded-md bg-[#22242A]" />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#2D3139]">
-            <div className="h-10 w-44 rounded-xl bg-[#22242A]" />
-            <div className="h-10 w-24 rounded-xl bg-[#22242A]" />
-            <div className="h-10 w-28 rounded-xl bg-[#22242A]" />
-            <div className="h-10 w-24 rounded-xl bg-[#22242A]" />
-            <div className="h-10 w-28 rounded-xl bg-[#22242A]" />
+          <div className="border-t border-[#2D3139] bg-[#141518]/65 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-2.5">
+            <div className="h-10 w-40 rounded-xl bg-[#22242A]" />
+            <div className="h-10 w-36 rounded-xl bg-[#22242A]" />
+            <div className="h-10 w-36 rounded-xl bg-[#22242A]" />
           </div>
         </div>
 
