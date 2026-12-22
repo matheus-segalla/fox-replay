@@ -12,15 +12,7 @@ export default function LandingBackground() {
       aria-hidden="true"
     >
       {/* Grid geométrico ultrafino */}
-      <div
-        className="absolute inset-0 fox-editorial-grid opacity-50"
-        style={{
-          maskImage:
-            'radial-gradient(ellipse 85% 70% at 50% 25%, #000 55%, transparent 100%)',
-          WebkitMaskImage:
-            'radial-gradient(ellipse 85% 70% at 50% 25%, #000 55%, transparent 100%)',
-        }}
-      />
+      <div className="absolute inset-0 fox-editorial-grid" />
 
       {/* Gradientes radiais sutis em dourado (#F8A902) e âmbar (#D67403) */}
       <div

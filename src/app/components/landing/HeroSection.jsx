@@ -95,18 +95,23 @@ export default function HeroSection({
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-center">
         {/* LADO ESQUERDO — EDITORIAL + BUSCA UNIFICADA */}
-        <div className="lg:col-span-6 relative z-30 space-y-4 sm:space-y-5 text-left animate-fadeIn min-w-0">
+        <div className="lg:col-span-6 relative z-30 text-left animate-fadeIn min-w-0">
           {/* Headline Principal com clamp() */}
-          <h1 className="text-[clamp(1.85rem,7.2vw,3.5rem)] font-black tracking-tight uppercase leading-[0.95] text-[#ECF0F5] break-words">
+          <h1 className="text-[clamp(1.85rem,7.2vw,3.5rem)] font-black tracking-tight uppercase leading-[1.02] text-[#ECF0F5] break-words">
             <span className="block">SEUS LANCES</span>
             <span className="block mt-0.5 sm:mt-1">ALÉM DOS</span>
-            <span className="block mt-1 text-fox-gold">
-              LIMITES DA QUADRA.
+            <span className="block mt-1">
+              LIMITES <span className="text-fox-gold">DA QUADRA.</span>
             </span>
           </h1>
 
+          {/* Subtítulo */}
+          <p className="mt-4 mb-6 text-[#C4CCD8] text-[13px] sm:text-base max-w-lg leading-relaxed font-normal">
+            Aperte o botão físico na quadra, encontre sua arena e reviva seus melhores momentos em poucos segundos.
+          </p>
+
           {/* COMPONENTE DE BUSCA UNIFICADO */}
-          <div ref={buscaWrapperRef} className="relative z-40 pt-1 max-w-xl">
+          <div ref={buscaWrapperRef} className="relative z-40 max-w-xl">
             <form
               onSubmit={handleExecutarBusca}
               className="rounded-2xl bg-[#18191C] border border-[#2D3139] p-3 sm:p-3.5 shadow-[0_14px_34px_-16px_rgba(0,0,0,0.75)] space-y-2.5"
@@ -256,7 +261,7 @@ export default function HeroSection({
 
           {/* Atalho 1-toque: Última Arena Visitada */}
           {ultimaArena && (
-            <div className="max-w-xl">
+            <div className="mt-4 max-w-xl">
               <Link
                 href={`/arena/${ultimaArena.id}`}
                 className="card-fox-interactive bg-[#18191C] hover:border-[#F8A902] border border-[#2D3139] rounded-2xl p-3 flex items-center justify-between text-left group min-h-[52px]"
@@ -281,11 +286,6 @@ export default function HeroSection({
               </Link>
             </div>
           )}
-
-          {/* Descrição */}
-          <p className="text-[#9FA8B6] text-[13px] sm:text-base max-w-lg leading-relaxed font-normal">
-            Aperte o botão físico na quadra, encontre sua arena e reviva seus melhores momentos em poucos segundos.
-          </p>
         </div>
 
         {/* LADO DIREITO — FOTOGRAFIA BEACH TENNIS + MOCKUP REPLAY */}
@@ -294,6 +294,15 @@ export default function HeroSection({
           onMouseMove={handleMouseMove}
           onMouseLeave={handleMouseLeave}
         >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-8 rounded-full"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 50%, rgba(248, 169, 2, 0.06) 0%, transparent 70%)',
+            }}
+          />
+
           {/* Elementos circulares e linhas de quadra atrás da composição (desktop/tablet) */}
           <svg
             className="hidden sm:block absolute -inset-6 w-[calc(100%+3rem)] h-[calc(100%+3rem)] pointer-events-none opacity-65"
