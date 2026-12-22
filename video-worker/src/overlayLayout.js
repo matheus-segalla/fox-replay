@@ -1,4 +1,4 @@
-export const OVERLAY_LAYOUT_VERSION = '2026-brand-frame-v3';
+export const OVERLAY_LAYOUT_VERSION = '2026-brand-frame-v4';
 export const DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION = '2026-wordmark-v1';
 
 export const SPONSOR_SLOTS_PER_SIDE = 2;
@@ -163,10 +163,10 @@ export function computeOverlayGeometry(
 
   const topVignetteHeight = isLandscape ? Math.round(h * 0.16) : Math.round(h * 0.14);
   const foxTop = isLandscape ? Math.round(h * 0.032) : Math.round(h * 0.03);
-  const foxMaxHeight = isLandscape ? Math.round(h * 0.095) : Math.round(h * 0.072);
+  const foxMaxHeight = isLandscape ? Math.round(h * 0.0665) : Math.round(h * 0.0504);
   const foxMaxWidth = isLandscape
-    ? Math.min(Math.round(w * 0.17), Math.round(foxMaxHeight * FOX_WORDMARK_ASPECT_RATIO))
-    : Math.round(w * 0.25);
+    ? Math.min(Math.round(w * 0.119), Math.round(foxMaxHeight * FOX_WORDMARK_ASPECT_RATIO))
+    : Math.round(w * 0.175);
 
   const bottomBandTop = isLandscape ? Math.round(h * 0.76) : Math.round(h * 0.78);
   const bottomBandHeight = h - bottomBandTop;
