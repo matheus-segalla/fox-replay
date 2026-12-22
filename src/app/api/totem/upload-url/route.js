@@ -21,6 +21,8 @@ export async function POST(request) {
   try {
     const { dispositivo, errorResponse } = await autenticarTotem(request, {
       exigirArenaAtiva: true,
+      preAuthChave: 'totem_upload_ip',
+      preAuthLimite: 120,
     });
     if (errorResponse) return errorResponse;
 

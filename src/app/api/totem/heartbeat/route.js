@@ -119,7 +119,10 @@ function limitarDetalhesEvento(detalhes) {
  */
 export async function POST(request) {
   try {
-    const { dispositivo, errorResponse } = await autenticarTotem(request);
+    const { dispositivo, errorResponse } = await autenticarTotem(request, {
+      preAuthChave: 'totem_hb_ip',
+      preAuthLimite: 240,
+    });
     if (errorResponse) return errorResponse;
 
     const rl = await verificarRateLimit(request, {

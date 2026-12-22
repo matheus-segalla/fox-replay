@@ -14,6 +14,12 @@ const ALLOWED_FFMPEG_PRESETS = new Set([
   'fast',
 ]);
 
+function resolveMaxVideoDurationSeconds() {
+  const parsed = Number.parseInt(String(process.env.MAX_VIDEO_DURATION_SECONDS ?? '120'), 10);
+  if (!Number.isFinite(parsed)) return 120;
+  return Math.min(600, Math.max(10, parsed));
+}
+
 function resolveFfmpegPreset() {
   const raw = String(process.env.FFMPEG_PRESET || 'superfast').trim().toLowerCase();
   return ALLOWED_FFMPEG_PRESETS.has(raw) ? raw : 'superfast';
@@ -60,6 +66,19 @@ export async function processVideoWithFfmpeg({
   const inputMeta = await probeVideo(rawFilePath);
   if (!inputMeta.hasVideo) {
     throw new Error('Vídeo original não possui stream de vídeo.');
+  }
+
+  const maxDurationSec = resolveMaxVideoDurationSeconds();
+  if (!Number.isFinite(inputMeta.duration) || inputMeta.duration <= 0 || inputMeta.duration > maxDurationSec) {
+    throw new Error(`Vídeo original fora do limite permitido de duração (máx. ${maxDurationSec}s).`);
+  }
+
+  const maxDim = Math.max(inputMeta.width || 0, inputMeta.height || 0);
+  const minDim = Math.min(inputMeta.width || 0, inputMeta.height || 0);
+  if (minDim <= 0 || maxDim > 3840 || minDim > 2160) {
+    throw new Error(
+      `Resolução de entrada não suportada (${inputMeta.width}x${inputMeta.height}; máximo 4K).`
+    );
   }
 
   const preset = resolveFfmpegPreset();

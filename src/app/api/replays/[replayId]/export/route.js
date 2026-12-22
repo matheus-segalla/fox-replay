@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
-import { verificarRateLimit } from '@/lib/rateLimit';
+import { extrairIpCliente, verificarRateLimit } from '@/lib/rateLimit';
 import { extractR2Key, isR2Configured } from '@/lib/r2Storage';
 import {
   OVERLAY_LAYOUT_VERSION,
@@ -21,21 +21,51 @@ import { isValidUuid } from '@/lib/validators';
  * Solicita exportação personalizada sob demanda (idempotente por replay_id + branding_version_id + export_profile).
  */
 export async function POST(request, context) {
+  const { replayId } = await context.params;
+  if (!isValidUuid(replayId)) {
+    return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
+  }
+
   const rl = await verificarRateLimit(request, {
     chave: 'replay_export_post',
     limite: 20,
     janelaMs: 60_000,
+    failClosed: true,
   });
   if (!rl.permitido) {
     return NextResponse.json(
-      { error: 'Muitas solicitações de exportação. Aguarde um instante.' },
-      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+      {
+        error: rl.unavailable
+          ? 'Serviço de exportação temporariamente indisponível. Tente novamente em instantes.'
+          : 'Muitas solicitações de exportação. Aguarde um instante.',
+      },
+      {
+        status: rl.unavailable ? 503 : 429,
+        headers: { 'Retry-After': String(rl.retryAfterSegundos) },
+      }
     );
   }
 
-  const { replayId } = await context.params;
-  if (!isValidUuid(replayId)) {
-    return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
+  const ipCliente = extrairIpCliente(request);
+  const rlPair = await verificarRateLimit(request, {
+    chave: 'replay_export_pair',
+    identificador: `${ipCliente}:${replayId}`,
+    limite: 6,
+    janelaMs: 60_000,
+    failClosed: true,
+  });
+  if (!rlPair.permitido) {
+    return NextResponse.json(
+      {
+        error: rlPair.unavailable
+          ? 'Serviço de exportação temporariamente indisponível. Tente novamente em instantes.'
+          : 'Muitas solicitações para este replay. Aguarde um instante.',
+      },
+      {
+        status: rlPair.unavailable ? 503 : 429,
+        headers: { 'Retry-After': String(rlPair.retryAfterSegundos) },
+      }
+    );
   }
 
   try {
@@ -224,6 +254,31 @@ export async function POST(request, context) {
       );
     }
 
+    if (result.status === 'failed_cooldown' || result.status === 'failed_max_retries') {
+      return NextResponse.json(
+        {
+          error:
+            result.status === 'failed_max_retries'
+              ? 'Limite de novas tentativas atingido para este vídeo. Tente novamente mais tarde.'
+              : 'Aguarde alguns minutos antes de tentar exportar este vídeo novamente.',
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(result.retryAfterSegundos || 300) },
+        }
+      );
+    }
+
+    if (result.status === 'queue_full' || result.status === 'daily_limit_reached') {
+      return NextResponse.json(
+        { error: 'Fila de exportação temporariamente ocupada. Tente novamente em instantes.' },
+        {
+          status: 503,
+          headers: { 'Retry-After': String(result.retryAfterSegundos || 30) },
+        }
+      );
+    }
+
     if (result.reused) {
       return NextResponse.json(result);
     }
@@ -243,6 +298,11 @@ export async function POST(request, context) {
  * Consulta o estado atual da exportação personalizada.
  */
 export async function GET(request, context) {
+  const { replayId } = await context.params;
+  if (!isValidUuid(replayId)) {
+    return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
+  }
+
   const rl = await verificarRateLimit(request, {
     chave: 'replay_export_get',
     limite: 90,
@@ -253,11 +313,6 @@ export async function GET(request, context) {
       { error: 'Muitas consultas de exportação. Aguarde um instante.' },
       { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
     );
-  }
-
-  const { replayId } = await context.params;
-  if (!isValidUuid(replayId)) {
-    return NextResponse.json({ error: 'ID de replay inválido.' }, { status: 400 });
   }
 
   try {

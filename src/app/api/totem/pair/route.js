@@ -20,11 +20,19 @@ export async function POST(request) {
     chave: 'totem_pair_post',
     limite: 10,
     janelaMs: 60_000,
+    failClosed: true,
   });
   if (!rl.permitido) {
     return NextResponse.json(
-      { error: 'Muitas solicitações de pareamento. Aguarde um instante.' },
-      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+      {
+        error: rl.unavailable
+          ? 'Serviço de pareamento temporariamente indisponível. Tente novamente em instantes.'
+          : 'Muitas solicitações de pareamento. Aguarde um instante.',
+      },
+      {
+        status: rl.unavailable ? 503 : 429,
+        headers: { 'Retry-After': String(rl.retryAfterSegundos) },
+      }
     );
   }
 

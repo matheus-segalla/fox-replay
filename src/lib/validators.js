@@ -60,16 +60,25 @@ export function isOptimizableImageUrl(src) {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:') return false;
     const host = parsed.hostname.toLowerCase();
-    if (host.endsWith('.supabase.co') || host.endsWith('.r2.dev')) {
-      return true;
+
+    const supaEnv = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (supaEnv) {
+      try {
+        const supaHost = new URL(supaEnv).hostname.toLowerCase();
+        if (host === supaHost && parsed.pathname.startsWith('/storage/v1/object/public/')) {
+          return true;
+        }
+      } catch {}
     }
-    const r2Env = process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
+
+    const r2Env = process.env.NEXT_PUBLIC_R2_PUBLIC_URL || process.env.R2_PUBLIC_URL;
     if (r2Env) {
       try {
         const r2Host = new URL(r2Env).hostname.toLowerCase();
         if (host === r2Host) return true;
       } catch {}
     }
+
     return false;
   } catch {
     return false;

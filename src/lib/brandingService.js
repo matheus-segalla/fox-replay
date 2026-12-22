@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { isR2Configured, putR2ObjectBuffer } from './r2Storage';
+import { cacheAcquireLock, cacheReleaseLock } from './redisCache';
 
 import {
   OVERLAY_LAYOUT_VERSION,
@@ -496,49 +497,84 @@ export async function ensureArenaBrandingVersion(
     return existente;
   }
 
-  const { data: ultima } = await supabaseAdmin
-    .from('arena_branding_versions')
-    .select('version')
-    .eq('arena_id', arena.id)
-    .order('version', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const nextVersion = (ultima?.version || 0) + 1;
-  const overlayKey = `overlays/${arena.id}/v${nextVersion}_${configHash.slice(0, 12)}.png`;
-
-  if (isR2Configured()) {
-    const pngBuffer = await generateOverlayPng1080x1920(config);
-    await putR2ObjectBuffer(overlayKey, pngBuffer, 'image/png');
-  }
-
-  const { data: inserida, error: errIns } = await supabaseAdmin
-    .from('arena_branding_versions')
-    .insert([
-      {
-        arena_id: arena.id,
-        version: nextVersion,
-        config_hash: configHash,
-        config,
-        overlay_key: overlayKey,
-      },
-    ])
-    .select('id, arena_id, version, config_hash, config, overlay_key, created_at')
-    .single();
-
-  if (errIns) {
-    // Concorrência: outra requisição inseriu o mesmo config_hash simultaneamente
-    if (errIns.code === '23505') {
-      const { data: concorrente } = await supabaseAdmin
+  const lockKey = `lock:branding:${arena.id}:${configHash.slice(0, 16)}`;
+  const lock = await cacheAcquireLock(lockKey, 20);
+  if (lock.ok && !lock.acquired) {
+    for (const waitMs of [400, 800, 1200, 1600]) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      const { data: criadoPorOutro } = await supabaseAdmin
         .from('arena_branding_versions')
         .select('id, arena_id, version, config_hash, config, overlay_key, created_at')
         .eq('arena_id', arena.id)
         .eq('config_hash', configHash)
         .maybeSingle();
-      return concorrente || null;
+      if (criadoPorOutro) {
+        return criadoPorOutro;
+      }
     }
-    throw errIns;
   }
 
-  return inserida;
+  try {
+    // Recheca após adquirir o lock (ou expirar espera) para evitar Sharp duplicado
+    const { data: existenteAposLock } = await supabaseAdmin
+      .from('arena_branding_versions')
+      .select('id, arena_id, version, config_hash, config, overlay_key, created_at')
+      .eq('arena_id', arena.id)
+      .eq('config_hash', configHash)
+      .maybeSingle();
+
+    if (existenteAposLock) {
+      return existenteAposLock;
+    }
+
+    const { data: ultima } = await supabaseAdmin
+      .from('arena_branding_versions')
+      .select('version')
+      .eq('arena_id', arena.id)
+      .order('version', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const nextVersion = (ultima?.version || 0) + 1;
+    const overlayKey = `overlays/${arena.id}/v${nextVersion}_${configHash.slice(0, 12)}.png`;
+
+    if (isR2Configured()) {
+      const pngBuffer = await generateOverlayPng1080x1920(config);
+      await putR2ObjectBuffer(overlayKey, pngBuffer, 'image/png');
+    }
+
+    const { data: inserida, error: errIns } = await supabaseAdmin
+      .from('arena_branding_versions')
+      .insert([
+        {
+          arena_id: arena.id,
+          version: nextVersion,
+          config_hash: configHash,
+          config,
+          overlay_key: overlayKey,
+        },
+      ])
+      .select('id, arena_id, version, config_hash, config, overlay_key, created_at')
+      .single();
+
+    if (errIns) {
+      // Concorrência: outra requisição inseriu o mesmo config_hash simultaneamente
+      if (errIns.code === '23505') {
+        const { data: concorrente } = await supabaseAdmin
+          .from('arena_branding_versions')
+          .select('id, arena_id, version, config_hash, config, overlay_key, created_at')
+          .eq('arena_id', arena.id)
+          .eq('config_hash', configHash)
+          .maybeSingle();
+        return concorrente || null;
+      }
+      throw errIns;
+    }
+
+    return inserida;
+  } finally {
+    if (lock.acquired) {
+      await cacheReleaseLock(lockKey, lock.token);
+    }
+  }
 }

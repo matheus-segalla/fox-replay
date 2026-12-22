@@ -21,8 +21,22 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 }
 
 const workerId = `${os.hostname()}-${crypto.randomBytes(4).toString('hex')}`;
+const SUPABASE_FETCH_TIMEOUT_MS = 30_000;
+const SUPABASE_STORAGE_TIMEOUT_MS = 120_000;
+
+function fetchComTimeout(input, init = {}) {
+  const url = typeof input === 'string' ? input : input?.url || '';
+  const timeoutMs = url.includes('/storage/v1/object/')
+    ? SUPABASE_STORAGE_TIMEOUT_MS
+    : SUPABASE_FETCH_TIMEOUT_MS;
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+  return fetch(input, { ...init, signal });
+}
+
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
+  global: { fetch: fetchComTimeout },
 });
 
 let shuttingDown = false;
@@ -82,6 +96,14 @@ function sleep(ms) {
 
 async function workerSlot(slotIndex) {
   const slotWorkerId = `${workerId}#${slotIndex}`;
+  const idleDelays = [
+    POLL_INTERVAL_MS,
+    Math.max(POLL_INTERVAL_MS, 1000),
+    Math.max(POLL_INTERVAL_MS, 2000),
+    Math.max(POLL_INTERVAL_MS, 5000),
+  ];
+  let idleStep = 0;
+
   if (WORKER_CONCURRENCY > 1 && slotIndex > 1) {
     const staggerMs = Math.floor(((slotIndex - 1) * POLL_INTERVAL_MS) / WORKER_CONCURRENCY);
     if (staggerMs > 0) {
@@ -97,16 +119,19 @@ async function workerSlot(slotIndex) {
 
       if (error) {
         log('error', 'Erro ao consultar fila claim_next_video_job', { err: error.message });
-        await sleep(POLL_INTERVAL_MS * 2);
+        await sleep(idleDelays[idleStep]);
+        idleStep = Math.min(idleStep + 1, idleDelays.length - 1);
         continue;
       }
 
       const job = Array.isArray(jobs) ? jobs[0] : jobs;
       if (!job) {
-        await sleep(POLL_INTERVAL_MS);
+        await sleep(idleDelays[idleStep]);
+        idleStep = Math.min(idleStep + 1, idleDelays.length - 1);
         continue;
       }
 
+      idleStep = 0;
       activeJobs += 1;
       try {
         await processSingleJob({
@@ -122,7 +147,8 @@ async function workerSlot(slotIndex) {
       }
     } catch (err) {
       log('error', 'Erro inesperado no loop do slot', { slotIndex, err: err?.message || String(err) });
-      await sleep(POLL_INTERVAL_MS * 2);
+      await sleep(idleDelays[idleStep]);
+      idleStep = Math.min(idleStep + 1, idleDelays.length - 1);
     }
   }
 }

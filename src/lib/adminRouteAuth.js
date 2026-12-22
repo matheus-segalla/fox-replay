@@ -2,26 +2,60 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from './supabaseAdmin';
 import { createSupabaseServerClient } from './supabase/server';
 import { isSuperAdmin } from './auth';
+import {
+  registrarFalhaAuthIp,
+  verificarBloqueioFalhasAuthIp,
+  verificarRateLimit,
+} from './rateLimit';
+
+function temCookieSessaoSupabase(request) {
+  const cookiesList = request?.cookies?.getAll?.();
+  if (Array.isArray(cookiesList) && cookiesList.length > 0) {
+    return cookiesList.some((c) => typeof c?.name === 'string' && c.name.includes('-auth-token'));
+  }
+  const cookieHeader = request?.headers?.get?.('cookie') || '';
+  return cookieHeader.includes('-auth-token');
+}
 
 /**
  * Valida a sessão do usuário autenticado via cookies SSR (`getUser()`)
  * com fallback para `Authorization: Bearer <access_token>`.
+ * Aplica rejeição rápida em memória para cabeçalhos malformados, pré-rate-limit por IP
+ * e bloqueio por falhas repetidas antes de consultar o Supabase Auth.
  */
 export async function autenticarUsuarioApi(request) {
-  try {
-    const supabaseServer = await createSupabaseServerClient();
-    const { data, error } = await supabaseServer.auth.getUser();
-    if (!error && data?.user) {
-      return { user: data.user, errorResponse: null };
+  const authHeader = request.headers.get('authorization') || '';
+  let bearerToken = '';
+
+  if (authHeader) {
+    if (!authHeader.startsWith('Bearer ')) {
+      return {
+        user: null,
+        supabaseServer: null,
+        errorResponse: NextResponse.json(
+          { error: 'Cabeçalho Authorization inválido.' },
+          { status: 401 }
+        ),
+      };
     }
-  } catch {
-    // Segue para fallback por Bearer token quando aplicável
+    bearerToken = authHeader.slice(7).trim();
+    if (bearerToken.length < 20 || bearerToken.length > 4096 || /\s/.test(bearerToken)) {
+      return {
+        user: null,
+        supabaseServer: null,
+        errorResponse: NextResponse.json(
+          { error: 'Token de sessão inválido.' },
+          { status: 401 }
+        ),
+      };
+    }
   }
 
-  const authHeader = request.headers.get('authorization') || '';
-  if (!authHeader.startsWith('Bearer ')) {
+  const temCookie = temCookieSessaoSupabase(request);
+  if (!bearerToken && !temCookie) {
     return {
       user: null,
+      supabaseServer: null,
       errorResponse: NextResponse.json(
         { error: 'Sessão ausente. Faça login novamente.' },
         { status: 401 }
@@ -29,23 +63,76 @@ export async function autenticarUsuarioApi(request) {
     };
   }
 
-  const token = authHeader.slice(7).trim();
-  if (!token) {
+  const bloqueioFalhas = await verificarBloqueioFalhasAuthIp(request, {
+    escopo: 'api_auth',
+    limite: 30,
+    janelaSegundos: 300,
+  });
+  if (bloqueioFalhas.bloqueado) {
     return {
       user: null,
+      supabaseServer: null,
       errorResponse: NextResponse.json(
-        { error: 'Token de sessão inválido.' },
+        { error: 'Muitas tentativas de autenticação inválidas. Aguarde alguns minutos.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(bloqueioFalhas.retryAfterSegundos) },
+        }
+      ),
+    };
+  }
+
+  const rlPre = await verificarRateLimit(request, {
+    chave: 'api_auth_pre_ip',
+    limite: 180,
+    janelaMs: 60_000,
+  });
+  if (!rlPre.permitido) {
+    return {
+      user: null,
+      supabaseServer: null,
+      errorResponse: NextResponse.json(
+        { error: 'Muitas requisições deste endereço. Aguarde um instante.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rlPre.retryAfterSegundos) },
+        }
+      ),
+    };
+  }
+
+  if (temCookie) {
+    try {
+      const supabaseServer = await createSupabaseServerClient();
+      const { data, error } = await supabaseServer.auth.getUser();
+      if (!error && data?.user) {
+        return { user: data.user, supabaseServer, errorResponse: null };
+      }
+    } catch {
+      // Segue para fallback por Bearer token quando aplicável
+    }
+  }
+
+  if (!bearerToken) {
+    await registrarFalhaAuthIp(request, { escopo: 'api_auth', janelaSegundos: 300 });
+    return {
+      user: null,
+      supabaseServer: null,
+      errorResponse: NextResponse.json(
+        { error: 'Sessão ausente ou expirada. Faça login novamente.' },
         { status: 401 }
       ),
     };
   }
 
   const supabaseAdmin = getSupabaseAdmin();
-  const { data, error } = await supabaseAdmin.auth.getUser(token);
+  const { data, error } = await supabaseAdmin.auth.getUser(bearerToken);
 
   if (error || !data?.user) {
+    await registrarFalhaAuthIp(request, { escopo: 'api_auth', janelaSegundos: 300 });
     return {
       user: null,
+      supabaseServer: null,
       errorResponse: NextResponse.json(
         { error: 'Sessão expirada ou inválida.' },
         { status: 401 }
@@ -53,19 +140,20 @@ export async function autenticarUsuarioApi(request) {
     };
   }
 
-  return { user: data.user, errorResponse: null };
+  return { user: data.user, supabaseServer: null, errorResponse: null };
 }
 
 /**
  * Exige que o chamador seja um Super Admin autenticado (app_metadata.role === 'super_admin').
  */
 export async function exigirSuperAdminApi(request) {
-  const { user, errorResponse } = await autenticarUsuarioApi(request);
-  if (errorResponse) return { user: null, errorResponse };
+  const { user, supabaseServer, errorResponse } = await autenticarUsuarioApi(request);
+  if (errorResponse) return { user: null, supabaseServer: null, errorResponse };
 
   if (!isSuperAdmin(user)) {
     return {
       user: null,
+      supabaseServer: null,
       errorResponse: NextResponse.json(
         { error: 'Acesso restrito a Administradores Fox Replay.' },
         { status: 403, headers: { 'Cache-Control': 'no-store, private' } }
@@ -73,7 +161,7 @@ export async function exigirSuperAdminApi(request) {
     };
   }
 
-  return { user, errorResponse: null };
+  return { user, supabaseServer, errorResponse: null };
 }
 
 /**

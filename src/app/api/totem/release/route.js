@@ -12,7 +12,10 @@ export const runtime = 'nodejs';
  */
 export async function GET(request) {
   try {
-    const { dispositivo, errorResponse } = await autenticarTotem(request);
+    const { dispositivo, errorResponse } = await autenticarTotem(request, {
+      preAuthChave: 'totem_release_ip',
+      preAuthLimite: 60,
+    });
     if (errorResponse) return errorResponse;
 
     const rl = await verificarRateLimit(request, {

@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from './supabaseAdmin';
+import {
+  registrarFalhaAuthIp,
+  verificarBloqueioFalhasAuthIp,
+  verificarRateLimit,
+} from './rateLimit';
 
 /**
  * Gera hash SHA-256 hexadecimal do token de dispositivo.
@@ -33,7 +38,14 @@ export function compararSeguro(valorA, valorB) {
  * `Authorization: Bearer <token_autenticacao>`, validando por hash SHA-256
  * (com fallback transitório para tokens legados em texto claro).
  */
-export async function autenticarTotem(request, { exigirArenaAtiva = false } = {}) {
+export async function autenticarTotem(
+  request,
+  {
+    exigirArenaAtiva = false,
+    preAuthChave = 'totem_preauth_ip',
+    preAuthLimite = 120,
+  } = {}
+) {
   const authHeader = request.headers.get('authorization') || '';
   if (!authHeader.startsWith('Bearer ')) {
     return {
@@ -46,12 +58,48 @@ export async function autenticarTotem(request, { exigirArenaAtiva = false } = {}
   }
 
   const token = authHeader.slice(7).trim();
-  if (token.length < 16) {
+  if (token.length < 16 || token.length > 256 || /\s/.test(token)) {
     return {
       dispositivo: null,
       errorResponse: NextResponse.json(
         { error: 'Token de autenticação inválido.' },
         { status: 401 }
+      ),
+    };
+  }
+
+  const bloqueioFalhas = await verificarBloqueioFalhasAuthIp(request, {
+    escopo: 'totem',
+    limite: 30,
+    janelaSegundos: 300,
+  });
+  if (bloqueioFalhas.bloqueado) {
+    return {
+      dispositivo: null,
+      errorResponse: NextResponse.json(
+        { error: 'Muitas tentativas de autenticação inválidas. Aguarde alguns minutos.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(bloqueioFalhas.retryAfterSegundos) },
+        }
+      ),
+    };
+  }
+
+  const rlPre = await verificarRateLimit(request, {
+    chave: preAuthChave,
+    limite: preAuthLimite,
+    janelaMs: 60_000,
+  });
+  if (!rlPre.permitido) {
+    return {
+      dispositivo: null,
+      errorResponse: NextResponse.json(
+        { error: 'Muitas requisições deste endereço. Aguarde um instante.' },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rlPre.retryAfterSegundos) },
+        }
       ),
     };
   }
@@ -109,6 +157,7 @@ export async function autenticarTotem(request, { exigirArenaAtiva = false } = {}
   }
 
   if (error || !dispositivo) {
+    await registrarFalhaAuthIp(request, { escopo: 'totem', janelaSegundos: 300 });
     return {
       dispositivo: null,
       errorResponse: NextResponse.json(

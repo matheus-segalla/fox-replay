@@ -26,7 +26,7 @@ export async function POST(request) {
   const originError = validarOrigemMutacaoAdmin(request);
   if (originError) return originError;
 
-  const { user, errorResponse } = await exigirSuperAdminApi(request);
+  const { user, supabaseServer: sbAutenticado, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
 
   const rl = await verificarRateLimit(request, {
@@ -75,7 +75,7 @@ export async function POST(request) {
       );
     }
 
-    const supabaseServer = await createSupabaseServerClient();
+    const supabaseServer = sbAutenticado || (await createSupabaseServerClient());
     const { data, error } = await supabaseServer.rpc('vincular_totem_por_codigo', {
       p_codigo: codigo,
       p_quadra_id: quadraId,

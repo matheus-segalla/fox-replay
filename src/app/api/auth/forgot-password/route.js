@@ -16,12 +16,20 @@ export async function POST(request) {
     chave: 'auth_forgot_password',
     limite: 5,
     janelaMs: 15 * 60_000,
+    failClosed: true,
   });
 
   if (!rl.permitido) {
     return NextResponse.json(
-      { error: 'Muitas solicitações. Aguarde alguns minutos e tente novamente.' },
-      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+      {
+        error: rl.unavailable
+          ? 'Serviço de recuperação temporariamente indisponível. Tente novamente em instantes.'
+          : 'Muitas solicitações. Aguarde alguns minutos e tente novamente.',
+      },
+      {
+        status: rl.unavailable ? 503 : 429,
+        headers: { 'Retry-After': String(rl.retryAfterSegundos) },
+      }
     );
   }
 

@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 /**
  * Cache distribuído via Upstash Redis REST com fail-open estrito.
  * Qualquer ausência de credenciais, erro de rede ou timeout retorna `null`/`false`
@@ -5,6 +7,19 @@
  */
 
 const REDIS_TIMEOUT_MS = 1500;
+const INCR_WITH_TTL_LUA = `
+local v = redis.call('INCR', KEYS[1])
+if v == 1 then
+  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+return v
+`;
+const RELEASE_LOCK_LUA = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`;
 
 function getUpstashConfig() {
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim()?.replace(/\/$/, '');
@@ -111,4 +126,64 @@ export async function invalidarCacheArena(arenaId) {
     keys.push(`cache:arena:${arenaId}:meta`);
   }
   return cacheDel(...keys);
+}
+
+/**
+ * Lê uma string bruta do Redis (útil para contadores numéricos).
+ * @param {string} key
+ * @returns {Promise<{ ok: boolean, value: string | null }>}
+ */
+export async function cacheGetString(key) {
+  if (!key || typeof key !== 'string') return { ok: false, value: null };
+  const { ok, result } = await execUpstashCommand(['GET', key]);
+  if (!ok) return { ok: false, value: null };
+  return { ok: true, value: result === null || result === undefined ? null : String(result) };
+}
+
+/**
+ * Incrementa um contador atômico no Redis aplicando TTL apenas na criação (`INCR` == 1).
+ * @param {string} key
+ * @param {number} ttlSeconds
+ * @returns {Promise<{ ok: boolean, value: number | null }>}
+ */
+export async function cacheIncrWithTtl(key, ttlSeconds) {
+  if (!key || typeof key !== 'string') return { ok: false, value: null };
+  const ttl = Math.max(1, Math.floor(Number(ttlSeconds) || 60));
+  const { ok, result } = await execUpstashCommand([
+    'EVAL',
+    INCR_WITH_TTL_LUA,
+    '1',
+    key,
+    String(ttl),
+  ]);
+  if (!ok) return { ok: false, value: null };
+  const parsed = Number(result);
+  return Number.isFinite(parsed) ? { ok: true, value: parsed } : { ok: false, value: null };
+}
+
+/**
+ * Tenta adquirir um lock distribuído curto (`SET key token NX EX ttl`).
+ * @param {string} key
+ * @param {number} ttlSeconds
+ * @returns {Promise<{ ok: boolean, acquired: boolean, token: string | null }>}
+ */
+export async function cacheAcquireLock(key, ttlSeconds = 20) {
+  if (!key || typeof key !== 'string') return { ok: false, acquired: false, token: null };
+  const ttl = Math.max(1, Math.floor(Number(ttlSeconds) || 20));
+  const token = crypto.randomUUID();
+  const { ok, result } = await execUpstashCommand(['SET', key, token, 'NX', 'EX', String(ttl)]);
+  if (!ok) return { ok: false, acquired: false, token: null };
+  return { ok: true, acquired: result === 'OK', token: result === 'OK' ? token : null };
+}
+
+/**
+ * Libera um lock distribuído somente se o token ainda pertencer ao chamador.
+ * @param {string} key
+ * @param {string | null} token
+ * @returns {Promise<boolean>}
+ */
+export async function cacheReleaseLock(key, token) {
+  if (!key || !token) return false;
+  const { ok } = await execUpstashCommand(['EVAL', RELEASE_LOCK_LUA, '1', key, token]);
+  return ok;
 }

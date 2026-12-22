@@ -1,4 +1,5 @@
 import { headR2Object, isR2Configured } from '@/lib/r2Storage';
+import { cacheGetString, cacheIncrWithTtl } from '@/lib/redisCache';
 import { MIN_VIDEO_BYTES } from '@/lib/uploadLimits';
 
 export const DEFAULT_EXPORT_PROFILE = 'reels_1080x1920';
@@ -13,6 +14,28 @@ const READY_R2_VERIFY_TTL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_AUTO_PRERENDER_MAX_PENDING = 20;
 const MIN_AUTO_PRERENDER_MAX_PENDING = 1;
 const MAX_AUTO_PRERENDER_MAX_PENDING = 200;
+
+function parseEnvIntClamped(raw, fallback, min, max) {
+  const parsed = Number.parseInt(raw ?? '', 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+export function getManualExportMaxPending() {
+  return parseEnvIntClamped(process.env.EXPORT_MANUAL_MAX_PENDING, 40, 5, 500);
+}
+
+export function getDailyExportGlobalLimit() {
+  return parseEnvIntClamped(process.env.EXPORT_DAILY_GLOBAL_LIMIT, 1500, 50, 50000);
+}
+
+export function getFailedExportCooldownMs() {
+  return parseEnvIntClamped(process.env.EXPORT_FAILED_COOLDOWN_SECONDS, 300, 60, 3600) * 1000;
+}
+
+export function getFailedExportMaxResets() {
+  return parseEnvIntClamped(process.env.EXPORT_FAILED_MAX_RESETS, 3, 1, 20);
+}
 
 export function isAutoPrerenderEnabled() {
   return process.env.ENABLE_AUTO_PRERENDER !== 'false';
@@ -215,6 +238,53 @@ export async function enqueueReplayExport({
         reused: true,
       };
     }
+
+    if (existente.status === 'failed' && triggerSource === 'manual') {
+      const updatedMs = existente.updated_at ? Date.parse(existente.updated_at) : Number.NaN;
+      const cooldownMs = getFailedExportCooldownMs();
+      if (Number.isFinite(updatedMs)) {
+        const elapsedMs = Date.now() - updatedMs;
+        if (elapsedMs < cooldownMs) {
+          return {
+            exportId: existente.id,
+            status: 'failed_cooldown',
+            reused: true,
+            retryAfterSegundos: Math.max(1, Math.ceil((cooldownMs - elapsedMs) / 1000)),
+          };
+        }
+      }
+
+      const maxResets = getFailedExportMaxResets();
+      const failResetsRead = await cacheGetString(`exp:fail_resets:${existente.id}`);
+      const failResetsCount = failResetsRead.ok
+        ? Number.parseInt(failResetsRead.value || '0', 10) || 0
+        : 0;
+      if (failResetsRead.ok && failResetsCount >= maxResets) {
+        return {
+          exportId: existente.id,
+          status: 'failed_max_retries',
+          reused: true,
+          retryAfterSegundos: 3600,
+        };
+      }
+    }
+  }
+
+  // Backpressure global antes de tocar R2 ou consumir cota diária
+  if (triggerSource === 'manual') {
+    const maxPending = getManualExportMaxPending();
+    const { count: pendingCount, error: errQueueCount } = await supabaseAdmin
+      .from('video_jobs')
+      .select('id', { count: 'exact', head: true })
+      .in('status', ['pending', 'processing']);
+
+    if (!errQueueCount && typeof pendingCount === 'number' && pendingCount >= maxPending) {
+      return {
+        status: 'queue_full',
+        reused: false,
+        retryAfterSegundos: 30,
+      };
+    }
   }
 
   // Só valida o objeto raw no R2 quando realmente for necessário criar ou reenfileirar um job
@@ -225,6 +295,23 @@ export async function enqueueReplayExport({
         status: 'raw_missing',
         reused: false,
       };
+    }
+  }
+
+  // Contabiliza cota diária e reset de falha apenas após confirmar fila disponível e raw existente
+  if (triggerSource === 'manual') {
+    const diaUtc = new Date().toISOString().slice(0, 10);
+    const dailyCount = await cacheIncrWithTtl(`exp:daily:${diaUtc}`, 90_000);
+    if (dailyCount.ok && dailyCount.value > getDailyExportGlobalLimit()) {
+      return {
+        status: 'daily_limit_reached',
+        reused: false,
+        retryAfterSegundos: 300,
+      };
+    }
+
+    if (existente?.status === 'failed') {
+      await cacheIncrWithTtl(`exp:fail_resets:${existente.id}`, 86_400);
     }
   }
 

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { cacheGetString, cacheIncrWithTtl } from './redisCache';
 
 /**
  * Rate Limiter em janela deslizante com suporte distribuído via Upstash Redis REST
@@ -6,8 +7,18 @@ import crypto from 'node:crypto';
  */
 
 const buckets = new Map();
+const authFailBuckets = new Map();
 const MAX_BUCKETS = 5000;
+const WARN_THROTTLE_MS = 60_000;
 let ultimoExpurgo = Date.now();
+let ultimoWarnUpstashMs = 0;
+
+function warnUpstashThrottled(msg, detail) {
+  const agora = Date.now();
+  if (agora - ultimoWarnUpstashMs < WARN_THROTTLE_MS) return;
+  ultimoWarnUpstashMs = agora;
+  console.warn(msg, detail);
+}
 
 const SLIDING_WINDOW_LUA = `
 local key = KEYS[1]
@@ -128,6 +139,7 @@ function verificarRateLimitMemoria(bucketKey, limite, janelaMs, agora) {
       permitido: false,
       restante: 0,
       retryAfterSegundos: Math.ceil(retryAfterMs / 1000),
+      unavailable: false,
     };
   }
 
@@ -142,6 +154,7 @@ function verificarRateLimitMemoria(bucketKey, limite, janelaMs, agora) {
     permitido: true,
     restante: Math.max(0, limite - recentes.length),
     retryAfterSegundos: 0,
+    unavailable: false,
   };
 }
 
@@ -172,14 +185,14 @@ async function verificarRateLimitUpstash(bucketKey, limite, janelaMs, agora) {
     });
 
     if (!res.ok) {
-      console.warn('[AUD-05] Upstash REST retornou status inesperado:', res.status);
+      warnUpstashThrottled('[AUD-05] Upstash REST retornou status inesperado:', res.status);
       return null;
     }
 
     const data = await res.json();
     const resultado = Array.isArray(data?.result) ? data.result : null;
     if (!resultado || resultado.length < 3) {
-      console.warn('[AUD-05] Resposta inválida do Upstash REST:', data?.error || data);
+      warnUpstashThrottled('[AUD-05] Resposta inválida do Upstash REST:', data?.error || data);
       return null;
     }
 
@@ -191,9 +204,13 @@ async function verificarRateLimitUpstash(bucketKey, limite, janelaMs, agora) {
       permitido,
       restante,
       retryAfterSegundos: permitido ? 0 : Math.ceil(Math.max(1000, retryAfterMs) / 1000),
+      unavailable: false,
     };
   } catch (err) {
-    console.warn('[AUD-05] Falha ao consultar Upstash Redis (usando fallback em memória):', err?.message || err);
+    warnUpstashThrottled(
+      '[AUD-05] Falha ao consultar Upstash Redis (usando fallback em memória):',
+      err?.message || err
+    );
     return null;
   }
 }
@@ -201,12 +218,12 @@ async function verificarRateLimitUpstash(bucketKey, limite, janelaMs, agora) {
 /**
  * Verifica se o cliente (por IP ou por `identificador` explícito) excedeu o limite na janela configurada.
  * @param {Request} request
- * @param {{ chave: string, limite?: number, janelaMs?: number, identificador?: string | null }} opts
- * @returns {Promise<{ permitido: boolean, restante: number, retryAfterSegundos: number }>}
+ * @param {{ chave: string, limite?: number, janelaMs?: number, identificador?: string | null, failClosed?: boolean }} opts
+ * @returns {Promise<{ permitido: boolean, restante: number, retryAfterSegundos: number, unavailable: boolean }>}
  */
 export async function verificarRateLimit(
   request,
-  { chave, limite = 10, janelaMs = 60_000, identificador = null }
+  { chave, limite = 10, janelaMs = 60_000, identificador = null, failClosed = false }
 ) {
   const agora = Date.now();
   const idClean =
@@ -223,5 +240,103 @@ export async function verificarRateLimit(
     return resultadoUpstash;
   }
 
+  if (failClosed && process.env.NODE_ENV === 'production') {
+    return {
+      permitido: false,
+      restante: 0,
+      retryAfterSegundos: 30,
+      unavailable: true,
+    };
+  }
+
   return verificarRateLimitMemoria(bucketKey, limite, janelaMs, agora);
+}
+
+function limparAuthFailBucketsExpirados(agora) {
+  for (const [k, entry] of authFailBuckets.entries()) {
+    if (!entry || entry.expiraEm <= agora) {
+      authFailBuckets.delete(k);
+    }
+  }
+  if (authFailBuckets.size > MAX_BUCKETS) {
+    const excesso = authFailBuckets.size - MAX_BUCKETS;
+    let removidos = 0;
+    for (const k of authFailBuckets.keys()) {
+      authFailBuckets.delete(k);
+      removidos += 1;
+      if (removidos >= excesso) break;
+    }
+  }
+}
+
+/**
+ * Verifica se um IP atingiu o limite de falhas de autenticação recentes.
+ * Indexado estritamente por IP (nunca por token inválido) para evitar flood de chaves no Redis.
+ * @param {Request} request
+ * @param {{ escopo?: string, limite?: number, janelaSegundos?: number }} opts
+ * @returns {Promise<{ bloqueado: boolean, retryAfterSegundos: number }>}
+ */
+export async function verificarBloqueioFalhasAuthIp(
+  request,
+  { escopo = 'auth', limite = 30, janelaSegundos = 300 } = {}
+) {
+  const ip = extrairIpCliente(request);
+  const key = `rl:authfail:${escopo}:ip:${ip}`;
+
+  const redisRes = await cacheGetString(key);
+  if (redisRes.ok) {
+    const count = Number.parseInt(redisRes.value || '0', 10) || 0;
+    return {
+      bloqueado: count >= limite,
+      retryAfterSegundos: count >= limite ? janelaSegundos : 0,
+    };
+  }
+
+  const agora = Date.now();
+  const entry = authFailBuckets.get(key);
+  if (!entry || entry.expiraEm <= agora) {
+    authFailBuckets.delete(key);
+    return { bloqueado: false, retryAfterSegundos: 0 };
+  }
+
+  if (entry.count >= limite) {
+    return {
+      bloqueado: true,
+      retryAfterSegundos: Math.max(1, Math.ceil((entry.expiraEm - agora) / 1000)),
+    };
+  }
+
+  return { bloqueado: false, retryAfterSegundos: 0 };
+}
+
+/**
+ * Registra uma falha de autenticação (401) para o IP chamador com TTL fixo.
+ * @param {Request} request
+ * @param {{ escopo?: string, janelaSegundos?: number }} opts
+ */
+export async function registrarFalhaAuthIp(
+  request,
+  { escopo = 'auth', janelaSegundos = 300 } = {}
+) {
+  const ip = extrairIpCliente(request);
+  const key = `rl:authfail:${escopo}:ip:${ip}`;
+
+  const redisRes = await cacheIncrWithTtl(key, janelaSegundos);
+  if (redisRes.ok) return;
+
+  const agora = Date.now();
+  if (authFailBuckets.size > MAX_BUCKETS) {
+    limparAuthFailBucketsExpirados(agora);
+  }
+
+  const atual = authFailBuckets.get(key);
+  if (!atual || atual.expiraEm <= agora) {
+    authFailBuckets.set(key, {
+      count: 1,
+      expiraEm: agora + janelaSegundos * 1000,
+    });
+    return;
+  }
+
+  atual.count += 1;
 }

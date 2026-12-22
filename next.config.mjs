@@ -1,21 +1,32 @@
 /** @type {import('next').NextConfig} */
 const isProd = process.env.NODE_ENV === 'production';
 
-let r2CustomOrigin = null;
-let r2CustomHostname = null;
-if (process.env.R2_PUBLIC_URL) {
+function parseHttpsOrigin(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
   try {
-    const parsedR2 = new URL(process.env.R2_PUBLIC_URL.trim());
-    if (parsedR2.protocol === 'https:' && !parsedR2.hostname.endsWith('.r2.dev')) {
-      r2CustomOrigin = parsedR2.origin;
-      r2CustomHostname = parsedR2.hostname;
-    }
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return {
+      origin: parsed.origin,
+      hostname: parsed.hostname.toLowerCase(),
+      wssOrigin: parsed.origin.replace(/^https?:/, 'wss:'),
+    };
   } catch {
-    // Ignora R2_PUBLIC_URL malformada na leitura estática de config
+    return null;
   }
 }
 
-const extraOrigin = r2CustomOrigin ? ` ${r2CustomOrigin}` : '';
+const supabaseInfo = parseHttpsOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const r2RawUrl = process.env.R2_PUBLIC_URL || process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
+const r2Info = parseHttpsOrigin(r2RawUrl);
+const r2AccountId = process.env.R2_ACCOUNT_ID?.trim();
+const r2S3Origin = r2AccountId
+  ? `https://${r2AccountId}.r2.cloudflarestorage.com`
+  : 'https://*.r2.cloudflarestorage.com';
+
+const supaHttpSrc = supabaseInfo ? supabaseInfo.origin : 'https://*.supabase.co';
+const supaWssSrc = supabaseInfo ? supabaseInfo.wssOrigin : 'wss://*.supabase.co';
+const r2HttpSrc = r2Info ? ` ${r2Info.origin}` : ' https://*.r2.dev';
 
 const cspDirectives = [
   "default-src 'self'",
@@ -23,10 +34,10 @@ const cspDirectives = [
     ? "script-src 'self' 'unsafe-inline'"
     : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: https://*.supabase.co https://*.r2.dev https://*.r2.cloudflarestorage.com${extraOrigin}`,
-  `media-src 'self' blob: https://*.supabase.co https://*.r2.dev https://*.r2.cloudflarestorage.com${extraOrigin}`,
+  `img-src 'self' data: blob: ${supaHttpSrc}${r2HttpSrc} ${r2S3Origin}`,
+  `media-src 'self' blob: ${supaHttpSrc}${r2HttpSrc} ${r2S3Origin}`,
   "font-src 'self' data:",
-  `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.dev https://*.r2.cloudflarestorage.com${extraOrigin}`,
+  `connect-src 'self' ${supaHttpSrc} ${supaWssSrc}${r2HttpSrc} ${r2S3Origin}`,
   "form-action 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
@@ -49,26 +60,30 @@ const localPatterns = [
   },
 ];
 
-const remotePatterns = [
-  {
-    protocol: 'https',
-    hostname: '**.supabase.co',
-  },
-  {
-    protocol: 'https',
-    hostname: '**.r2.dev',
-  },
-];
-
-if (r2CustomHostname) {
+const remotePatterns = [];
+if (supabaseInfo?.hostname) {
   remotePatterns.push({
     protocol: 'https',
-    hostname: r2CustomHostname,
+    hostname: supabaseInfo.hostname,
+    pathname: '/storage/v1/object/public/**',
+  });
+}
+if (r2Info?.hostname) {
+  remotePatterns.push({
+    protocol: 'https',
+    hostname: r2Info.hostname,
   });
 }
 
 const nextConfig = {
   reactCompiler: true,
+  ...(r2Info?.origin && !process.env.NEXT_PUBLIC_R2_PUBLIC_URL
+    ? {
+        env: {
+          NEXT_PUBLIC_R2_PUBLIC_URL: r2Info.origin,
+        },
+      }
+    : {}),
   outputFileTracingIncludes: {
     '/api/totem/release': ['./scripts/totem/totem_fox.py', './scripts/totem/display.html'],
     '/api/admin/arenas': ['./scripts/totem/totem_fox.py', './scripts/totem/display.html'],
@@ -76,6 +91,10 @@ const nextConfig = {
   },
   images: {
     formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 2678400,
+    qualities: [75],
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
+    imageSizes: [32, 48, 64, 96, 128, 256, 384],
     localPatterns,
     remotePatterns,
   },

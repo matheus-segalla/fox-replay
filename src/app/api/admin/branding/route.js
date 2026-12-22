@@ -45,8 +45,21 @@ async function removerArquivoAnterior(supabaseAdmin, previousPath) {
  * Consulta a configuração atual da logo da Fox Replay nos vídeos (NOC Super Admin).
  */
 export async function GET(request) {
-  const { errorResponse } = await exigirSuperAdminApi(request);
+  const { user, errorResponse } = await exigirSuperAdminApi(request);
   if (errorResponse) return errorResponse;
+
+  const rl = await verificarRateLimit(request, {
+    chave: 'admin_branding_get',
+    identificador: user.id,
+    limite: 60,
+    janelaMs: 60_000,
+  });
+  if (!rl.permitido) {
+    return jsonAdminNoStore(
+      { error: 'Muitas requisições. Aguarde um instante.' },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSegundos) } }
+    );
+  }
 
   try {
     const supabaseAdmin = getSupabaseAdmin();
