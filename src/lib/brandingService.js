@@ -4,11 +4,22 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { isR2Configured, putR2ObjectBuffer } from './r2Storage';
 
+import {
+  OVERLAY_LAYOUT_VERSION,
+  DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION,
+  SPONSOR_SLOTS_PER_SIDE,
+  ROTATE_INTERVAL_SEC,
+  FOX_WORDMARK_OPACITY,
+  normalizeSponsors,
+  getSponsorCycles,
+  computeOverlayGeometry,
+} from './videoOverlayLayout';
+
+export { OVERLAY_LAYOUT_VERSION, DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION };
+
 const WIDTH = 1080;
 const HEIGHT = 1920;
-const FOX_LOGO_PATH = path.join(process.cwd(), 'public', 'images', 'logo-fox-escudo.png');
-export const DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION = '2026-shield-v4';
-export const OVERLAY_LAYOUT_VERSION = '2026-align-v2';
+const FOX_LOGO_PATH = path.join(process.cwd(), 'public', 'brand', 'fox-replay-wordmark.png');
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/png',
@@ -28,41 +39,40 @@ function escapeXml(str) {
 }
 
 export function buildArenaBrandingConfig(arena, { foxLogoUrl = null } = {}) {
-  const patrocinadores = Array.isArray(arena?.patrocinadores)
-    ? arena.patrocinadores
-        .filter((p) => p && p.ativo !== false && (p.logo_url || p.nome))
-        .map((p) => ({ nome: p.nome || '', logo_url: p.logo_url || null }))
-    : [];
+  const patrocinadores = normalizeSponsors(arena?.patrocinadores);
 
   const normalizedFoxLogoUrl =
     typeof foxLogoUrl === 'string' && foxLogoUrl.trim() ? foxLogoUrl.trim() : null;
+
+  const geom = computeOverlayGeometry(WIDTH, HEIGHT);
 
   return {
     layout: 'vertical_9_16',
     overlay_layout_version: OVERLAY_LAYOUT_VERSION,
     resolution: { width: WIDTH, height: HEIGHT },
+    sponsor_slots_per_side: SPONSOR_SLOTS_PER_SIDE,
+    rotate_interval_sec: ROTATE_INTERVAL_SEC,
     fox_logo: {
       enabled: true,
       url: normalizedFoxLogoUrl,
       asset_version: DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION,
-      top_pct: 11.5,
-      left_px: 36,
-      top_px: 220,
-      size_px: 132,
-      opacity: 1,
+      position: 'top_center',
+      top_pct: geom.pct.foxTop,
+      top_px: geom.foxTop,
+      max_width_px: geom.foxMaxWidth,
+      max_height_px: geom.foxMaxHeight,
+      opacity: FOX_WORDMARK_OPACITY,
     },
     arena_logo: {
       name: arena?.nome || 'Arena Parceira',
       url: arena?.logo_video_url || arena?.logo_url || null,
-      top_pct: 11.5,
-      right_px: 36,
-      top_px: 220,
-      max_width_px: 390,
-      max_height_px: 176,
+      position: 'bottom_center',
+      max_width_px: geom.arenaMaxWidth,
+      max_height_px: geom.arenaMaxHeight,
       opacity: 1,
     },
     sponsors: patrocinadores,
-    show_sponsors: false,
+    show_sponsors: patrocinadores.length > 0,
   };
 }
 
@@ -194,9 +204,10 @@ async function resizeInsidePng(inputBuffer, maxWidth, maxHeight) {
   try {
     return await sharp(inputBuffer)
       .resize({
-        width: maxWidth,
-        height: maxHeight,
+        width: Math.max(1, Math.round(maxWidth)),
+        height: Math.max(1, Math.round(maxHeight)),
         fit: 'inside',
+        withoutEnlargement: false,
       })
       .png()
       .toBuffer();
@@ -205,57 +216,250 @@ async function resizeInsidePng(inputBuffer, maxWidth, maxHeight) {
   }
 }
 
+async function applyOpacityToPng(pngBuffer, opacity) {
+  if (!pngBuffer || opacity >= 0.999) return pngBuffer;
+  const clamped = Math.max(0, Math.min(1, opacity));
+  const { data, info } = await sharp(pngBuffer)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  for (let i = 3; i < data.length; i += 4) {
+    data[i] = Math.round(data[i] * clamped);
+  }
+
+  return sharp(data, {
+    raw: {
+      width: info.width,
+      height: info.height,
+      channels: 4,
+    },
+  })
+    .png()
+    .toBuffer();
+}
+
+function buildArenaFallbackSvg(arenaNome, geom) {
+  const safeArena = escapeXml((arenaNome || 'Arena Parceira').toUpperCase().slice(0, 26));
+  const fontSize = Math.max(14, Math.round(geom.arenaMaxHeight * 0.2));
+  const pillW = Math.min(
+    geom.arenaMaxWidth,
+    Math.max(Math.round(geom.arenaMaxWidth * 0.68), Math.round(safeArena.length * fontSize * 0.64 + 36))
+  );
+  const pillH = Math.min(geom.arenaMaxHeight, Math.round(geom.arenaMaxHeight * 0.56));
+  const rx = Math.max(8, Math.round(pillH * 0.22));
+  const textY = Math.round(pillH / 2 + fontSize * 0.35);
+
+  return Buffer.from(`
+    <svg width="${pillW}" height="${pillH}" viewBox="0 0 ${pillW} ${pillH}" xmlns="http://www.w3.org/2000/svg">
+      <rect x="1.5" y="1.5" width="${pillW - 3}" height="${pillH - 3}" rx="${rx}" fill="#12141A" fill-opacity="0.82" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2" />
+      <text x="${Math.round(pillW / 2)}" y="${textY}" text-anchor="middle" fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="900">${safeArena}</text>
+    </svg>
+  `);
+}
+
+async function renderSponsorCapsule(sponsor, maxBoxWidth, geom, rawLogoBuffer) {
+  const boxH = geom.sponsorBoxHeight;
+  const maxLogoW = Math.max(16, maxBoxWidth - geom.sponsorPadX * 2);
+  const maxLogoH = geom.sponsorLogoMaxHeight;
+
+  let resizedLogo = null;
+  let logoW = 0;
+  let logoH = 0;
+
+  if (rawLogoBuffer) {
+    resizedLogo = await resizeInsidePng(rawLogoBuffer, maxLogoW, maxLogoH);
+    if (resizedLogo) {
+      const meta = await sharp(resizedLogo).metadata().catch(() => null);
+      logoW = meta?.width || 0;
+      logoH = meta?.height || 0;
+    }
+  }
+
+  if (resizedLogo && logoW > 0 && logoH > 0) {
+    const boxW = Math.min(
+      maxBoxWidth,
+      Math.max(Math.round(boxH * 1.15), logoW + geom.sponsorPadX * 2)
+    );
+    const rx = geom.sponsorRadius;
+    const capsuleSvg = Buffer.from(`
+      <svg width="${boxW}" height="${boxH}" viewBox="0 0 ${boxW} ${boxH}" xmlns="http://www.w3.org/2000/svg">
+        <rect x="1" y="1" width="${boxW - 2}" height="${boxH - 2}" rx="${rx}" fill="#12141A" fill-opacity="0.75" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5" />
+      </svg>
+    `);
+    const buffer = await sharp(capsuleSvg)
+      .composite([
+        {
+          input: resizedLogo,
+          left: Math.round((boxW - logoW) / 2),
+          top: Math.round((boxH - logoH) / 2),
+        },
+      ])
+      .png()
+      .toBuffer();
+
+    return { buffer, width: boxW, height: boxH };
+  }
+
+  const label = escapeXml((sponsor?.nome || 'PATROCINADOR').toUpperCase().slice(0, 18));
+  const fontSize = Math.max(11, Math.round(geom.sponsorLogoMaxHeight * 0.42));
+  const boxW = Math.min(
+    maxBoxWidth,
+    Math.max(Math.round(boxH * 1.4), Math.round(label.length * fontSize * 0.62 + geom.sponsorPadX * 2))
+  );
+  const rx = geom.sponsorRadius;
+  const textY = Math.round(boxH / 2 + fontSize * 0.35);
+
+  const textSvg = Buffer.from(`
+    <svg width="${boxW}" height="${boxH}" viewBox="0 0 ${boxW} ${boxH}" xmlns="http://www.w3.org/2000/svg">
+      <rect x="1" y="1" width="${boxW - 2}" height="${boxH - 2}" rx="${rx}" fill="#12141A" fill-opacity="0.78" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5" />
+      <text x="${Math.round(boxW / 2)}" y="${textY}" text-anchor="middle" fill="#ECF0F5" font-family="Arial, Helvetica, sans-serif" font-size="${fontSize}" font-weight="800">${label}</text>
+    </svg>
+  `);
+  const buffer = await sharp(textSvg).png().toBuffer();
+  return { buffer, width: boxW, height: boxH };
+}
+
 export async function generateOverlayPng1080x1920(config) {
+  const geom = computeOverlayGeometry(WIDTH, HEIGHT);
   const foxCustomUrl = config?.fox_logo?.url || null;
   const foxRaw =
     (foxCustomUrl ? await fetchImageBuffer(foxCustomUrl) : null) ||
     (await fs.readFile(FOX_LOGO_PATH).catch(() => null));
-  const foxSize = config?.fox_logo?.size_px || 132;
-  const foxPng = foxRaw ? await resizeInsidePng(foxRaw, foxSize, foxSize) : null;
+  const foxResized = foxRaw
+    ? await resizeInsidePng(foxRaw, geom.foxMaxWidth, geom.foxMaxHeight)
+    : null;
+  const foxPng = foxResized
+    ? await applyOpacityToPng(foxResized, config?.fox_logo?.opacity ?? FOX_WORDMARK_OPACITY)
+    : null;
 
   const arenaUrl = config?.arena_logo?.url || null;
-  const arenaMaxW = config?.arena_logo?.max_width_px || 390;
-  const arenaMaxH = config?.arena_logo?.max_height_px || 176;
   const arenaRaw = await fetchImageBuffer(arenaUrl);
-  const arenaPng = arenaRaw ? await resizeInsidePng(arenaRaw, arenaMaxW, arenaMaxH) : null;
+  let arenaPng = arenaRaw
+    ? await resizeInsidePng(arenaRaw, geom.arenaMaxWidth, geom.arenaMaxHeight)
+    : null;
+  if (!arenaPng) {
+    arenaPng = await sharp(buildArenaFallbackSvg(config?.arena_logo?.name, geom)).png().toBuffer();
+  }
+  const arenaMeta = await sharp(arenaPng).metadata();
+  const arenaW = arenaMeta.width || geom.arenaMaxWidth;
+  const arenaH = arenaMeta.height || geom.arenaMaxHeight;
+
+  const sponsors = normalizeSponsors(config?.sponsors);
+  const cycleInfo = getSponsorCycles(sponsors, SPONSOR_SLOTS_PER_SIDE);
 
   const composites = [];
   if (foxPng) {
     const foxMeta = await sharp(foxPng).metadata();
-    const foxH = foxMeta.height || foxSize;
-    const foxTop = config?.fox_logo?.top_px ?? 220;
+    const foxW = foxMeta.width || geom.foxMaxWidth;
     composites.push({
       input: foxPng,
-      left: config?.fox_logo?.left_px ?? 36,
-      top: Math.round(foxTop + (192 - foxH) / 2),
+      left: Math.round((WIDTH - foxW) / 2),
+      top: geom.foxTop,
     });
   }
 
-  if (arenaPng) {
-    const meta = await sharp(arenaPng).metadata();
-    const w = meta.width || 180;
-    const h = meta.height || 176;
-    const arenaTop = config?.arena_logo?.top_px ?? 220;
+  let dividerSpec = null;
+
+  if (cycleInfo.mode === 'single_balanced') {
+    const sp = cycleInfo.cycles[0].right[0];
+    const spRaw = sp.logo_url ? await fetchImageBuffer(sp.logo_url) : null;
+    const spBox = await renderSponsorCapsule(sp, geom.sponsorBoxMaxWidthForSlots(1), geom, spRaw);
+    const totalW = arenaW + geom.singleBalancedGap + spBox.width;
+    const groupLeft = Math.round((WIDTH - totalW) / 2);
+
     composites.push({
       input: arenaPng,
-      left: Math.max(36, WIDTH - (config?.arena_logo?.right_px ?? 36) - w),
-      top: Math.round(arenaTop + (192 - h) / 2),
+      left: groupLeft,
+      top: Math.round(geom.footerCenterY - arenaH / 2),
     });
+    composites.push({
+      input: spBox.buffer,
+      left: groupLeft + arenaW + geom.singleBalancedGap,
+      top: Math.round(geom.footerCenterY - spBox.height / 2),
+    });
+    dividerSpec = {
+      x: groupLeft + arenaW + Math.round(geom.singleBalancedGap / 2) - 1,
+      y: Math.round(geom.footerCenterY - geom.singleBalancedDividerHeight / 2),
+      height: geom.singleBalancedDividerHeight,
+    };
+  } else {
+    const arenaLeft = Math.round((WIDTH - arenaW) / 2);
+    composites.push({
+      input: arenaPng,
+      left: arenaLeft,
+      top: Math.round(geom.footerCenterY - arenaH / 2),
+    });
+
+    if (cycleInfo.mode === 'static') {
+      const cycle = cycleInfo.cycles[0];
+      const leftCapsules = await Promise.all(
+        cycle.left.map(async (sp) =>
+          renderSponsorCapsule(
+            sp,
+            geom.sponsorBoxMaxWidthForSlots(cycle.left.length),
+            geom,
+            sp.logo_url ? await fetchImageBuffer(sp.logo_url) : null
+          )
+        )
+      );
+      const rightCapsules = await Promise.all(
+        cycle.right.map(async (sp) =>
+          renderSponsorCapsule(
+            sp,
+            geom.sponsorBoxMaxWidthForSlots(cycle.right.length),
+            geom,
+            sp.logo_url ? await fetchImageBuffer(sp.logo_url) : null
+          )
+        )
+      );
+
+      let cursorRightEdge = arenaLeft - geom.arenaGap;
+      for (let i = leftCapsules.length - 1; i >= 0; i--) {
+        const cap = leftCapsules[i];
+        const leftPos = Math.max(geom.paddingX, cursorRightEdge - cap.width);
+        composites.push({
+          input: cap.buffer,
+          left: leftPos,
+          top: Math.round(geom.footerCenterY - cap.height / 2),
+        });
+        cursorRightEdge = leftPos - geom.sponsorGap;
+      }
+
+      let cursorLeftEdge = arenaLeft + arenaW + geom.arenaGap;
+      for (const cap of rightCapsules) {
+        const leftPos = Math.min(cursorLeftEdge, WIDTH - geom.paddingX - cap.width);
+        composites.push({
+          input: cap.buffer,
+          left: Math.max(0, leftPos),
+          top: Math.round(geom.footerCenterY - cap.height / 2),
+        });
+        cursorLeftEdge = leftPos + cap.width + geom.sponsorGap;
+      }
+    }
   }
 
-  const safeArena = escapeXml(
-    String(config?.arena_logo?.name || 'Arena Parceira').toUpperCase().slice(0, 26)
-  );
-  const arenaPill = arenaPng
-    ? ''
-    : `
-      <rect x="644" y="256" width="400" height="108" rx="26" fill="#000000" fill-opacity="0.65" stroke="#ffffff" stroke-opacity="0.22" stroke-width="3" />
-      <text x="844" y="321" text-anchor="middle" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="900">${safeArena}</text>
-    `;
+  const dividerSvg = dividerSpec
+    ? `<rect x="${dividerSpec.x}" y="${dividerSpec.y}" width="2" height="${dividerSpec.height}" rx="1" fill="#FFFFFF" fill-opacity="0.22" />`
+    : '';
 
   const baseSvg = Buffer.from(`
     <svg width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
-      ${arenaPill}
+      <defs>
+        <linearGradient id="topVignette" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#000000" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="bottomBand" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#08090C" stop-opacity="0" />
+          <stop offset="30%" stop-color="#08090C" stop-opacity="0.72" />
+          <stop offset="56%" stop-color="#08090C" stop-opacity="0.90" />
+          <stop offset="100%" stop-color="#08090C" stop-opacity="0.96" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="${WIDTH}" height="${geom.topVignetteHeight}" fill="url(#topVignette)" />
+      <rect x="0" y="${geom.bottomBandTop}" width="${WIDTH}" height="${geom.bottomBandHeight}" fill="url(#bottomBand)" />
+      ${dividerSvg}
     </svg>
   `);
 

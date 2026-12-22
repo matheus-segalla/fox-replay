@@ -4,7 +4,7 @@ import {
 } from './brandingService';
 
 export { DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION };
-export const DEFAULT_FOX_VIDEO_LOGO_URL = `/images/logo-fox-escudo.png?v=${DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION}`;
+export const DEFAULT_FOX_VIDEO_LOGO_URL = `/brand/fox-replay-wordmark.svg?v=${DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION}`;
 
 const CACHE_TTL_MS = 30_000;
 const CACHE_KEY = '__foxPlatformBrandingCache';

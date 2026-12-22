@@ -2,7 +2,7 @@ import { NextResponse, after } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { autenticarTotem } from '@/lib/totemAuth';
 import { getR2Config, headR2Object } from '@/lib/r2Storage';
-import { ensureArenaBrandingVersion } from '@/lib/brandingService';
+import { OVERLAY_LAYOUT_VERSION, ensureArenaBrandingVersion } from '@/lib/brandingService';
 import { getPlatformBranding } from '@/lib/platformBranding';
 import { enqueueAutoPrerender } from '@/lib/exportQueue';
 import { verificarRateLimit } from '@/lib/rateLimit';
@@ -176,6 +176,7 @@ export async function POST(request) {
       arena_logo_url: null,
       fox_logo_url: activeFoxLogoUrl,
       patrocinadores: [],
+      overlay_layout_version: OVERLAY_LAYOUT_VERSION,
     };
     let brandingVersionId = null;
     let overlayKey = null;
@@ -205,6 +206,7 @@ export async function POST(request) {
           patrocinadores: Array.isArray(arenaData.patrocinadores)
             ? arenaData.patrocinadores.filter((p) => p && p.ativo !== false)
             : [],
+          overlay_layout_version: OVERLAY_LAYOUT_VERSION,
         };
 
         const versionRow = await ensureArenaBrandingVersion(supabaseAdmin, arenaData, {

@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import VideoBrandOverlay from '@/components/VideoBrandOverlay';
 import { fetchComToken } from '@/lib/apiClient';
+import { DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION } from '@/lib/videoOverlayLayout';
 
-const DEFAULT_LOGO_FALLBACK = '/images/logo-fox-escudo.png?v=2026-shield-v4';
+const DEFAULT_LOGO_FALLBACK = `/brand/fox-replay-wordmark.svg?v=${DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION}`;
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -212,8 +214,8 @@ export default function NocBrandingModal({
         {/* CONTEÚDO */}
         <div className="p-6 space-y-5">
           <p className="text-xs text-zinc-400 leading-relaxed">
-            Substitua a imagem exibida no canto superior esquerdo de todos os vídeos (player de
-            preview e arquivo MP4 exportado para download). Recomendado: <strong className="text-zinc-200">PNG com fundo transparente</strong> (1024×1024px, até 5 MB).
+            Substitua a imagem exibida centralizada no topo de todos os vídeos (player de
+            preview e arquivo MP4 exportado para download). Recomendado: <strong className="text-zinc-200">PNG com fundo transparente</strong> (proporção 2:1, até 5 MB).
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-stretch">
@@ -311,18 +313,11 @@ export default function NocBrandingModal({
                 Simulação no Vídeo (9:16)
               </span>
               <div className="w-[148px] aspect-[9/16] rounded-2xl bg-gradient-to-b from-zinc-800 via-zinc-900 to-zinc-950 border-2 border-zinc-700 relative overflow-hidden shadow-lg">
-                {/* Faixa superior exatamente na proporção real (11.5% do topo) */}
-                <div className="absolute inset-x-0 top-[11.5%] h-[10.6%] px-2 flex items-center justify-between pointer-events-none">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={logoExibida}
-                    alt="Prévia topo esquerdo"
-                    className="h-[69%] w-auto aspect-square object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]"
-                  />
-                  <span className="text-[7px] font-black uppercase text-white/90 bg-black/60 border border-white/15 px-1.5 py-1 rounded">
-                    ARENA
-                  </span>
-                </div>
+                <VideoBrandOverlay
+                  foxLogoUrl={logoExibida}
+                  arenaName="ARENA"
+                  compact={true}
+                />
 
                 <div className="absolute inset-0 flex items-center justify-center">
                   <div className="w-8 h-8 rounded-full bg-white/15 border border-white/30 flex items-center justify-center text-white text-[10px]">

@@ -1,12 +1,16 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Image from 'next/image';
 import ImageUploadField from '@/components/ImageUploadField';
+import VideoBrandOverlay from '@/components/VideoBrandOverlay';
 import { validarUrlHttp } from '@/lib/auth';
-import { isOptimizableImageUrl } from '@/lib/validators';
+import {
+  DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION,
+  ROTATE_INTERVAL_SEC,
+  normalizeSponsors,
+} from '@/lib/videoOverlayLayout';
 
-const DEFAULT_FOX_VIDEO_LOGO = '/images/logo-fox-escudo.png?v=2026-shield-v4';
+const DEFAULT_FOX_VIDEO_LOGO = `/brand/fox-replay-wordmark.svg?v=${DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION}`;
 
 export default function ArenaSponsorsCard({
   arena,
@@ -20,12 +24,22 @@ export default function ArenaSponsorsCard({
   salvando,
 }) {
   const [foxLogoUrl, setFoxLogoUrl] = useState(DEFAULT_FOX_VIDEO_LOGO);
+  const [previewTickSec, setPreviewTickSec] = useState(0);
   const logoVideoPreviewUrl =
     logoVideoArenaInput && validarUrlHttp(logoVideoArenaInput)
       ? logoVideoArenaInput
       : logoArenaInput && validarUrlHttp(logoArenaInput)
       ? logoArenaInput
       : '';
+  const sponsorsPreview = normalizeSponsors(patrocinadoresInput);
+
+  useEffect(() => {
+    if (sponsorsPreview.length < 3) return;
+    const timer = setInterval(() => {
+      setPreviewTickSec((prev) => prev + ROTATE_INTERVAL_SEC);
+    }, ROTATE_INTERVAL_SEC * 1000);
+    return () => clearInterval(timer);
+  }, [sponsorsPreview.length]);
 
   useEffect(() => {
     let ativo = true;
@@ -86,7 +100,7 @@ export default function ArenaSponsorsCard({
                 prefixo="logo-video-arena"
                 value={logoVideoArenaInput}
                 onChange={setLogoVideoArenaInput}
-                label="Logo da Arena para o Vídeo (Sem Fundo — Topo Direito)"
+                label="Logo da Arena para o Vídeo (Sem Fundo — Rodapé Central)"
                 hint="PNG transparente (sem fundo) recomendado"
               />
               {!logoVideoArenaInput && logoArenaInput && (
@@ -151,82 +165,21 @@ export default function ArenaSponsorsCard({
             Prévia do Vídeo Exportado (9:16)
           </span>
           <span className="text-[10px] text-[#8A93A2] font-medium mb-2.5">
-            Quadra expandida + 2 patrocinadores em loop (4s)
+            Wordmark no topo + Arena central e patrocinadores ({ROTATE_INTERVAL_SEC}s)
           </span>
 
-          <div className="w-[260px] bg-[#000000] border-[6px] border-[#2D3139] rounded-[32px] overflow-hidden shadow-2xl relative aspect-[9/16] flex items-center justify-center">
-            {/* Vídeo Reels Tela Cheia (sem barras pretas) */}
-            <div className="absolute inset-x-0 top-[10.6%] h-[10.6%] z-10 px-2.5 flex items-center justify-between pointer-events-none">
-              <Image
-                src={foxLogoUrl}
-                alt="Fox Replay"
-                width={36}
-                height={36}
-                unoptimized={Boolean(
-                  foxLogoUrl &&
-                  !foxLogoUrl.startsWith('/') &&
-                  !isOptimizableImageUrl(foxLogoUrl)
-                )}
-                className="h-[69%] w-auto aspect-square object-contain drop-shadow"
-              />
-
-              <div className="h-[92%] flex items-center justify-end">
-                {logoVideoPreviewUrl ? (
-                  <Image
-                    src={logoVideoPreviewUrl}
-                    alt="Logo da Arena no Vídeo"
-                    width={72}
-                    height={32}
-                    unoptimized={!isOptimizableImageUrl(logoVideoPreviewUrl)}
-                    className="h-full w-auto max-w-[72px] object-contain drop-shadow"
-                  />
-                ) : (
-                  <span className="text-[7px] font-black text-white uppercase block truncate max-w-[85px] bg-black/65 px-2 py-1 rounded border border-white/20">
-                    {arena?.nome || 'SUA ARENA'}
-                  </span>
-                )}
-              </div>
-            </div>
+          <div className="w-[260px] bg-gradient-to-b from-[#1C212A] via-[#13171F] to-[#0E1117] border-[6px] border-[#2D3139] rounded-[32px] overflow-hidden shadow-2xl relative aspect-[9/16] flex items-center justify-center">
+            <VideoBrandOverlay
+              foxLogoUrl={foxLogoUrl}
+              arenaName={arena?.nome || 'SUA ARENA'}
+              arenaLogoUrl={logoVideoPreviewUrl || null}
+              sponsors={sponsorsPreview}
+              currentTime={previewTickSec}
+              compact={true}
+            />
 
             <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/40 flex items-center justify-center text-white text-xs z-10">
               ▶
-            </div>
-
-            {/* 2 Patrocinadores translúcidos sobrepostos no rodapé */}
-            <div className="absolute inset-x-0 bottom-[10.4%] h-[13.5%] px-2 z-10 flex items-center">
-              <div className="grid grid-cols-2 gap-1.5 w-full h-full">
-                {patrocinadoresInput.slice(0, 2).map((p, i) => {
-                  const tem = p && p.ativo && (p.logo_url || p.nome);
-                  return (
-                    <div
-                      key={i}
-                      className="bg-[#0B0C0E]/80 border border-[#F8A902]/55 rounded-lg flex flex-col items-center justify-center p-1.5 overflow-hidden text-center"
-                    >
-                      {tem ? (
-                        p.logo_url && validarUrlHttp(p.logo_url) ? (
-                          <Image
-                            src={p.logo_url}
-                            alt={p.nome || 'Patrocinador'}
-                            width={84}
-                            height={44}
-                            unoptimized={!isOptimizableImageUrl(p.logo_url)}
-                            className="max-h-full max-w-full w-auto h-auto object-contain"
-                          />
-                        ) : (
-                          <span className="text-[8px] font-black text-white truncate px-1 uppercase">
-                            {p.nome}
-                          </span>
-                        )
-                      ) : (
-                        <div className="flex flex-col items-center justify-center leading-none">
-                          <span className="text-[7px] font-black text-white uppercase">ANUNCIE</span>
-                          <span className="text-[8px] font-black text-[#F8A902]">Aqui!</span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           </div>
         </div>

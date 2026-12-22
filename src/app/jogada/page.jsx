@@ -10,6 +10,11 @@ import { IconDownload, IconShare } from '@/components/icons';
 import BrandLogo from '@/components/BrandLogo';
 import SubPageHeader from '@/components/SubPageHeader';
 import ArenaAvatar from '@/components/ArenaAvatar';
+import VideoBrandOverlay from '@/components/VideoBrandOverlay';
+import {
+    DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION,
+    normalizeSponsors,
+} from '@/lib/videoOverlayLayout';
 import JogadaModals from './components/JogadaModals';
 import LoadingJogada from './loading';
 
@@ -48,6 +53,49 @@ function IconShield({ className = "w-3.5 h-3.5" }) {
     );
 }
 
+function IconPlay({ className = "w-4 h-4" }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="6 4 20 12 6 20 6 4" />
+        </svg>
+    );
+}
+
+function IconPause({ className = "w-4 h-4" }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1" />
+            <rect x="14" y="4" width="4" height="16" rx="1" />
+        </svg>
+    );
+}
+
+function IconVolume({ muted = false, className = "w-4 h-4" }) {
+    if (muted) {
+        return (
+            <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+            </svg>
+        );
+    }
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </svg>
+    );
+}
+
+function formatVideoTime(seconds) {
+    const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
 // Componente interno que consome os parâmetros da URL e renderiza o player otimizado
 function ConteudoJogada() {
     const searchParams = useSearchParams();
@@ -71,7 +119,12 @@ function ConteudoJogada() {
     const [erroVideo, setErroVideo] = useState(false);
     const [videoLandscape, setVideoLandscape] = useState(false);
     const [renovandoPlayback, setRenovandoPlayback] = useState(false);
+    const [videoPlaying, setVideoPlaying] = useState(false);
+    const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+    const [videoDuration, setVideoDuration] = useState(0);
+    const [videoMuted, setVideoMuted] = useState(false);
     const playerContainerRef = useRef(null);
+    const videoRef = useRef(null);
     const toastTimerRef = useRef(null);
     const modalPerfilTimerRef = useRef(null);
     const downloadConcluidoTimerRef = useRef(null);
@@ -268,7 +321,9 @@ function ConteudoJogada() {
                     cidadeArena: payload.cidadeArena || '',
                     logoArena: payload.logoArena || null,
                     logoVideoArena: payload.logoVideoArena || payload.logoArena || null,
-                    foxLogoUrl: payload.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v4',
+                    foxLogoUrl:
+                        payload.foxLogoUrl ||
+                        `/brand/fox-replay-wordmark.svg?v=${DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION}`,
                     patrocinadores: payload.patrocinadores || [],
                 },
                 exportStatus: payload.exportStatus || null,
@@ -305,6 +360,9 @@ function ConteudoJogada() {
                     setDados(dadosReplay);
                     setErroVideo(false);
                     setVideoLandscape(false);
+                    setVideoPlaying(false);
+                    setVideoCurrentTime(0);
+                    setVideoDuration(0);
                     setDownloadSolicitado(false);
                     if (exportStatus) {
                         setExportState(exportStatus);
@@ -657,12 +715,32 @@ function ConteudoJogada() {
         (downloadSolicitado && (exportState?.status === 'pending' || exportState?.status === 'processing'))
     );
     const jaTemMarcasNoVideo = Boolean(dados?.videoUrl?.includes('/final/'));
-    const topLogoPct = dados?.brandingVersion?.config?.fox_logo?.top_pct ?? 11.5;
-    const patrocinadoresAtivos = Array.isArray(dados?.patrocinadores)
-        ? dados.patrocinadores
-              .filter((p) => p && p.ativo !== false && (p.logo_url || p.nome))
-              .slice(0, 4)
-        : [];
+    const patrocinadoresAtivos = normalizeSponsors(dados?.patrocinadores);
+
+    const alternarPlayPause = () => {
+        const v = videoRef.current;
+        if (!v) return;
+        if (v.paused || v.ended) {
+            v.play().catch(() => {});
+        } else {
+            v.pause();
+        }
+    };
+
+    const alternarMudo = () => {
+        const v = videoRef.current;
+        if (!v) return;
+        v.muted = !v.muted;
+        setVideoMuted(v.muted);
+    };
+
+    const handleSeekVideo = (e) => {
+        const v = videoRef.current;
+        const nextTime = Number(e.target.value);
+        if (!v || !Number.isFinite(nextTime)) return;
+        v.currentTime = nextTime;
+        setVideoCurrentTime(nextTime);
+    };
 
     return (
         <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col items-center relative overflow-x-hidden">
@@ -715,31 +793,34 @@ function ConteudoJogada() {
                             )}
                         </div>
 
-                        {/* PLAYER LIMPO (ZERO ZOOM INDEVIDO + LOGOS SOBREPOSTAS) */}
+                        {/* PLAYER LIMPO (ZERO ZOOM INDEVIDO + LOGOS SOBREPOSTAS SEM DUPLICAÇÃO) */}
                         <div
                             ref={playerContainerRef}
                             className={`${
                                 telaCheiaSimulada
-                                    ? 'fixed inset-0 z-[70] w-full h-dvh rounded-none border-0 flex items-center justify-center bg-[#000000] p-2 safe-pt safe-pb'
+                                    ? 'fixed inset-0 z-[70] w-full h-dvh rounded-none border-0 flex flex-col items-center justify-center bg-[#000000] p-2 safe-pt safe-pb'
                                     : emTelaCheia
-                                    ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex items-center justify-center bg-[#000000]'
+                                    ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex flex-col items-center justify-center bg-[#000000]'
                                     : `${
-                                        videoLandscape && jaTemMarcasNoVideo
-                                            ? 'w-full aspect-video lg:max-h-[calc(100svh-112px)]'
-                                            : 'w-full aspect-[9/16] max-h-[60svh] sm:max-h-[65svh] lg:w-auto lg:h-[min(calc(100svh-112px),760px)] lg:max-h-[calc(100svh-112px)] lg:max-w-full mx-auto'
-                                    } rounded-2xl bg-[#000000] border border-[#2D3139]/80 shadow-2xl shadow-black/60`
+                                        videoLandscape
+                                            ? 'w-full'
+                                            : 'w-fit max-w-full mx-auto'
+                                    } rounded-2xl bg-[#000000] border border-[#2D3139]/80 shadow-2xl shadow-black/60 flex flex-col`
                             } overflow-hidden relative`}
                         >
                             <div
                                 className={
                                     estaEmTelaCheia
-                                        ? videoLandscape && jaTemMarcasNoVideo
-                                            ? 'w-full max-h-full aspect-video relative mx-auto'
-                                            : 'h-full max-w-full aspect-[9/16] relative mx-auto'
-                                        : 'w-full h-full relative'
+                                        ? `${
+                                            videoLandscape ? 'w-full max-h-full aspect-video' : 'h-full max-w-full aspect-[9/16]'
+                                          } relative mx-auto flex-1 min-h-0`
+                                        : videoLandscape
+                                        ? 'w-full aspect-video lg:max-h-[calc(100svh-164px)] relative'
+                                        : 'h-[min(60svh,540px)] sm:h-[min(64svh,600px)] lg:h-[min(calc(100svh-164px),720px)] max-w-full aspect-[9/16] relative mx-auto'
                                 }
                             >
                                 <video
+                                    ref={videoRef}
                                     key={dados?.videoUrl || 'video-player'}
                                     id="video-lance-player"
                                     src={dados?.videoUrl}
@@ -752,12 +833,23 @@ function ConteudoJogada() {
                                         if (v.videoWidth && v.videoHeight) {
                                             setVideoLandscape(v.videoWidth > v.videoHeight);
                                         }
+                                        if (Number.isFinite(v.duration)) {
+                                            setVideoDuration(v.duration);
+                                        }
+                                        setVideoMuted(Boolean(v.muted));
                                     }}
+                                    onTimeUpdate={(e) => setVideoCurrentTime(e.currentTarget.currentTime || 0)}
+                                    onSeeked={(e) => setVideoCurrentTime(e.currentTarget.currentTime || 0)}
+                                    onPlay={() => setVideoPlaying(true)}
+                                    onPause={() => setVideoPlaying(false)}
+                                    onEnded={() => setVideoPlaying(false)}
+                                    onVolumeChange={(e) => setVideoMuted(Boolean(e.currentTarget.muted))}
+                                    onClick={!jaTemMarcasNoVideo ? alternarPlayPause : undefined}
                                     className={`w-full h-full object-contain object-center ${
-                                        !jaTemMarcasNoVideo ? 'fox-video-no-native-fs' : ''
+                                        !jaTemMarcasNoVideo ? 'cursor-pointer' : ''
                                     }`}
-                                    controls
-                                    controlsList={jaTemMarcasNoVideo ? 'nodownload' : 'nodownload nofullscreen'}
+                                    controls={jaTemMarcasNoVideo}
+                                    controlsList={jaTemMarcasNoVideo ? 'nodownload' : undefined}
                                     playsInline
                                     webkit-playsinline="true"
                                 />
@@ -781,64 +873,91 @@ function ConteudoJogada() {
                                     </div>
                                 )}
 
-                                {/* Logos sem fundo sobrepostas apenas no topo quando o vídeo ainda não tem marcas embutidas (legado/raw) */}
+                                {/* Sobreposição visual apenas quando o vídeo bruto ainda não possui marcas queimadas */}
                                 {!jaTemMarcasNoVideo && (
-                                <>
-                                <div
-                                    className="absolute inset-x-0 h-[10.6%] px-3 flex items-center justify-between pointer-events-none z-10"
-                                    style={{ top: `max(${topLogoPct}%, 48px)` }}
-                                >
-                                    <Image
-                                        src={dados?.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v4'}
-                                        alt="Fox Replay"
-                                        width={64}
-                                        height={64}
-                                        unoptimized={Boolean(
-                                            dados?.foxLogoUrl &&
-                                            !dados.foxLogoUrl.startsWith('/') &&
-                                            !isOptimizableImageUrl(dados.foxLogoUrl)
-                                        )}
-                                        className="h-[69%] w-auto aspect-square object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
-                                    />
+                                    <>
+                                        <VideoBrandOverlay
+                                            foxLogoUrl={dados?.foxLogoUrl}
+                                            arenaName={dados?.nomeArena}
+                                            arenaLogoUrl={dados?.logoVideoArena || dados?.logoArena}
+                                            sponsors={patrocinadoresAtivos}
+                                            currentTime={videoCurrentTime}
+                                            isLandscape={videoLandscape}
+                                        />
 
-                                    <div className="h-[92%] flex items-center justify-end">
-                                        {dados?.logoVideoArena || dados?.logoArena ? (
-                                            <Image
-                                                src={dados.logoVideoArena || dados.logoArena}
-                                                alt={dados.nomeArena || 'Arena'}
-                                                width={136}
-                                                height={64}
-                                                unoptimized={!isOptimizableImageUrl(dados.logoVideoArena || dados.logoArena)}
-                                                className="h-full w-auto max-w-[136px] object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
-                                            />
-                                        ) : (
-                                            <span className="text-[10px] font-black text-white uppercase tracking-wider bg-black/65 backdrop-blur-xs px-3 py-2 rounded-xl border border-white/20 inline-block max-w-[150px] truncate">
-                                                {dados?.nomeArena || 'Arena'}
-                                            </span>
+                                        {!videoPlaying && !erroVideo && (
+                                            <button
+                                                type="button"
+                                                onClick={alternarPlayPause}
+                                                aria-label="Reproduzir vídeo"
+                                                className="absolute inset-0 m-auto z-20 w-14 h-14 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 backdrop-blur-xs text-white flex items-center justify-center transition-transform duration-150 active:scale-95 cursor-pointer shadow-xl"
+                                            >
+                                                <IconPlay className="w-6 h-6 translate-x-0.5" />
+                                            </button>
                                         )}
-                                    </div>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    onClick={alternarTelaCheia}
-                                    aria-label={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
-                                    title={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
-                                    className="absolute top-2.5 right-2.5 z-20 h-9 w-9 rounded-xl bg-black/50 hover:bg-black/75 backdrop-blur-sm text-white border border-white/10 flex items-center justify-center transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer shadow-md"
-                                >
-                                    {estaEmTelaCheia ? (
-                                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
-                                        </svg>
-                                    ) : (
-                                        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-                                        </svg>
-                                    )}
-                                </button>
-                                </>
+                                    </>
                                 )}
                             </div>
+
+                            {/* Barra de controles dedicada fora do frame do vídeo (nunca sobrepõe os patrocinadores) */}
+                            {!jaTemMarcasNoVideo && (
+                                <div className="w-full shrink-0 bg-[#12141A] border-t border-[#2D3139]/80 px-3 py-2 flex items-center gap-2.5 z-20">
+                                    <button
+                                        type="button"
+                                        onClick={alternarPlayPause}
+                                        aria-label={videoPlaying ? 'Pausar' : 'Reproduzir'}
+                                        className="w-8 h-8 rounded-lg bg-[#1C1F26] hover:bg-[#272B35] text-[#ECF0F5] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                                    >
+                                        {videoPlaying ? <IconPause className="w-4 h-4" /> : <IconPlay className="w-4 h-4 translate-x-0.5" />}
+                                    </button>
+
+                                    <span className="text-[11px] font-mono text-[#C4CCD8] tabular-nums shrink-0">
+                                        {formatVideoTime(videoCurrentTime)}
+                                    </span>
+
+                                    <input
+                                        type="range"
+                                        min={0}
+                                        max={videoDuration > 0 ? videoDuration : 1}
+                                        step={0.1}
+                                        value={Math.min(videoCurrentTime, videoDuration > 0 ? videoDuration : 1)}
+                                        onChange={handleSeekVideo}
+                                        aria-label="Progresso do vídeo"
+                                        className="flex-1 min-w-0 h-1.5 accent-[#F8A902] cursor-pointer"
+                                    />
+
+                                    <span className="text-[11px] font-mono text-[#8A93A2] tabular-nums shrink-0">
+                                        {formatVideoTime(videoDuration)}
+                                    </span>
+
+                                    <button
+                                        type="button"
+                                        onClick={alternarMudo}
+                                        aria-label={videoMuted ? 'Ativar áudio' : 'Silenciar'}
+                                        className="w-8 h-8 rounded-lg bg-[#1C1F26] hover:bg-[#272B35] text-[#ECF0F5] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                                    >
+                                        <IconVolume muted={videoMuted} className="w-4 h-4" />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={alternarTelaCheia}
+                                        aria-label={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
+                                        title={estaEmTelaCheia ? 'Sair da tela cheia' : 'Ver em tela cheia'}
+                                        className="w-8 h-8 rounded-lg bg-[#1C1F26] hover:bg-[#272B35] text-[#ECF0F5] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                                    >
+                                        {estaEmTelaCheia ? (
+                                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3" />
+                                            </svg>
+                                        ) : (
+                                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                                            </svg>
+                                        )}
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </div>
 

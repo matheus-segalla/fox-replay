@@ -5,6 +5,7 @@ import { createR2SignedGetUrl, extractR2Key, isR2Configured } from '@/lib/r2Stor
 import { verificarRateLimit } from '@/lib/rateLimit';
 import { OVERLAY_LAYOUT_VERSION } from '@/lib/brandingService';
 import { getPlatformBranding } from '@/lib/platformBranding';
+import { normalizeSponsors, sponsorsSignature } from '@/lib/videoOverlayLayout';
 import { isValidUuid } from '@/lib/validators';
 
 /**
@@ -168,12 +169,15 @@ export async function GET(request, context) {
     const bvLayoutVersion = brandingVersion?.config?.overlay_layout_version || null;
     const bvArenaUrl = brandingVersion?.config?.arena_logo?.url || null;
     const activeCustomFoxUrl = platformBranding?.customVideoLogoUrl || null;
+    const activeSponsorsSig = arenaObj ? sponsorsSignature(arenaObj.patrocinadores) : null;
+    const bvSponsorsSig = sponsorsSignature(brandingVersion?.config?.sponsors);
     const brandingMatchesActiveLogos =
       !brandingVersion ||
       (bvFoxUrl === activeCustomFoxUrl &&
         bvFoxVersion === platformBranding.assetVersion &&
         bvLayoutVersion === OVERLAY_LAYOUT_VERSION &&
-        (!arenaObj || bvArenaUrl === activeArenaVideoLogoUrl));
+        (!arenaObj ||
+          (bvArenaUrl === activeArenaVideoLogoUrl && bvSponsorsSig === activeSponsorsSig)));
     const exportRow =
       brandingMatchesActiveLogos && !expRes?.error && expRes?.data
         ? expRes.data
@@ -201,11 +205,9 @@ export async function GET(request, context) {
       logoArena: logoOficialArena,
       logoVideoArena,
       foxLogoUrl: platformBranding.videoLogoUrl,
-      patrocinadores:
-        brandingVersion?.config?.sponsors ||
-        snap?.patrocinadores ||
-        arenaObj?.patrocinadores ||
-        [],
+      patrocinadores: arenaObj
+        ? normalizeSponsors(arenaObj.patrocinadores)
+        : normalizeSponsors(brandingVersion?.config?.sponsors || snap?.patrocinadores || []),
       brandingVersion: brandingVersion
         ? {
             id: brandingVersion.id,

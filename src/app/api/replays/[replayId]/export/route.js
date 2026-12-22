@@ -7,6 +7,7 @@ import {
   ensureArenaBrandingVersion,
 } from '@/lib/brandingService';
 import { getPlatformBranding } from '@/lib/platformBranding';
+import { normalizeSponsors, sponsorsSignature } from '@/lib/videoOverlayLayout';
 import {
   DEFAULT_EXPORT_PROFILE,
   ALLOWED_EXPORT_PROFILES,
@@ -160,8 +161,11 @@ export async function POST(request, context) {
         bvFoxVersion === platformBranding.assetVersion;
       const layoutAtualizado = bvLayoutVersion === OVERLAY_LAYOUT_VERSION;
       const arenaLogoAtualizada = !arenaObj || bvArenaUrl === activeArenaVideoLogoUrl;
+      const sponsorsAtualizados =
+        !arenaObj ||
+        sponsorsSignature(bv?.config?.sponsors) === sponsorsSignature(arenaObj.patrocinadores);
 
-      if (foxLogoAtualizada && arenaLogoAtualizada && layoutAtualizado) {
+      if (foxLogoAtualizada && arenaLogoAtualizada && layoutAtualizado && sponsorsAtualizados) {
         overlayKey = bv.overlay_key || null;
       } else if (arenaObj) {
         brandingVersionId = null;
@@ -186,9 +190,15 @@ export async function POST(request, context) {
 
     const brandingSnapshotAtualizado = {
       ...(replay.branding_snapshot || {}),
+      arena_nome:
+        arenaObj?.nome || replay.branding_snapshot?.arena_nome || 'Arena Parceira',
       arena_logo_url:
         activeArenaVideoLogoUrl || replay.branding_snapshot?.arena_logo_url || null,
       fox_logo_url: activeFoxLogoUrl,
+      patrocinadores: arenaObj
+        ? normalizeSponsors(arenaObj.patrocinadores)
+        : normalizeSponsors(replay.branding_snapshot?.patrocinadores),
+      overlay_layout_version: OVERLAY_LAYOUT_VERSION,
     };
 
     const result = await enqueueReplayExport({

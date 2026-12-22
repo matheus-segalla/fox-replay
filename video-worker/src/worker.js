@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { generateBrandingOverlays } from './branding.js';
 import { log } from './logger.js';
+import { OVERLAY_LAYOUT_VERSION, getSponsorCycles, normalizeSponsors } from './overlayLayout.js';
 import { processVideoWithFfmpeg } from './processor.js';
 import { downloadOverlayCached, downloadRawVideo, uploadExportVideo } from './storage.js';
 import { validateFinalMp4 } from './validator.js';
@@ -20,8 +21,16 @@ async function updateExportStatus(supabase, exportId, fields) {
 }
 
 function resolveProfileDimensions(profile) {
-  if (typeof profile === 'string' && profile.includes('720x1280')) {
-    return { width: 720, height: 1280 };
+  if (typeof profile === 'string') {
+    if (profile.includes('1920x1080')) {
+      return { width: 1920, height: 1080 };
+    }
+    if (profile.includes('1280x720')) {
+      return { width: 1280, height: 720 };
+    }
+    if (profile.includes('720x1280')) {
+      return { width: 720, height: 1280 };
+    }
   }
   return { width: 1080, height: 1920 };
 }
@@ -71,22 +80,37 @@ export async function processSingleJob({
     await downloadRawVideo(supabase, job.raw_path, rawFilePath);
     const downloadMs = Date.now() - downloadStart;
 
-    // Baixa overlay pré-composto da versão direto no cache; fallback para geração local se job legado
     const overlayStart = Date.now();
     let overlayCacheHit = false;
-    let finalOverlayPath = null;
+    let overlayPlan = null;
     let overlayMatchesTarget = false;
+
     const overlayKey = job.branding_snapshot?.overlay_key;
-    if (overlayKey) {
-      finalOverlayPath = await downloadOverlayCached(overlayKey, null, {
+    const layoutMatches =
+      job.branding_snapshot?.overlay_layout_version === OVERLAY_LAYOUT_VERSION;
+    const sponsorCycles = getSponsorCycles(
+      normalizeSponsors(job.branding_snapshot?.patrocinadores)
+    );
+    const canReuseStaticOverlay =
+      Boolean(overlayKey) && layoutMatches && sponsorCycles.mode !== 'rotate';
+
+    if (canReuseStaticOverlay) {
+      const cachedPath = await downloadOverlayCached(overlayKey, null, {
         onCacheStatus: (hit) => {
           overlayCacheHit = hit;
         },
       }).catch(() => null);
+      if (cachedPath) {
+        overlayPlan = {
+          mode: 'static',
+          baseOverlayPath: cachedPath,
+          cyclePaths: [],
+        };
+      }
     }
 
-    if (!finalOverlayPath) {
-      const generated = await generateBrandingOverlays(job.branding_snapshot, workDir, {
+    if (!overlayPlan) {
+      overlayPlan = await generateBrandingOverlays(job.branding_snapshot, workDir, {
         arenaId: job.arena_id ?? job.branding_snapshot?.arena_id ?? null,
         quadraId: job.quadra_id ?? job.branding_snapshot?.quadra_id ?? null,
         width,
@@ -95,7 +119,6 @@ export async function processSingleJob({
           overlayCacheHit = hit;
         },
       });
-      finalOverlayPath = generated[0];
       overlayMatchesTarget = true;
     }
     const overlayMs = Date.now() - overlayStart;
@@ -103,7 +126,7 @@ export async function processSingleJob({
     const ffmpegStart = Date.now();
     const ffmpegInfo = await processVideoWithFfmpeg({
       rawFilePath,
-      overlayPath: finalOverlayPath,
+      overlayPlan,
       outputFilePath: finalFilePath,
       width,
       height,
@@ -169,6 +192,7 @@ export async function processSingleJob({
       priority: job.priority ?? null,
       triggerSource: job.trigger_source ?? null,
       overlayCacheHit,
+      rotationStrategy: ffmpegInfo?.rotationStrategy || null,
       audioMode: ffmpegInfo?.audioMode || null,
       downloadMs,
       overlayMs,
