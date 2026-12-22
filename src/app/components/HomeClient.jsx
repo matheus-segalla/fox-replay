@@ -181,7 +181,7 @@ export default function HomeClient({ arenasIniciais = [] }) {
       {/* MODAL DE SELEÇÃO POR CIDADE */}
       {modalAberto && (
         <div
-          className="fixed inset-0 bg-black/75 backdrop-blur-md z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 animate-backdrop-enter safe-pb"
+          className="fixed inset-0 bg-black/75 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-backdrop-enter safe-pt safe-pb"
           onClick={() => setModalAberto(false)}
         >
           <div
