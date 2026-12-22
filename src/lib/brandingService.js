@@ -7,7 +7,7 @@ import { isR2Configured, putR2ObjectBuffer } from './r2Storage';
 const WIDTH = 1080;
 const HEIGHT = 1920;
 const FOX_LOGO_PATH = path.join(process.cwd(), 'public', 'images', 'logo-fox-escudo.png');
-export const DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION = '2026-shield-v3';
+export const DEFAULT_FOX_VIDEO_LOGO_ASSET_VERSION = '2026-shield-v4';
 export const OVERLAY_LAYOUT_VERSION = '2026-align-v2';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_MIME_TYPES = new Set([

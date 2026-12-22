@@ -47,14 +47,14 @@ export default function BenefitsSection() {
     return (
         <section id="beneficios" className="scroll-mt-24 space-y-10">
             <div className="text-center space-y-3 max-w-2xl mx-auto">
-                <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-[#FF9900] bg-[#F7EBD7]/80 px-3.5 py-1 rounded-full border border-[#EAE8E5]">
+                <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-[#F8A902] bg-[#18191C] px-3.5 py-1 rounded-full border border-[#2D3139]">
                     Valor para o Negócio
                 </span>
-                <h2 className="text-2xl sm:text-4xl font-black text-[#111111] uppercase tracking-tight leading-tight">
+                <h2 className="text-2xl sm:text-4xl font-black text-[#ECF0F5] uppercase tracking-tight leading-tight">
                     Sua arena ganha.{' '}
-                    <span className="text-[#FF9900]">Seus atletas também.</span>
+                    <span className="text-[#F8A902]">Seus atletas também.</span>
                 </h2>
-                <p className="text-xs sm:text-sm text-[#68666B] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#9FA8B6] leading-relaxed">
                     Mais do que registrar jogadas, o FOX Replay cria uma experiência diferenciada e novas possibilidades para o seu complexo esportivo.
                 </p>
             </div>
@@ -63,27 +63,27 @@ export default function BenefitsSection() {
                 {BENEFICIOS.map((b) => (
                     <div
                         key={b.numero}
-                        className="bg-white border border-[#EAE8E5] hover:border-[#FF9900]/60 rounded-2xl p-6 transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between space-y-4 group"
+                        className="bg-[#18191C] border border-[#2D3139] hover:border-[#F8A902]/60 rounded-2xl p-6 transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between space-y-4 group"
                     >
                         <div className="space-y-3">
                             <div className="flex items-center justify-between">
-                                <div className="w-10 h-10 rounded-xl bg-[#FCFBF9] border border-[#EAE8E5] text-[#FF9900] flex items-center justify-center group-hover:bg-[#F7EBD7]/60 transition-colors">
+                                <div className="w-10 h-10 rounded-xl bg-[#22242A] border border-[#2D3139] text-[#F8A902] flex items-center justify-center group-hover:bg-[#F8A902]/15 transition-colors">
                                     {b.icone}
                                 </div>
-                                <span className="text-[11px] font-mono font-bold text-[#68666B]">
+                                <span className="text-[11px] font-mono font-bold text-[#8A93A2]">
                                     {b.numero}
                                 </span>
                             </div>
 
-                            <h3 className="text-sm font-black text-[#111111] uppercase tracking-wide">
+                            <h3 className="text-sm font-black text-[#ECF0F5] uppercase tracking-wide">
                                 {b.titulo}
                             </h3>
-                            <p className="text-xs text-[#68666B] leading-relaxed">
+                            <p className="text-xs text-[#9FA8B6] leading-relaxed">
                                 {b.descricao}
                             </p>
                         </div>
 
-                        <div className="h-0.5 w-8 bg-[#FF9900] rounded-full" />
+                        <div className="h-0.5 w-8 bg-[#F8A902] rounded-full" />
                     </div>
                 ))}
             </div>

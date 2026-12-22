@@ -28,14 +28,19 @@ export default function HomeClient({ arenasIniciais = [] }) {
   const [cidadeSelecionada, setCidadeSelecionada] = useState('');
   const [entrandoArenaId, setEntrandoArenaId] = useState(null);
 
-  // Fecha modal de cidades com Escape
+  // Fecha modal de cidades com Escape e bloqueia scroll de fundo
   useEffect(() => {
     if (!modalAberto) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e) => {
       if (e.key === 'Escape') setModalAberto(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [modalAberto]);
 
   // Carrega última arena e contagem de favoritos locais (após hidratação)
@@ -136,13 +141,13 @@ export default function HomeClient({ arenasIniciais = [] }) {
   };
 
   return (
-    <div className="min-h-dvh bg-[#FCFBF9] text-[#111111] font-sans selection:bg-[#FF9900] selection:text-[#111111] relative flex flex-col justify-between overflow-x-hidden safe-pb">
+    <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans selection:bg-[#F8A902] selection:text-[#0B0C0E] relative flex flex-col justify-between overflow-x-hidden safe-pb">
       {/* SISTEMA DECORATIVO DE FUNDO CSS + SVG */}
       <LandingBackground />
 
       {/* HEADER MINIMALISTA E CONTEXTUAL */}
       <AppHeader
-        theme="light"
+        theme="dark"
         activeRoute="home"
         lancesFavoritosCount={lancesFavoritosCount}
       />
@@ -176,22 +181,22 @@ export default function HomeClient({ arenasIniciais = [] }) {
       {/* MODAL DE SELEÇÃO POR CIDADE */}
       {modalAberto && (
         <div
-          className="fixed inset-0 bg-[#111111]/45 backdrop-blur-md z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 animate-fadeIn safe-pb"
+          className="fixed inset-0 bg-black/75 backdrop-blur-md z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 animate-backdrop-enter safe-pb"
           onClick={() => setModalAberto(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="modal-arenas-titulo"
-            className="bg-[#FCFBF9] border border-[#EAE8E5] rounded-3xl p-6 w-full max-w-[420px] max-h-[85dvh] overflow-y-auto overscroll-contain space-y-5 relative shadow-2xl"
+            className="animate-modal-enter bg-[#18191C] border border-[#2D3139] rounded-3xl p-6 w-full max-w-[420px] max-h-[85dvh] overflow-y-auto overscroll-contain space-y-5 relative shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex justify-between items-center">
               <div className="flex items-center gap-2">
-                <IconMapPin className="w-4 h-4 text-[#FF9900]" />
+                <IconMapPin className="w-4 h-4 text-[#F8A902]" />
                 <h3
                   id="modal-arenas-titulo"
-                  className="font-bold text-xs uppercase tracking-wider text-[#111111]"
+                  className="font-bold text-xs uppercase tracking-wider text-[#ECF0F5]"
                 >
                   Selecionar Complexo Esportivo
                 </h3>
@@ -200,7 +205,7 @@ export default function HomeClient({ arenasIniciais = [] }) {
                 type="button"
                 onClick={() => setModalAberto(false)}
                 aria-label="Fechar modal"
-                className="text-[#68666B] hover:text-[#111111] transition-colors bg-white border border-[#EAE8E5] w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer active:scale-95"
+                className="text-[#9FA8B6] hover:text-[#ECF0F5] transition-colors bg-[#22242A] border border-[#2D3139] w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer active:scale-95"
               >
                 <IconX className="w-3.5 h-3.5" />
               </button>
@@ -208,11 +213,11 @@ export default function HomeClient({ arenasIniciais = [] }) {
 
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold uppercase text-[#68666B] tracking-wider">
+                <label className="block text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
                   1. Cidade
                 </label>
                 <CustomSelect
-                  theme="light"
+                  theme="dark"
                   value={cidadeSelecionada}
                   onChange={(val) => setCidadeSelecionada(val)}
                   placeholder="Selecione o município..."
@@ -226,16 +231,16 @@ export default function HomeClient({ arenasIniciais = [] }) {
 
               {cidadeSelecionada && (
                 <div className="space-y-1.5 animate-fadeIn">
-                  <label className="block text-[10px] font-bold uppercase text-[#68666B] tracking-wider">
+                  <label className="block text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
                     2. Arenas Parceiras
                   </label>
 
                   {arenasDaCidade.length === 0 ? (
-                    <p className="text-[11px] text-[#68666B] font-medium px-1 py-2">
+                    <p className="text-[11px] text-[#9FA8B6] font-medium px-1 py-2">
                       Nenhum complexo ativo nesta área.
                     </p>
                   ) : (
-                    <div className="bg-white border border-[#EAE8E5] rounded-xl max-h-[200px] overflow-y-auto divide-y divide-[#EAE8E5]/70">
+                    <div className="bg-[#0B0C0E] border border-[#2D3139] rounded-xl max-h-[200px] overflow-y-auto divide-y divide-[#2D3139]/70">
                       {arenasDaCidade.map((item) => (
                         <button
                           key={item.id}
@@ -244,17 +249,17 @@ export default function HomeClient({ arenasIniciais = [] }) {
                             setModalAberto(false);
                             acessarArena(item);
                           }}
-                          className="w-full px-4 py-3 text-xs text-[#111111] font-bold hover:bg-[#FCFBF9] hover:text-[#FF9900] cursor-pointer transition-colors flex items-center justify-between group text-left"
+                          className="w-full px-4 py-3 text-xs text-[#ECF0F5] font-bold hover:bg-[#22242A] hover:text-[#FBBF24] cursor-pointer transition-colors flex items-center justify-between group text-left"
                         >
                           <div className="flex items-center gap-2.5">
-                            <span className="w-6 h-6 rounded-md bg-[#F7EBD7] text-[#111111] text-[10px] font-black flex items-center justify-center border border-[#FF9900]/25">
+                            <span className="w-6 h-6 rounded-md bg-[#22242A] text-[#F8A902] text-[10px] font-black flex items-center justify-center border border-[#2D3139]">
                               {getIniciais(item.nome)}
                             </span>
                             <span>{item.nome}</span>
                           </div>
-                          <span className="text-[#68666B] group-hover:text-[#FF9900] text-[11px] font-medium transition-colors flex items-center gap-1">
+                          <span className="text-[#9FA8B6] group-hover:text-[#FBBF24] text-[11px] font-medium transition-colors flex items-center gap-1">
                             <span>Entrar</span>
-                            <IconArrowRight className="w-3.5 h-3.5" />
+                            <IconArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                           </span>
                         </button>
                       ))}

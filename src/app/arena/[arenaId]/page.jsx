@@ -137,7 +137,7 @@ export async function generateMetadata({ params }) {
     ? `Assista, baixe e compartilhe os melhores lances e replays da ${arena.nome} em ${localizacao} pelo FOX REPLAY.`
     : `Assista, baixe e compartilhe os melhores lances e replays da ${arena.nome} pelo FOX REPLAY.`;
 
-  const imagem = arena.logo_url || '/logo-fox.jpeg';
+  const imagem = arena.logo_url || '/og-image.png';
 
   return {
     title: titulo,

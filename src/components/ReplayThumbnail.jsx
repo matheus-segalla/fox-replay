@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { isOptimizableImageUrl } from '@/lib/validators';
+import BrandLogo from '@/components/BrandLogo';
 
 /**
  * Renderiza miniatura ultra-leve de replay sem sobrecarregar decodificadores ou tráfego de vídeo:
@@ -30,17 +31,15 @@ export default function ReplayThumbnail({ thumbnailUrl, alt = 'Miniatura do lanc
         />
       ) : (
         /* Poster esportivo estilizado sem consumo de banda de vídeo */
-        <div className="w-full h-full flex flex-col items-center justify-center relative bg-gradient-to-br from-zinc-900 via-zinc-950 to-black p-4 text-center">
+        <div className="w-full h-full flex flex-col items-center justify-center relative bg-gradient-to-br from-[#18191C] via-[#0B0C0E] to-[#000000] p-4 text-center">
           {/* Textura de fundo e linhas geométricas de quadra */}
-          <div className="absolute inset-0 bg-[radial-gradient(#3f3f46_1px,transparent_1px)] [background-size:16px_16px] opacity-20 pointer-events-none" />
+          <div className="absolute inset-0 bg-[radial-gradient(#2D3139_1px,transparent_1px)] [background-size:16px_16px] opacity-30 pointer-events-none" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none" />
           
           {/* Marca d'água sutil Fox Replay */}
-          <div className="relative z-10 flex flex-col items-center gap-1.5 opacity-60 group-hover:opacity-85 transition-opacity">
-            <span className="text-[10px] font-black tracking-widest text-zinc-500 uppercase">
-              FOX <span className="text-amber-500">REPLAY</span>
-            </span>
-            <span className="text-[11px] font-medium text-zinc-400">
+          <div className="relative z-10 flex flex-col items-center gap-2 opacity-75 group-hover:opacity-95 transition-opacity">
+            <BrandLogo variant="wordmark" className="h-6 w-auto" />
+            <span className="text-[11px] font-medium text-[#9FA8B6]">
               Vídeo HD 30s
             </span>
           </div>

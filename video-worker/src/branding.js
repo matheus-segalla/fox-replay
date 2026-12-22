@@ -9,7 +9,7 @@ import { pruneCacheDir } from './cacheUtils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FOX_LOGO_PATH = path.resolve(__dirname, '../assets/logo-fox-escudo.png');
-const FOX_LOGO_ASSET_VERSION = '2026-shield-v3';
+const FOX_LOGO_ASSET_VERSION = '2026-shield-v4';
 const OVERLAY_LAYOUT_VERSION = '2026-align-v2';
 const CACHE_DIR = path.join(os.tmpdir(), 'fox-replay-image-cache');
 

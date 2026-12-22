@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
 import { isSuperAdmin } from '../../lib/auth';
 import AppHeader from '@/components/AppHeader';
+import BrandLogo from '@/components/BrandLogo';
 import CustomSelect from '@/components/CustomSelect';
 
 function ConteudoAtivarTecnico() {
@@ -136,10 +137,10 @@ function ConteudoAtivarTecnico() {
 
   if (carregando) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-zinc-950 text-white">
-        <div className="text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="animate-pulse text-amber-500 font-bold text-xs uppercase tracking-wider">
+      <div className="flex items-center justify-center min-h-screen bg-[#0B0C0E] text-[#ECF0F5]">
+        <div className="text-center space-y-4">
+          <BrandLogo variant="shield" priority className="w-20 h-20 mx-auto animate-brand-pulse" />
+          <p className="text-[#F8A902] font-bold text-xs uppercase tracking-wider">
             Verificando credenciais técnicas...
           </p>
         </div>
@@ -148,22 +149,20 @@ function ConteudoAtivarTecnico() {
   }
 
   return (
-    <div className="min-h-dvh bg-zinc-950 text-white font-sans flex flex-col justify-between relative overflow-x-hidden safe-pb">
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[450px] h-[450px] bg-amber-500/15 rounded-full blur-[140px] pointer-events-none" />
+    <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans flex flex-col justify-between relative overflow-x-hidden safe-pb">
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[450px] h-[450px] bg-[#F8A902]/12 rounded-full blur-[140px] pointer-events-none" />
 
       <AppHeader theme="dark" activeRoute="admin" badge="Ativação em Campo" showLogout={true} />
 
       <main className="flex-1 flex items-center justify-center p-5 relative z-10">
-        <div className="w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-6">
+        <div className="w-full max-w-sm bg-[#18191C] border border-[#2D3139] rounded-3xl p-6 shadow-2xl space-y-6">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 text-black flex items-center justify-center font-black text-xl shadow-md">
-              ⚡
-            </div>
+            <BrandLogo variant="shield" className="w-12 h-12 shrink-0" />
             <div>
-              <h1 className="text-sm font-black uppercase text-white tracking-wider">
+              <h1 className="text-sm font-black uppercase text-[#ECF0F5] tracking-wider">
                 Ativação Técnica de Totem
               </h1>
-              <p className="text-[11px] text-zinc-400 font-medium">
+              <p className="text-[11px] text-[#9FA8B6] font-medium">
                 Uso exclusivo da equipe Fox Replay
               </p>
             </div>

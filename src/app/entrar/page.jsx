@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import BrandLogo from '@/components/BrandLogo';
 import { supabase } from '../../lib/supabase';
 import { isSuperAdmin, sanitizarRedirect } from '../../lib/auth';
 import { MIN_PASSWORD_LENGTH, validarNovaSenha } from '../../lib/validators';
@@ -211,42 +211,33 @@ function FormularioEntrarUnificado() {
   };
 
   return (
-    <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans flex flex-col justify-between relative overflow-x-hidden safe-pb">
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#e4e4e7_1px,transparent_1px),linear-gradient(to_bottom,#e4e4e7_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-60 pointer-events-none" />
-      <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-amber-500/10 rounded-full blur-[140px] pointer-events-none" />
+    <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans flex flex-col justify-between relative overflow-x-hidden safe-pb">
+      <div className="absolute inset-0 fox-editorial-grid [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-45 pointer-events-none" />
+      <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[500px] h-[300px] bg-[#F8A902]/10 rounded-full blur-[140px] pointer-events-none" />
 
       {/* HEADER SIMPLES */}
       <header className="w-full max-w-5xl mx-auto px-6 py-4 flex justify-between items-center z-10">
         <Link
           href="/"
-          className="text-xs font-semibold text-zinc-600 hover:text-zinc-900 flex items-center gap-1.5 transition-colors"
+          className="text-xs font-semibold text-[#C4CCD8] hover:text-[#ECF0F5] flex items-center gap-1.5 transition-colors"
         >
           <IconArrowLeft className="w-3.5 h-3.5" />
           <span>Voltar ao Início</span>
         </Link>
 
-        <Link href="/" className="flex items-center gap-2">
-          <Image
-            src="/logo-fox.jpeg"
-            alt="Fox Replay"
-            width={28}
-            height={28}
-            priority
-            className="w-7 h-7 object-cover rounded-lg border border-zinc-200"
-          />
-          <span className="text-sm font-black tracking-wider uppercase">
-            FOX <span className="text-amber-500">REPLAY</span>
-          </span>
+        <Link href="/" className="flex items-center">
+          <BrandLogo variant="wordmark" priority className="h-7 sm:h-8 w-auto" />
         </Link>
       </header>
 
       {/* CONTAINER CENTRAL */}
-      <main className="w-full max-w-md mx-auto px-5 py-8 z-10 flex-1 flex flex-col justify-center">
-        <div className="bg-white border border-zinc-200 rounded-3xl p-6 sm:p-8 shadow-xl shadow-zinc-200/50 space-y-6">
+      <main className="w-full max-w-md mx-auto px-5 py-6 z-10 flex-1 flex flex-col justify-center">
+        <div className="bg-[#18191C] border border-[#2D3139] rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
           {/* TOPO DO CARD */}
-          <div className="text-center space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 bg-amber-500/10 px-3 py-1 rounded-full">
-              <span>
+          <div className="text-center space-y-2.5">
+            <BrandLogo variant="shield" priority className="w-36 sm:w-44 h-auto mx-auto" />
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#F8A902] bg-[#22242A] border border-[#2D3139] px-3 py-1 rounded-full">
                 {modo === 'recuperar'
                   ? 'Recuperação de Acesso'
                   : modo === 'login'
@@ -254,14 +245,14 @@ function FormularioEntrarUnificado() {
                   : 'Conta Gratuita de Atleta'}
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-black text-zinc-900 tracking-tight uppercase">
+            <h1 className="text-xl sm:text-2xl font-black text-[#ECF0F5] tracking-tight uppercase">
               {modo === 'recuperar'
                 ? 'Recuperar Minha Senha'
                 : modo === 'login'
                 ? 'Entrar na Plataforma'
                 : 'Crie seu Perfil de Atleta'}
             </h1>
-            <p className="text-xs text-zinc-500 font-normal">
+            <p className="text-xs text-[#9FA8B6] font-normal">
               {modo === 'recuperar'
                 ? 'Informe seu e-mail cadastrado para receber um link seguro de redefinição.'
                 : modo === 'login'
@@ -271,14 +262,14 @@ function FormularioEntrarUnificado() {
           </div>
 
           {motivo === 'gestor' && modo === 'login' && (
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-900 text-xs font-medium flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+            <div className="p-3 rounded-2xl bg-[#F8A902]/12 border border-[#F8A902]/30 text-[#FBBF24] text-xs font-medium flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#F8A902] shrink-0" />
               <span>Use o e-mail e senha de Gestor ou Administrador para continuar.</span>
             </div>
           )}
 
           {/* ABAS SELETORAS */}
-          <div className="flex bg-zinc-100 p-1 rounded-2xl">
+          <div className="flex bg-[#0B0C0E] border border-[#2D3139] p-1 rounded-2xl">
             <button
               type="button"
               onClick={() => {
@@ -287,8 +278,8 @@ function FormularioEntrarUnificado() {
               }}
               className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all min-h-[42px] cursor-pointer active:scale-95 ${
                 modo === 'login'
-                  ? 'bg-white text-zinc-900 shadow-xs'
-                  : 'text-zinc-500 hover:text-zinc-800'
+                  ? 'bg-[#22242A] text-[#ECF0F5] shadow-xs border border-[#2D3139]'
+                  : 'text-[#9FA8B6] hover:text-[#ECF0F5]'
               }`}
             >
               Já tenho conta
@@ -301,8 +292,8 @@ function FormularioEntrarUnificado() {
               }}
               className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all min-h-[42px] cursor-pointer active:scale-95 ${
                 modo === 'cadastro'
-                  ? 'bg-white text-zinc-900 shadow-xs'
-                  : 'text-zinc-500 hover:text-zinc-800'
+                  ? 'bg-[#22242A] text-[#ECF0F5] shadow-xs border border-[#2D3139]'
+                  : 'text-[#9FA8B6] hover:text-[#ECF0F5]'
               }`}
             >
               Sou Atleta (Criar Conta)
@@ -310,12 +301,12 @@ function FormularioEntrarUnificado() {
           </div>
 
           {erro && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-600 rounded-xl text-xs font-medium">
+            <div className="p-3 bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#F87171] rounded-xl text-xs font-medium">
               {erro}
             </div>
           )}
           {sucesso && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-xs font-medium">
+            <div className="p-3 bg-[#22C55E]/10 border border-[#22C55E]/30 text-[#22C55E] rounded-xl text-xs font-medium">
               {sucesso}
             </div>
           )}
@@ -325,7 +316,7 @@ function FormularioEntrarUnificado() {
             {modo === 'cadastro' && (
               <>
                 <div className="space-y-1">
-                  <label className="block text-[10px] font-bold uppercase text-zinc-500 tracking-wider">
+                  <label className="block text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
                     Nome Completo
                   </label>
                   <div className="relative">
@@ -337,18 +328,18 @@ function FormularioEntrarUnificado() {
                       value={nome}
                       onChange={(e) => setNome(e.target.value)}
                       placeholder="Ex: Matheus Silva"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs font-medium focus:outline-none focus:border-amber-500 focus:bg-white transition-all min-h-[42px]"
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] placeholder:text-[#8A93A2] text-xs font-medium focus:outline-none focus:border-[#F8A902] transition-all min-h-[42px]"
                     />
-                    <IconUser className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <IconUser className="w-4 h-4 text-[#8A93A2] absolute left-3 top-1/2 -translate-y-1/2" />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-[10px] font-bold uppercase text-zinc-500 tracking-wider">
+                  <label className="block text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
                     Esporte Principal
                   </label>
                   <CustomSelect
-                    theme="light"
+                    theme="dark"
                     value={esporte}
                     onChange={(val) => setEsporte(val)}
                     ariaLabel="Esporte Principal"
@@ -368,7 +359,7 @@ function FormularioEntrarUnificado() {
             )}
 
             <div className="space-y-1">
-              <label className="block text-[10px] font-bold uppercase text-zinc-500 tracking-wider">
+              <label className="block text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
                 E-mail
               </label>
               <div className="relative">
@@ -382,16 +373,16 @@ function FormularioEntrarUnificado() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="seu@email.com"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs font-medium focus:outline-none focus:border-amber-500 focus:bg-white transition-all min-h-[42px]"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] placeholder:text-[#8A93A2] text-xs font-medium focus:outline-none focus:border-[#F8A902] transition-all min-h-[42px]"
                 />
-                <IconMail className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <IconMail className="w-4 h-4 text-[#8A93A2] absolute left-3 top-1/2 -translate-y-1/2" />
               </div>
             </div>
 
             {modo !== 'recuperar' && (
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="block text-[10px] font-bold uppercase text-zinc-500 tracking-wider">
+                  <label className="block text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
                     Senha
                   </label>
                   {modo === 'login' && (
@@ -402,7 +393,7 @@ function FormularioEntrarUnificado() {
                         setErro('');
                         setSucesso('');
                       }}
-                      className="text-[11px] font-bold text-amber-700 hover:text-amber-800 underline cursor-pointer"
+                      className="text-[11px] font-bold text-[#F8A902] hover:text-[#FBBF24] underline cursor-pointer"
                     >
                       Esqueci minha senha
                     </button>
@@ -421,21 +412,21 @@ function FormularioEntrarUnificado() {
                         ? `Mínimo ${MIN_PASSWORD_LENGTH} caracteres`
                         : 'Sua senha'
                     }
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-900 text-xs font-medium focus:outline-none focus:border-amber-500 focus:bg-white transition-all min-h-[42px]"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] placeholder:text-[#8A93A2] text-xs font-medium focus:outline-none focus:border-[#F8A902] transition-all min-h-[42px]"
                   />
-                  <IconLock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <IconLock className="w-4 h-4 text-[#8A93A2] absolute left-3 top-1/2 -translate-y-1/2" />
                 </div>
               </div>
             )}
 
             {modo === 'cadastro' && (
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-[11px] text-zinc-600 leading-relaxed cursor-pointer select-none">
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[11px] text-[#C4CCD8] leading-relaxed cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={aceitouTermos}
                   onChange={(e) => setAceitouTermos(e.target.checked)}
                   required
-                  className="mt-0.5 h-4 w-4 rounded border-zinc-300 text-amber-600 focus:ring-amber-500 shrink-0 cursor-pointer accent-amber-500"
+                  className="mt-0.5 h-4 w-4 rounded border-[#2D3139] text-[#F8A902] focus:ring-[#F8A902] shrink-0 cursor-pointer accent-[#F8A902]"
                 />
                 <span>
                   Li e aceito os{' '}
@@ -443,7 +434,7 @@ function FormularioEntrarUnificado() {
                     href="/termos"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-amber-700 hover:underline font-bold"
+                    className="text-[#F8A902] hover:underline font-bold"
                   >
                     Termos de Uso
                   </Link>{' '}
@@ -452,7 +443,7 @@ function FormularioEntrarUnificado() {
                     href="/privacidade"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-amber-700 hover:underline font-bold"
+                    className="text-[#F8A902] hover:underline font-bold"
                   >
                     Política de Privacidade (LGPD)
                   </Link>
@@ -464,7 +455,7 @@ function FormularioEntrarUnificado() {
             <button
               type="submit"
               disabled={carregando}
-              className="w-full py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md active:scale-95 flex items-center justify-center gap-2 mt-2 disabled:opacity-60 cursor-pointer min-h-[48px]"
+              className="w-full py-3.5 rounded-xl bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-extrabold text-xs uppercase tracking-wider transition-all shadow-md active:scale-95 flex items-center justify-center gap-2 mt-2 disabled:opacity-60 cursor-pointer min-h-[48px]"
             >
               <span>
                 {carregando
@@ -486,7 +477,7 @@ function FormularioEntrarUnificado() {
                   setErro('');
                   setSucesso('');
                 }}
-                className="w-full py-2 text-xs font-bold text-zinc-600 hover:text-zinc-900 cursor-pointer"
+                className="w-full py-2 text-xs font-bold text-[#9FA8B6] hover:text-[#ECF0F5] cursor-pointer"
               >
                 ← Voltar para o login
               </button>
@@ -494,19 +485,19 @@ function FormularioEntrarUnificado() {
           </form>
 
           {modo === 'cadastro' && (
-            <div className="p-3 bg-amber-50/60 border border-amber-200/80 rounded-2xl text-[11px] text-amber-900 space-y-1">
-              <span className="font-bold block">Proteção Permanente de Lances</span>
-              <p className="text-amber-800/90 leading-relaxed font-normal">
+            <div className="p-3 bg-[#F8A902]/10 border border-[#F8A902]/25 rounded-2xl text-[11px] text-[#ECF0F5] space-y-1">
+              <span className="font-bold text-[#FBBF24] block">Proteção Permanente de Lances</span>
+              <p className="text-[#C4CCD8] leading-relaxed font-normal">
                 Os lances gerais da quadra expiram após 5 dias. Ao salvar com seu perfil, suas jogadas favoritas nunca são apagadas.
               </p>
             </div>
           )}
 
           {/* CTA COMERCIAL PARA NOVAS ARENAS */}
-          <div className="text-center pt-2 border-t border-zinc-100">
-            <p className="text-[11px] text-zinc-500 font-medium">
+          <div className="text-center pt-2 border-t border-[#2D3139]">
+            <p className="text-[11px] text-[#9FA8B6] font-medium">
               Quer levar o Fox Replay para o seu complexo esportivo?{' '}
-              <Link href="/para-arenas#contato" className="text-amber-600 hover:text-amber-700 underline font-bold">
+              <Link href="/para-arenas#contato" className="text-[#F8A902] hover:text-[#FBBF24] underline font-bold">
                 Solicitar implantação ➔
               </Link>
             </p>
@@ -514,7 +505,7 @@ function FormularioEntrarUnificado() {
         </div>
       </main>
 
-      <footer className="w-full py-4 text-center z-10 text-[10px] text-zinc-400 uppercase tracking-widest font-semibold">
+      <footer className="w-full py-4 text-center z-10 text-[10px] text-[#8A93A2] uppercase tracking-widest font-semibold">
         © {new Date().getFullYear()} FOX REPLAY • TECNOLOGIA ESPORTIVA
       </footer>
     </div>
@@ -525,7 +516,7 @@ export default function EntrarPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-zinc-50 flex items-center justify-center text-xs text-zinc-400">
+        <div className="min-h-screen bg-[#0B0C0E] flex items-center justify-center text-xs text-[#9FA8B6]">
           Carregando...
         </div>
       }

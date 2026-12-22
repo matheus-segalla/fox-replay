@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
+import BrandLogo from '@/components/BrandLogo';
 import { montarUrlWhatsAppSuporte } from '@/lib/auth';
 import CustomSelect from '@/components/CustomSelect';
 
@@ -76,28 +76,20 @@ export default function LeadFormSection() {
 
     return (
         <section id="contato" className="scroll-mt-24">
-            <div className="max-w-3xl mx-auto w-full bg-white text-[#111111] rounded-3xl p-6 sm:p-10 space-y-6 shadow-[0_18px_50px_-22px_rgba(17,17,17,0.12)] border border-[#EAE8E5]">
+            <div className="max-w-3xl mx-auto w-full bg-[#18191C] text-[#ECF0F5] rounded-3xl p-6 sm:p-10 space-y-6 shadow-[0_18px_50px_-22px_rgba(0,0,0,0.85)] border border-[#2D3139]">
                 {/* CABEÇALHO */}
-                <div className="flex flex-col items-center justify-center text-center space-y-2.5">
-                    <div className="flex items-center gap-2.5">
-                        <Image
-                            src="/logo-fox.jpeg"
-                            alt="Logo FOX Replay"
-                            width={34}
-                            height={34}
-                            className="h-8 w-8 object-cover rounded-lg border border-[#EAE8E5] bg-[#111111]"
-                        />
-                        <span className="text-[10px] font-mono tracking-widest text-[#111111] uppercase bg-[#F7EBD7] px-3 py-1 rounded-full border border-[#EAE8E5] font-bold">
-                            Diagnóstico Comercial
-                        </span>
-                    </div>
+                <div className="flex flex-col items-center justify-center text-center space-y-3">
+                    <BrandLogo variant="shield" className="w-16 h-16" />
+                    <span className="text-[10px] font-mono tracking-widest text-[#F8A902] uppercase bg-[#22242A] px-3 py-1 rounded-full border border-[#2D3139] font-bold">
+                        Diagnóstico Comercial
+                    </span>
 
-                    <h2 className="text-2xl sm:text-3xl font-black text-[#111111] tracking-tight uppercase">
-                        Seja uma <span className="text-[#FF9900]">Arena Parceira</span>
+                    <h2 className="text-2xl sm:text-3xl font-black text-[#ECF0F5] tracking-tight uppercase">
+                        Seja uma <span className="text-[#F8A902]">Arena Parceira</span>
                     </h2>
 
-                    <p className="text-[#68666B] text-xs sm:text-sm leading-relaxed max-w-lg">
-                        Preencha os dados da sua arena para iniciarmos o diagnóstico técnico e elaborarmos uma proposta sob medida. Campos marcados com <span className="text-[#FF9900] font-bold">*</span> são obrigatórios.
+                    <p className="text-[#9FA8B6] text-xs sm:text-sm leading-relaxed max-w-lg">
+                        Preencha os dados da sua arena para iniciarmos o diagnóstico técnico e elaborarmos uma proposta sob medida. Campos marcados com <span className="text-[#F8A902] font-bold">*</span> são obrigatórios.
                     </p>
                 </div>
 
@@ -105,8 +97,8 @@ export default function LeadFormSection() {
                 <form onSubmit={handleSolicitarAvaliacao} noValidate className="space-y-5">
                     {/* 1. QUANTIDADE DE QUADRAS */}
                     <div>
-                        <label className="block text-[11px] font-bold text-[#111111] mb-2 uppercase tracking-wider">
-                            1. Quantidade de Quadras <span className="text-[#FF9900]">*</span>
+                        <label className="block text-[11px] font-bold text-[#C4CCD8] mb-2 uppercase tracking-wider">
+                            1. Quantidade de Quadras <span className="text-[#F8A902]">*</span>
                         </label>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                             {OPCOES_QUADRAS.map((opcao) => {
@@ -118,12 +110,12 @@ export default function LeadFormSection() {
                                         onClick={() => setQuadras(opcao.id)}
                                         className={`p-3 rounded-xl border text-center transition-all cursor-pointer min-h-[56px] ${
                                             selecionado
-                                                ? 'bg-[#F7EBD7]/80 border-[#FF9900] text-[#111111] font-bold shadow-xs'
-                                                : 'bg-[#FCFBF9] border-[#EAE8E5] text-[#68666B] hover:border-[#FF9900]/50 hover:text-[#111111]'
+                                                ? 'bg-[#F8A902]/15 border-[#F8A902] text-[#ECF0F5] font-bold shadow-xs'
+                                                : 'bg-[#0B0C0E] border-[#2D3139] text-[#9FA8B6] hover:border-[#F8A902]/50 hover:text-[#ECF0F5]'
                                         }`}
                                     >
                                         <span className="block text-xs font-black">{opcao.label}</span>
-                                        <span className="block text-[10px] text-[#68666B] mt-0.5 truncate">{opcao.desc}</span>
+                                        <span className="block text-[10px] text-[#8A93A2] mt-0.5 truncate">{opcao.desc}</span>
                                     </button>
                                 );
                             })}
@@ -135,8 +127,8 @@ export default function LeadFormSection() {
                         {/* COLUNA 1: DADOS DA ARENA */}
                         <div className="space-y-3.5">
                             <div>
-                                <label htmlFor="nome-arena" className="block text-[11px] font-bold text-[#111111] mb-1.5 uppercase tracking-wider">
-                                    2. Nome do Complexo Esportivo <span className="text-[#FF9900]">*</span>
+                                <label htmlFor="nome-arena" className="block text-[11px] font-bold text-[#C4CCD8] mb-1.5 uppercase tracking-wider">
+                                    2. Nome do Complexo Esportivo <span className="text-[#F8A902]">*</span>
                                 </label>
                                 <input
                                     id="nome-arena"
@@ -146,14 +138,14 @@ export default function LeadFormSection() {
                                     value={nomeArena}
                                     onChange={(e) => setNomeArena(e.target.value)}
                                     placeholder="Ex: Arena Sunset Beach Tennis"
-                                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FCFBF9] border border-[#EAE8E5] text-[#111111] placeholder-[#68666B]/60 text-sm font-medium transition-all focus:outline-none focus:border-[#FF9900] focus:bg-white"
+                                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] placeholder-[#8A93A2] text-sm font-medium transition-all focus:outline-none focus:border-[#F8A902]"
                                 />
                             </div>
 
                             <div className="grid grid-cols-3 gap-2.5">
                                 <div className="col-span-2">
-                                    <label htmlFor="cidade-arena" className="block text-[11px] font-bold text-[#111111] mb-1.5 uppercase tracking-wider">
-                                        Cidade <span className="text-[#FF9900]">*</span>
+                                    <label htmlFor="cidade-arena" className="block text-[11px] font-bold text-[#C4CCD8] mb-1.5 uppercase tracking-wider">
+                                        Cidade <span className="text-[#F8A902]">*</span>
                                     </label>
                                     <input
                                         id="cidade-arena"
@@ -163,12 +155,12 @@ export default function LeadFormSection() {
                                         value={cidade}
                                         onChange={(e) => setCidade(e.target.value)}
                                         placeholder="Ex: Campinas"
-                                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FCFBF9] border border-[#EAE8E5] text-[#111111] placeholder-[#68666B]/60 text-sm font-medium transition-all focus:outline-none focus:border-[#FF9900] focus:bg-white"
+                                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] placeholder-[#8A93A2] text-sm font-medium transition-all focus:outline-none focus:border-[#F8A902]"
                                     />
                                 </div>
                                 <div>
-                                    <label htmlFor="uf-arena" className="block text-[11px] font-bold text-[#111111] mb-1.5 uppercase tracking-wider">
-                                        UF <span className="text-[#FF9900]">*</span>
+                                    <label htmlFor="uf-arena" className="block text-[11px] font-bold text-[#C4CCD8] mb-1.5 uppercase tracking-wider">
+                                        UF <span className="text-[#F8A902]">*</span>
                                     </label>
                                     <input
                                         id="uf-arena"
@@ -178,7 +170,7 @@ export default function LeadFormSection() {
                                         value={estado}
                                         onChange={(e) => setEstado(e.target.value.replace(/[^a-zA-Z]/g, '').toUpperCase())}
                                         placeholder="SP"
-                                        className="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-[#FCFBF9] border border-[#EAE8E5] text-[#111111] text-center uppercase placeholder-[#68666B]/60 text-sm font-bold transition-all focus:outline-none focus:border-[#FF9900] focus:bg-white"
+                                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] text-center uppercase placeholder-[#8A93A2] text-sm font-bold transition-all focus:outline-none focus:border-[#F8A902]"
                                     />
                                 </div>
                             </div>
@@ -187,22 +179,22 @@ export default function LeadFormSection() {
                         {/* COLUNA 2: MODALIDADE E CONTATO */}
                         <div className="space-y-3.5">
                             <div>
-                                <label className="block text-[11px] font-bold text-[#111111] mb-1.5 uppercase tracking-wider">
-                                    3. Modalidade Principal <span className="text-[#FF9900]">*</span>
+                                <label className="block text-[11px] font-bold text-[#C4CCD8] mb-1.5 uppercase tracking-wider">
+                                    3. Modalidade Principal <span className="text-[#F8A902]">*</span>
                                 </label>
                                 <CustomSelect
                                     value={modalidade}
                                     onChange={(val) => setModalidade(val)}
-                                    options={MODALIDADES_LISTA}
-                                    variant="light"
-                                    buttonClassName="!min-h-[44px] !bg-[#FCFBF9] !border-[#EAE8E5] !text-[#111111] focus:!border-[#FF9900]"
+                                    options={MODALIDADES_LISTA.map((m) => ({ value: m, label: m }))}
+                                    theme="dark"
+                                    buttonClassName="!min-h-[44px]"
                                 />
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <div>
-                                    <label htmlFor="responsavel-arena" className="block text-[11px] font-bold text-[#111111] mb-1.5 uppercase tracking-wider">
-                                        Responsável <span className="text-[#FF9900]">*</span>
+                                    <label htmlFor="responsavel-arena" className="block text-[11px] font-bold text-[#C4CCD8] mb-1.5 uppercase tracking-wider">
+                                        Responsável <span className="text-[#F8A902]">*</span>
                                     </label>
                                     <input
                                         id="responsavel-arena"
@@ -212,12 +204,12 @@ export default function LeadFormSection() {
                                         value={nomeContato}
                                         onChange={(e) => setNomeContato(e.target.value)}
                                         placeholder="Seu nome"
-                                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FCFBF9] border border-[#EAE8E5] text-[#111111] placeholder-[#68666B]/60 text-sm font-medium transition-all focus:outline-none focus:border-[#FF9900] focus:bg-white"
+                                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] placeholder-[#8A93A2] text-sm font-medium transition-all focus:outline-none focus:border-[#F8A902]"
                                     />
                                 </div>
                                 <div>
-                                    <label htmlFor="whatsapp-arena" className="block text-[11px] font-bold text-[#111111] mb-1.5 uppercase tracking-wider">
-                                        WhatsApp <span className="text-[#FF9900]">*</span>
+                                    <label htmlFor="whatsapp-arena" className="block text-[11px] font-bold text-[#C4CCD8] mb-1.5 uppercase tracking-wider">
+                                        WhatsApp <span className="text-[#F8A902]">*</span>
                                     </label>
                                     <input
                                         id="whatsapp-arena"
@@ -227,7 +219,7 @@ export default function LeadFormSection() {
                                         value={whatsapp}
                                         onChange={(e) => setWhatsapp(aplicarMascaraTelefone(e.target.value))}
                                         placeholder="(11) 99999-9999"
-                                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FCFBF9] border border-[#EAE8E5] text-[#111111] placeholder-[#68666B]/60 text-sm font-medium transition-all focus:outline-none focus:border-[#FF9900] focus:bg-white"
+                                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] placeholder-[#8A93A2] text-sm font-medium transition-all focus:outline-none focus:border-[#F8A902]"
                                     />
                                 </div>
                             </div>
@@ -235,23 +227,23 @@ export default function LeadFormSection() {
                     </div>
 
                     {erroValidacao && (
-                        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+                        <div className="p-3 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#F87171] text-xs font-semibold">
                             {erroValidacao}
                         </div>
                     )}
 
                     {ultimoLinkWhatsapp && (
-                        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-2">
-                            <p className="font-bold">
+                        <div className="p-4 rounded-2xl bg-[#22C55E]/10 border border-[#22C55E]/30 text-[#ECF0F5] text-xs space-y-2">
+                            <p className="font-bold text-[#22C55E]">
                                 Solicitação pronta! Abrimos o WhatsApp com os dados da sua arena.
                             </p>
-                            <p className="text-emerald-800">
+                            <p className="text-[#C4CCD8]">
                                 Se a janela não abriu automaticamente no seu navegador,{' '}
                                 <a
                                     href={ultimoLinkWhatsapp}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="underline font-extrabold text-emerald-950"
+                                    className="underline font-extrabold text-[#FBBF24]"
                                 >
                                     clique aqui para enviar pelo WhatsApp
                                 </a>
@@ -263,14 +255,14 @@ export default function LeadFormSection() {
                     <button
                         type="submit"
                         disabled={enviando}
-                        className="w-full min-h-[50px] py-4 px-6 bg-[#FF9900] hover:bg-[#E68A00] text-[#111111] font-extrabold text-xs sm:text-sm uppercase tracking-wider rounded-xl shadow-xs transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
+                        className="w-full min-h-[50px] py-4 px-6 bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-extrabold text-xs sm:text-sm uppercase tracking-wider rounded-xl shadow-xs transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
                     >
                         {enviando ? 'Preparando solicitação...' : 'Solicitar avaliação da minha arena'}
                     </button>
 
-                    <p className="text-[11px] text-[#68666B] text-center leading-relaxed">
+                    <p className="text-[11px] text-[#8A93A2] text-center leading-relaxed">
                         Os dados informados serão utilizados exclusivamente para contato comercial e diagnóstico técnico da sua arena, conforme nossa{' '}
-                        <Link href="/privacidade" className="text-[#111111] font-semibold underline hover:text-[#FF9900] transition-colors">
+                        <Link href="/privacidade" className="text-[#ECF0F5] font-semibold underline hover:text-[#FBBF24] transition-colors">
                             Política de Privacidade
                         </Link>
                         .

@@ -88,14 +88,14 @@ export default function HowItWorksSection() {
         <section id="como-funciona" className="scroll-mt-24 space-y-10">
             {/* CABEÇALHO */}
             <div className="text-center space-y-3 max-w-2xl mx-auto">
-                <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-[#FF9900] bg-[#F7EBD7]/80 px-3.5 py-1 rounded-full border border-[#EAE8E5]">
+                <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-[#F8A902] bg-[#18191C] px-3.5 py-1 rounded-full border border-[#2D3139]">
                     Arquitetura e Fluxo
                 </span>
-                <h2 className="text-2xl sm:text-4xl font-black text-[#111111] uppercase tracking-tight leading-tight">
+                <h2 className="text-2xl sm:text-4xl font-black text-[#ECF0F5] uppercase tracking-tight leading-tight">
                     Tecnologia inteligente.{' '}
-                    <span className="text-[#FF9900]">Experiência simples.</span>
+                    <span className="text-[#F8A902]">Experiência simples.</span>
                 </h2>
-                <p className="text-xs sm:text-sm text-[#68666B] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#9FA8B6] leading-relaxed">
                     Seu cliente só precisa apertar um botão. Toda a tecnologia trabalha nos bastidores.
                 </p>
             </div>
@@ -103,7 +103,7 @@ export default function HowItWorksSection() {
             {/* DIAGRAMA CONECTADO DAS 4 ETAPAS */}
             <div className="relative">
                 {/* Linha conectora no desktop */}
-                <div className="hidden lg:block absolute top-11 left-[12%] right-[12%] h-px bg-[#EAE8E5] z-0" aria-hidden="true" />
+                <div className="hidden lg:block absolute top-11 left-[12%] right-[12%] h-px bg-[#2D3139] z-0" aria-hidden="true" />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 relative z-10">
                     {PASSOS.map((passo, idx) => {
@@ -113,38 +113,38 @@ export default function HowItWorksSection() {
                                 type="button"
                                 key={passo.numero}
                                 onClick={() => setPassoAtivo(idx + 1)}
-                                className={`text-left rounded-2xl p-5 sm:p-6 transition-all duration-300 cursor-pointer flex flex-col justify-between space-y-4 bg-white border ${
+                                className={`text-left rounded-2xl p-5 sm:p-6 transition-all duration-300 cursor-pointer flex flex-col justify-between space-y-4 bg-[#18191C] border ${
                                     ativo
-                                        ? 'border-[#FF9900] shadow-[0_12px_30px_-12px_rgba(255,153,0,0.28)] -translate-y-0.5'
-                                        : 'border-[#EAE8E5] hover:border-[#FF9900]/45'
+                                        ? 'border-[#F8A902] shadow-[0_12px_30px_-12px_rgba(248,169,2,0.22)] -translate-y-0.5'
+                                        : 'border-[#2D3139] hover:border-[#F8A902]/45'
                                 }`}
                             >
                                 <div className="space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <span className={`inline-flex items-center gap-1.5 text-[11px] font-mono font-black ${ativo ? 'text-[#FF9900]' : 'text-[#68666B]'}`}>
-                                            {ativo && <span className="w-1.5 h-1.5 rounded-full bg-[#FF9900] animate-pulse" />}
+                                        <span className={`inline-flex items-center gap-1.5 text-[11px] font-mono font-black ${ativo ? 'text-[#F8A902]' : 'text-[#9FA8B6]'}`}>
+                                            {ativo && <span className="w-1.5 h-1.5 rounded-full bg-[#F8A902] animate-pulse" />}
                                             {passo.numero}
                                         </span>
                                         <div
                                             className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${
                                                 ativo
-                                                    ? 'bg-[#FF9900] text-[#111111]'
-                                                    : 'bg-[#FCFBF9] border border-[#EAE8E5] text-[#68666B]'
+                                                    ? 'bg-[#F8A902] text-[#0B0C0E]'
+                                                    : 'bg-[#22242A] border border-[#2D3139] text-[#9FA8B6]'
                                             }`}
                                         >
                                             {passo.icone}
                                         </div>
                                     </div>
-                                    <h3 className="font-black text-xs sm:text-sm text-[#111111] uppercase tracking-wide">
+                                    <h3 className="font-black text-xs sm:text-sm text-[#ECF0F5] uppercase tracking-wide">
                                         {passo.numero} — {passo.titulo}
                                     </h3>
-                                    <p className="text-xs text-[#68666B] leading-relaxed font-normal">
+                                    <p className="text-xs text-[#9FA8B6] leading-relaxed font-normal">
                                         {passo.resumo}
                                     </p>
                                 </div>
 
-                                <div className="pt-3 border-t border-[#EAE8E5]">
-                                    <span className="text-[10px] font-mono font-semibold text-[#68666B] uppercase">
+                                <div className="pt-3 border-t border-[#2D3139]">
+                                    <span className="text-[10px] font-mono font-semibold text-[#8A93A2] uppercase">
                                         {passo.badge}
                                     </span>
                                 </div>
@@ -155,16 +155,16 @@ export default function HowItWorksSection() {
             </div>
 
             {/* SIMULADOR INTERATIVO DISCRETO E INTUITIVO */}
-            <div className="bg-white border border-[#EAE8E5] rounded-3xl p-5 sm:p-7 max-w-3xl mx-auto shadow-[0_12px_36px_-18px_rgba(17,17,17,0.08)]">
+            <div className="bg-[#18191C] border border-[#2D3139] rounded-3xl p-5 sm:p-7 max-w-3xl mx-auto shadow-[0_12px_36px_-18px_rgba(0,0,0,0.8)]">
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-5">
                     <div className="space-y-1.5 text-center sm:text-left">
-                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#FF9900]">
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#F8A902]">
                             Simulador Interativo
                         </span>
-                        <h4 className="text-base sm:text-lg font-black text-[#111111] uppercase">
+                        <h4 className="text-base sm:text-lg font-black text-[#ECF0F5] uppercase">
                             Teste o acionamento em 1 clique
                         </h4>
-                        <p className="text-xs text-[#68666B] max-w-md">
+                        <p className="text-xs text-[#9FA8B6] max-w-md">
                             Veja na prática como os 4 estágios acima funcionam do momento em que o atleta aperta o botão até o QR Code.
                         </p>
                     </div>
@@ -175,28 +175,28 @@ export default function HowItWorksSection() {
                         disabled={simulando}
                         className={`shrink-0 px-5 py-3.5 rounded-xl font-extrabold text-xs uppercase tracking-wider transition-all flex items-center gap-2.5 cursor-pointer min-h-[44px] ${
                             simulando
-                                ? 'bg-[#F7EBD7] text-[#111111] cursor-wait'
-                                : 'bg-[#FF9900] hover:bg-[#E68A00] text-[#111111] shadow-xs active:scale-[0.98]'
+                                ? 'bg-[#22242A] text-[#ECF0F5] border border-[#2D3139] cursor-wait'
+                                : 'bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] shadow-xs active:scale-[0.98]'
                         }`}
                     >
-                        <span className={`w-2.5 h-2.5 rounded-full ${simulando ? 'bg-[#FF9900] animate-ping' : 'bg-[#111111]'}`} />
+                        <span className={`w-2.5 h-2.5 rounded-full ${simulando ? 'bg-[#F8A902] animate-ping' : 'bg-[#0B0C0E]'}`} />
                         <span>{simulando ? 'Processando Take 30s...' : 'Simular Acionamento'}</span>
                     </button>
                 </div>
 
                 {/* Barra de progresso do simulador */}
-                <div className="mt-5 pt-4 border-t border-[#EAE8E5] flex items-center justify-between gap-3 flex-wrap">
+                <div className="mt-5 pt-4 border-t border-[#2D3139] flex items-center justify-between gap-3 flex-wrap">
                     <div className="flex items-center gap-2">
                         {[1, 2, 3, 4].map((num) => (
                             <span
                                 key={num}
                                 className={`h-1.5 rounded-full transition-all duration-300 ${
-                                    passoAtivo >= num ? 'w-8 bg-[#FF9900]' : 'w-4 bg-[#EAE8E5]'
+                                    passoAtivo >= num ? 'w-8 bg-[#F8A902]' : 'w-4 bg-[#22242A]'
                                 }`}
                             />
                         ))}
                     </div>
-                    <span className="text-[11px] font-mono font-semibold text-[#68666B]">
+                    <span className="text-[11px] font-mono font-semibold text-[#9FA8B6]">
                         {simulando
                             ? `Etapa 0${passoAtivo} em execução...`
                             : simulacaoConcluida

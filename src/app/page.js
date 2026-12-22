@@ -20,9 +20,9 @@ export const metadata = {
     type: 'website',
     images: [
       {
-        url: '/logo-fox.jpeg',
-        width: 1254,
-        height: 1254,
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
         alt: 'FOX REPLAY',
       },
     ],
@@ -76,7 +76,7 @@ export default async function LandingPage() {
     '@type': 'Organization',
     name: 'FOX REPLAY',
     url: 'https://www.foxreplay.com.br',
-    logo: 'https://www.foxreplay.com.br/logo-fox.jpeg',
+    logo: 'https://www.foxreplay.com.br/icon-512.png',
     description:
       'Sistema autônomo de replay esportivo instantâneo para arenas de Beach Tennis, Futevôlei, Padel e Tênis.',
   };

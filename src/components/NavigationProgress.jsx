@@ -9,10 +9,12 @@ function BarraProgressoInterna() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [visivel, setVisivel] = useState(false);
+  const [finalizando, setFinalizando] = useState(false);
   const [progresso, setProgresso] = useState(0);
   const timerRef = useRef(null);
   const hideTimerRef = useRef(null);
   const safetyTimerRef = useRef(null);
+  const deferStartTimerRef = useRef(null);
   const rotaAtualRef = useRef('');
 
   const rotaAtual = `${pathname}?${searchParams?.toString() || ''}`;
@@ -30,10 +32,15 @@ function BarraProgressoInterna() {
       clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
+    if (deferStartTimerRef.current) {
+      clearTimeout(deferStartTimerRef.current);
+      deferStartTimerRef.current = null;
+    }
   }, []);
 
   const iniciarProgresso = useCallback(() => {
     limparTimers();
+    setFinalizando(false);
     setVisivel(true);
     setProgresso(18);
 
@@ -47,6 +54,7 @@ function BarraProgressoInterna() {
     safetyTimerRef.current = setTimeout(() => {
       limparTimers();
       setVisivel(false);
+      setFinalizando(false);
       setProgresso(0);
     }, MAX_SAFETY_TIMEOUT_MS);
   }, [limparTimers]);
@@ -57,10 +65,12 @@ function BarraProgressoInterna() {
       limparTimers();
       const tStart = setTimeout(() => {
         setProgresso(100);
+        setFinalizando(true);
         hideTimerRef.current = setTimeout(() => {
           setVisivel(false);
+          setFinalizando(false);
           setProgresso(0);
-        }, 240);
+        }, 280);
       }, 0);
       rotaAtualRef.current = rotaAtual;
       return () => clearTimeout(tStart);
@@ -104,7 +114,13 @@ function BarraProgressoInterna() {
             const destinoSemHash = `${urlDestino.pathname}${urlDestino.search}`;
             const atualSemHash = `${window.location.pathname}${window.location.search}`;
             if (destinoSemHash !== atualSemHash) {
-              iniciarProgresso();
+              if (deferStartTimerRef.current) {
+                clearTimeout(deferStartTimerRef.current);
+              }
+              deferStartTimerRef.current = setTimeout(() => {
+                deferStartTimerRef.current = null;
+                iniciarProgresso();
+              }, 0);
             }
           }
         } catch {}
@@ -125,10 +141,12 @@ function BarraProgressoInterna() {
   return (
     <div
       aria-hidden="true"
-      className="fixed top-0 left-0 right-0 z-[9999] h-[3px] pointer-events-none bg-transparent"
+      className={`fixed top-0 left-0 right-0 z-[9999] h-[3px] pointer-events-none bg-transparent transition-opacity duration-250 ease-out ${
+        finalizando ? 'opacity-0' : 'opacity-100'
+      }`}
     >
       <div
-        className="h-full w-full bg-[#FF9900] shadow-[0_0_10px_rgba(255,153,0,0.75)] transition-transform duration-200 ease-out will-change-transform"
+        className="h-full w-full bg-gradient-to-r from-[#D67403] via-[#F8A902] to-[#FCDC0B] shadow-[0_0_12px_rgba(248,169,2,0.75)] transition-transform duration-200 ease-out will-change-transform"
         style={{
           transform: `scaleX(${Math.max(0, Math.min(1, progresso / 100))})`,
           transformOrigin: 'left',

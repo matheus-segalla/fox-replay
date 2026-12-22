@@ -24,7 +24,7 @@ export default function CustomSelect({
     onChange,
     options = [],
     placeholder = 'Selecione...',
-    theme = 'light',
+    theme = 'dark',
     disabled = false,
     ariaLabel,
     className = '',
@@ -111,19 +111,16 @@ export default function CustomSelect({
         };
     }, [aberto, atualizarPosicao]);
 
-    const isDark = theme === 'dark';
+    const isDark = theme !== 'light';
 
     const estiloBotaoBase = isDark
-        ? 'bg-zinc-950 border-zinc-800 text-white hover:border-zinc-700'
-        : 'bg-zinc-50 border-zinc-200 text-zinc-800 hover:border-zinc-300';
+        ? 'bg-[#0B0C0E] border-[#2D3139] text-[#ECF0F5] hover:border-[#8A93A2]'
+        : 'bg-[#18191C] border-[#2D3139] text-[#ECF0F5] hover:border-[#8A93A2]';
 
-    const estiloBotaoAberto = isDark
-        ? 'border-amber-500 ring-2 ring-amber-500/20'
-        : 'border-amber-500 ring-2 ring-amber-500/15 bg-white';
+    const estiloBotaoAberto = 'border-[#F8A902] ring-2 ring-[#F8A902]/20';
 
-    const estiloDropdown = isDark
-        ? 'bg-zinc-900/95 backdrop-blur-md text-white border border-zinc-700/80 shadow-2xl'
-        : 'bg-white/95 backdrop-blur-md text-zinc-900 border border-zinc-200/90 shadow-[0_14px_40px_-10px_rgba(0,0,0,0.16)]';
+    const estiloDropdown =
+        'bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] border border-[#2D3139] shadow-2xl';
 
     const menuPortal =
         aberto && coords && typeof document !== 'undefined'
@@ -139,26 +136,19 @@ export default function CustomSelect({
                           bottom: coords.bottom !== undefined ? `${coords.bottom}px` : undefined,
                           zIndex: 9999,
                       }}
-                      className={`rounded-2xl p-1.5 animate-fadeIn ${estiloDropdown}`}
+                      className={`rounded-2xl p-1.5 animate-dropdown-enter ${estiloDropdown}`}
                   >
                       <div className="flex flex-col gap-0.5 max-h-[220px] overflow-y-auto overscroll-contain scrollbar-none">
                           {options.length === 0 ? (
-                              <div className={`px-3 py-2.5 text-xs text-center ${isDark ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                              <div className="px-3 py-2.5 text-xs text-center text-[#8A93A2]">
                                   Nenhuma opção disponível
                               </div>
                           ) : (
                               options.map((opt) => {
                                   const selecionado = String(opt.value) === String(value);
-                                  let itemClass = '';
-                                  if (isDark) {
-                                      itemClass = selecionado
-                                          ? 'bg-amber-500 text-black font-bold'
-                                          : 'text-zinc-200 hover:bg-zinc-800';
-                                  } else {
-                                      itemClass = selecionado
-                                          ? 'bg-zinc-900 text-white font-bold'
-                                          : 'text-zinc-700 hover:bg-zinc-100';
-                                  }
+                                  const itemClass = selecionado
+                                      ? 'bg-[#F8A902] text-[#0B0C0E] font-bold'
+                                      : 'text-[#C4CCD8] hover:bg-[#22242A] hover:text-[#ECF0F5]';
 
                                   return (
                                       <button
@@ -192,11 +182,11 @@ export default function CustomSelect({
                 aria-label={ariaLabel}
                 aria-expanded={aberto}
                 onClick={alternarAberto}
-                className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition-all flex items-center justify-between gap-2 text-left min-h-[40px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${estiloBotaoBase} ${
+                className={`btn-fox-secondary w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 text-left min-h-[40px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${estiloBotaoBase} ${
                     aberto ? estiloBotaoAberto : ''
                 } ${buttonClassName}`}
             >
-                <span className={`truncate ${!opcaoSelecionada ? (isDark ? 'text-zinc-500' : 'text-zinc-400') : ''}`}>
+                <span className={`truncate ${!opcaoSelecionada ? 'text-[#8A93A2]' : ''}`}>
                     {opcaoSelecionada ? opcaoSelecionada.label : placeholder}
                 </span>
                 <span className={`text-[10px] shrink-0 transition-transform duration-200 opacity-60 ${aberto ? 'rotate-180' : ''}`}>

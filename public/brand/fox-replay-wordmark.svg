@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="46 230 950 462" width="950" height="462">
+  <defs>
+    <path id="foxGlyphs" d="M184 245 L350 245 L327 294 L182 294 C159 294 150 307 148 336 L326 336 L317 390 L143 390 L135 468 L79 468 L96 332 C103 268 131 245 184 245 Z M454 245 L558 245 C626 245 648 276 648 345 L647 368 C645 436 620 468 552 468 L448 468 C378 468 355 434 355 366 L356 347 C358 278 382 245 454 245 Z M466 297 C425 297 411 312 411 350 L411 364 C411 402 424 416 462 416 L542 416 C582 416 594 402 594 364 L594 350 C594 312 582 297 542 297 Z M655 245 L736 245 L789 309 L852 245 L941 245 L824 349 L942 468 L859 468 L788 394 L714 468 L637 468 L747 349 Z" />
+    <path id="replayGlyphs" d="M96 485 L186 485 C231 485 248 508 242 541 C237 568 220 583 197 588 L222 651 L170 651 L147 593 L121 593 L110 651 L60 651 Z M137 521 L130 558 L167 558 C184 558 192 551 194 540 C196 529 189 521 172 521 Z M259 485 L369 485 L361 522 L299 522 L293 551 L352 551 L344 587 L285 587 L279 615 L352 615 L344 651 L222 651 Z M392 485 L466 485 C514 485 535 512 527 557 C519 603 488 627 440 627 L409 627 L399 677 L353 677 Z M552 485 L601 485 L574 615 L639 615 L631 651 L519 651 Z M720 485 L781 485 L809 651 L758 651 L754 624 L693 624 L679 651 L631 651 Z M742 530 L709 592 L749 592 Z M800 485 L856 485 L877 544 L916 485 L980 485 C950 508 918 544 893 589 L880 651 L829 651 L842 589 Z" />
+    <path id="replayFull" d="M96 485 L186 485 C231 485 248 508 242 541 C237 568 220 583 197 588 L222 651 L170 651 L147 593 L121 593 L110 651 L60 651 Z M137 521 L130 558 L167 558 C184 558 192 551 194 540 C196 529 189 521 172 521 Z M259 485 L369 485 L361 522 L299 522 L293 551 L352 551 L344 587 L285 587 L279 615 L352 615 L344 651 L222 651 Z M392 485 L466 485 C514 485 535 512 527 557 C519 603 488 627 440 627 L409 627 L399 677 L353 677 Z M552 485 L601 485 L574 615 L639 615 L631 651 L519 651 Z M720 485 L781 485 L809 651 L758 651 L754 624 L693 624 L679 651 L631 651 Z M742 530 L709 592 L749 592 Z M800 485 L856 485 L877 544 L916 485 L980 485 C950 508 918 544 893 589 L880 651 L829 651 L842 589 Z M428 511 L412 550 L450 550 L440 537 C448 531 460 530 469 536 C482 544 484 561 475 573 C466 585 448 588 436 579 C431 576 428 571 427 566 L413 574 C417 586 426 595 438 600 C462 609 488 597 497 574 C506 551 495 524 472 515 C458 510 443 512 434 521 Z" />
+    <path id="replayArrow" d="M428 511 L412 550 L450 550 L440 537 C448 531 460 530 469 536 C482 544 484 561 475 573 C466 585 448 588 436 579 C431 576 428 571 427 566 L413 574 C417 586 426 595 438 600 C462 609 488 597 497 574 C506 551 495 524 472 515 C458 510 443 512 434 521 Z" />
+
+    <linearGradient id="foxChrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F3F6FA" />
+      <stop offset="25%" stop-color="#C4CCD8" />
+      <stop offset="48%" stop-color="#FFFFFF" />
+      <stop offset="53%" stop-color="#606571" />
+      <stop offset="74%" stop-color="#9FA8B6" />
+      <stop offset="100%" stop-color="#ECF0F5" />
+    </linearGradient>
+    <linearGradient id="foxBevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="46%" stop-color="#7E8694" />
+      <stop offset="100%" stop-color="#C4CCD8" />
+    </linearGradient>
+    <linearGradient id="replayGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F9EE7F" />
+      <stop offset="24%" stop-color="#FCDC0B" />
+      <stop offset="52%" stop-color="#F8A902" />
+      <stop offset="78%" stop-color="#D67403" />
+      <stop offset="100%" stop-color="#F8A902" />
+    </linearGradient>
+    <linearGradient id="replayBevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFF7A8" />
+      <stop offset="50%" stop-color="#A25204" />
+      <stop offset="100%" stop-color="#FCDC0B" />
+    </linearGradient>
+    <clipPath id="clipFOX">
+      <use href="#foxGlyphs" />
+    </clipPath>
+    <clipPath id="clipREPLAY">
+      <use href="#replayFull" />
+    </clipPath>
+  </defs>
+
+  <g id="wordmark-fox">
+    <use href="#foxGlyphs" fill="#050506" stroke="#050506" stroke-width="18" stroke-linejoin="round" fill-rule="evenodd" />
+    <use href="#foxGlyphs" fill="url(#foxChrome)" fill-rule="evenodd" />
+    <g clip-path="url(#clipFOX)">
+      <use href="#foxGlyphs" fill="none" stroke="url(#foxBevel)" stroke-width="14" stroke-linejoin="miter" stroke-miterlimit="3" />
+      <use href="#foxGlyphs" fill="none" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="3" stroke-linejoin="round" />
+      <rect x="65" y="349" width="890" height="3" fill="#FFFFFF" fill-opacity="0.28" />
+      <rect x="65" y="355" width="890" height="5" fill="#3B404A" fill-opacity="0.16" />
+    </g>
+  </g>
+
+  <g id="wordmark-replay">
+    <use href="#replayGlyphs" fill="#050506" stroke="#050506" stroke-width="14" stroke-linejoin="round" fill-rule="evenodd" />
+    <use href="#replayFull" fill="url(#replayGold)" fill-rule="evenodd" />
+    <g clip-path="url(#clipREPLAY)">
+      <use href="#replayFull" fill="none" stroke="url(#replayBevel)" stroke-width="11" stroke-linejoin="miter" stroke-miterlimit="2.5" />
+      <use href="#replayFull" fill="none" stroke="#FFF9C4" stroke-opacity="0.52" stroke-width="2.5" stroke-linejoin="round" />
+      <use href="#replayArrow" fill="none" stroke="#A25204" stroke-width="4.5" />
+    </g>
+    <use href="#replayArrow" fill="#050506" />
+  </g>
+</svg>

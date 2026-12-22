@@ -7,6 +7,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
 import { isOptimizableImageUrl } from '@/lib/validators';
 import { IconDownload, IconShare } from '@/components/icons';
+import BrandLogo from '@/components/BrandLogo';
 import JogadaModals from './components/JogadaModals';
 import LoadingJogada from './loading';
 
@@ -271,7 +272,7 @@ function ConteudoJogada() {
                     cidadeArena: payload.cidadeArena || '',
                     logoArena: payload.logoArena || null,
                     logoVideoArena: payload.logoVideoArena || payload.logoArena || null,
-                    foxLogoUrl: payload.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v3',
+                    foxLogoUrl: payload.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v4',
                     patrocinadores: payload.patrocinadores || [],
                 },
                 exportStatus: payload.exportStatus || null,
@@ -624,15 +625,13 @@ function ConteudoJogada() {
 
     if (erro) {
         return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-zinc-50 p-6 text-center space-y-4">
-                <div className="w-14 h-14 rounded-2xl bg-zinc-900 text-amber-400 flex items-center justify-center font-black text-xl shadow-sm">
-                    FR
-                </div>
-                <h1 className="text-lg font-black text-zinc-900 uppercase tracking-wide">Lance Indisponível</h1>
-                <p className="text-zinc-500 text-xs max-w-xs leading-relaxed">{erro}</p>
+            <div className="flex flex-col items-center justify-center min-h-screen bg-[#0B0C0E] text-[#ECF0F5] p-6 text-center space-y-4">
+                <BrandLogo variant="shield" priority className="w-24 h-24 mx-auto" />
+                <h1 className="text-lg font-black text-[#ECF0F5] uppercase tracking-wide">Lance Indisponível</h1>
+                <p className="text-[#9FA8B6] text-xs max-w-xs leading-relaxed">{erro}</p>
                 <button
                     onClick={() => router.push('/')}
-                    className="px-5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-sm transition-all cursor-pointer"
+                    className="px-5 py-2.5 bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-sm transition-all cursor-pointer"
                 >
                     Voltar para o Início
                 </button>
@@ -663,31 +662,28 @@ function ConteudoJogada() {
         : [];
 
     return (
-        <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans p-4 pb-14 flex flex-col items-center relative overflow-x-hidden safe-pb">
-            {/* Grid de fundo sutil (sem blurs pesados para scroll 60fps fluido) */}
-            <div className="absolute inset-0 bg-[linear-gradient(to_right,#e4e4e7_1px,transparent_1px),linear-gradient(to_bottom,#e4e4e7_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-50 pointer-events-none" />
+        <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans p-4 pb-14 flex flex-col items-center relative overflow-x-hidden safe-pb">
+            {/* Grid de fundo sutil */}
+            <div className="absolute inset-0 fox-editorial-grid [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-45 pointer-events-none" />
 
             {/* TOAST FLUTUANTE */}
             {toastMensagem && (
-                <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-zinc-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-xl border border-zinc-700 animate-fadeIn safe-pt">
+                <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#18191C] text-[#ECF0F5] text-xs font-bold px-4 py-2.5 rounded-full shadow-xl border border-[#2D3139] animate-fadeIn safe-pt">
                     {toastMensagem}
                 </div>
             )}
 
             {/* HEADER CLEAN COM BOTÃO VOLTAR PADRONIZADO */}
-            <header className="w-full max-w-xl flex justify-between items-center py-2.5 border-b border-zinc-200/80 mb-3.5 shrink-0 relative z-20">
+            <header className="w-full max-w-xl flex justify-between items-center py-2.5 border-b border-[#2D3139] mb-3.5 shrink-0 relative z-20">
                 <button
                     onClick={voltarParaArena}
-                    className="text-xs font-bold text-zinc-600 hover:text-zinc-950 transition-all duration-200 ease-out bg-white border border-zinc-200 px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] min-h-[48px] min-w-[48px] cursor-pointer"
+                    className="text-xs font-bold text-[#C4CCD8] hover:text-[#ECF0F5] transition-all duration-200 ease-out bg-[#18191C] border border-[#2D3139] px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] min-h-[48px] min-w-[48px] cursor-pointer"
                 >
                     <IconArrowLeft className="w-4 h-4" />
                     <span>Voltar</span>
                 </button>
-                <div className="flex items-center gap-2 select-none cursor-pointer" onClick={() => router.push('/')}>
-                    <Image src="/logo-fox.jpeg" alt="Logo Fox Replay" width={22} height={22} priority className="h-5.5 w-5.5 object-cover rounded-md border border-zinc-200" />
-                    <h2 className="text-xs font-black tracking-widest text-zinc-900 uppercase">
-                        FOX <span className="text-amber-500">REPLAY</span>
-                    </h2>
+                <div className="flex items-center select-none cursor-pointer" onClick={() => router.push('/')}>
+                    <BrandLogo variant="wordmark" priority className="h-7 sm:h-8 w-auto" />
                 </div>
                 <div className="w-[65px] h-[28px] opacity-0 pointer-events-none" />
             </header>
@@ -695,10 +691,10 @@ function ConteudoJogada() {
             <main className="w-full max-w-xl relative z-10 space-y-3.5">
 
                 {/* CARD PRINCIPAL CLEAN DO REPLAY */}
-                <div className="bg-white border border-zinc-200/90 rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
+                <div className="bg-[#18191C] border border-[#2D3139] rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
 
                     {/* Cabeçalho Compacto do Lance: Arena, Quadra e Horário */}
-                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-100">
+                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#2D3139]">
                         <div className="flex items-center gap-2.5 min-w-0">
                             {dados?.logoArena ? (
                                 <Image
@@ -707,26 +703,26 @@ function ConteudoJogada() {
                                     width={40}
                                     height={40}
                                     unoptimized={!isOptimizableImageUrl(dados.logoArena)}
-                                    className="w-9 h-9 rounded-xl object-cover border border-zinc-200 shrink-0"
+                                    className="w-9 h-9 rounded-xl object-cover border border-[#2D3139] shrink-0"
                                 />
                             ) : (
-                                <div className="w-9 h-9 rounded-xl bg-zinc-900 text-amber-400 flex items-center justify-center font-black text-xs shrink-0">
+                                <div className="w-9 h-9 rounded-xl bg-[#22242A] border border-[#2D3139] text-[#F8A902] flex items-center justify-center font-black text-xs shrink-0">
                                     FR
                                 </div>
                             )}
                             <div className="min-w-0">
-                                <h1 className="text-sm sm:text-base font-black text-zinc-900 tracking-tight uppercase truncate">
+                                <h1 className="text-sm sm:text-base font-black text-[#ECF0F5] tracking-tight uppercase truncate">
                                     {dados?.nomeArena}
                                 </h1>
-                                <p className="text-[11px] font-semibold text-zinc-500 truncate">
+                                <p className="text-[11px] font-semibold text-[#9FA8B6] truncate">
                                     {dados?.nomeQuadra}{dados?.cidadeArena ? ` • ${dados.cidadeArena}` : ''}
                                 </p>
                             </div>
                         </div>
 
                         {horarioFormatado && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-100 text-zinc-700 border border-zinc-200/80 shrink-0">
-                                <IconClock className="w-3 h-3 text-zinc-400" />
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-[#22242A] text-[#C4CCD8] border border-[#2D3139] shrink-0">
+                                <IconClock className="w-3 h-3 text-[#8A93A2]" />
                                 <span>{horarioFormatado}</span>
                             </span>
                         )}
@@ -737,10 +733,10 @@ function ConteudoJogada() {
                         ref={playerContainerRef}
                         className={`${
                             telaCheiaSimulada
-                                ? 'fixed inset-0 z-50 w-full h-dvh rounded-none border-0 flex items-center justify-center bg-black p-2 safe-pt safe-pb'
+                                ? 'fixed inset-0 z-50 w-full h-dvh rounded-none border-0 flex items-center justify-center bg-[#000000] p-2 safe-pt safe-pb'
                                 : emTelaCheia
-                                ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex items-center justify-center bg-black'
-                                : 'max-w-[330px] sm:max-w-[360px] max-h-[58dvh] sm:max-h-none mx-auto w-auto sm:w-full aspect-[9/16] rounded-2xl border border-zinc-800 shadow-lg bg-zinc-950'
+                                ? 'w-full h-full max-w-none max-h-none rounded-none border-0 flex items-center justify-center bg-[#000000]'
+                                : 'max-w-[330px] sm:max-w-[360px] max-h-[58dvh] sm:max-h-none mx-auto w-auto sm:w-full aspect-[9/16] rounded-2xl border border-[#2D3139] shadow-lg bg-[#000000]'
                         } overflow-hidden relative`}
                     >
                         <div className={estaEmTelaCheia ? 'h-full max-w-full aspect-[9/16] relative mx-auto' : 'w-full h-full relative'}>
@@ -788,7 +784,7 @@ function ConteudoJogada() {
                             style={{ top: `${topLogoPct}%` }}
                         >
                             <Image
-                                src={dados?.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v3'}
+                                src={dados?.foxLogoUrl || '/images/logo-fox-escudo.png?v=2026-shield-v4'}
                                 alt="Fox Replay"
                                 width={64}
                                 height={64}
@@ -844,7 +840,7 @@ function ConteudoJogada() {
                 {/* BOTÕES DE AÇÃO: DOWNLOAD & COMPARTILHAMENTO */}
                 <div className="space-y-2.5">
                     {querBaixar && !exportando && !downloadConcluido && (
-                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold text-center">
+                        <div className="p-2.5 rounded-xl bg-[#F8A902]/12 border border-[#F8A902]/35 text-[#FBBF24] text-[11px] font-semibold text-center">
                             Toque abaixo para salvar seu replay 9:16 em HD com áudio e marcas da arena.
                         </div>
                     )}
@@ -854,20 +850,20 @@ function ConteudoJogada() {
                         <button
                             onClick={baixarVideo}
                             disabled={exportando}
-                            className={`w-full py-3.5 px-4 text-xs sm:text-sm uppercase tracking-wider rounded-xl active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 min-h-[54px] cursor-pointer disabled:opacity-75 ${
+                            className={`btn-fox-primary w-full py-3.5 px-4 text-xs sm:text-sm uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 min-h-[54px] cursor-pointer disabled:opacity-75 ${
                                 downloadConcluido && !exportando
-                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-lg shadow-emerald-600/20'
-                                    : 'bg-[#FF9900] hover:bg-[#E68A00] text-[#111111] font-black shadow-lg shadow-amber-500/25'
-                            } ${querBaixar && !exportando && !downloadConcluido ? 'ring-2 ring-zinc-900/20' : ''}`}
+                                    ? 'bg-[#22C55E] hover:bg-[#22C55E]/90 text-[#0B0C0E] font-black shadow-lg shadow-[#22C55E]/20'
+                                    : 'bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-black shadow-lg shadow-[#F8A902]/25'
+                            } ${querBaixar && !exportando && !downloadConcluido ? 'ring-2 ring-[#FCDC0B]/35' : ''}`}
                         >
                             {exportando && exportState?.status === 'processing' ? (
                                 <>
-                                    <span className="w-4 h-4 border-2 border-[#111111] border-t-transparent rounded-full animate-spin shrink-0" />
+                                    <span className="w-4 h-4 border-2 border-[#0B0C0E] border-t-transparent rounded-full animate-spin shrink-0" />
                                     <span>Processando Vídeo em HD...</span>
                                 </>
                             ) : exportando ? (
                                 <>
-                                    <span className="w-4 h-4 border-2 border-[#111111] border-t-transparent rounded-full animate-spin shrink-0" />
+                                    <span className="w-4 h-4 border-2 border-[#0B0C0E] border-t-transparent rounded-full animate-spin shrink-0" />
                                     <span>Aguardando Processamento...</span>
                                 </>
                             ) : downloadConcluido ? (
@@ -897,19 +893,19 @@ function ConteudoJogada() {
                             <div
                                 role="progressbar"
                                 aria-label="Preparando vídeo em HD"
-                                className="w-full h-1.5 bg-amber-100 rounded-full overflow-hidden"
+                                className="w-full h-1.5 bg-[#22242A] rounded-full overflow-hidden"
                             >
-                                <div className="h-full w-1/3 bg-[#FF9900] rounded-full animate-indeterminate-bar" />
+                                <div className="h-full w-1/3 bg-[#F8A902] rounded-full animate-indeterminate-bar" />
                             </div>
                         )}
 
                         {downloadConcluido && !exportando && (
-                            <div className="p-2.5 px-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2 animate-fadeIn">
+                            <div className="p-2.5 px-3.5 rounded-xl bg-[#22C55E]/12 border border-[#22C55E]/35 text-[#ECF0F5] text-xs font-semibold flex items-center justify-between gap-2 animate-fadeIn">
                                 <span>Poste nos Stories ou mande o lance para a galera do jogo!</span>
                                 <button
                                     type="button"
                                     onClick={compartilharNativo}
-                                    className="shrink-0 font-black text-emerald-700 hover:text-emerald-900 underline underline-offset-2 cursor-pointer py-1 px-1.5"
+                                    className="shrink-0 font-black text-[#22C55E] hover:underline underline-offset-2 cursor-pointer py-1 px-1.5"
                                 >
                                     Compartilhar
                                 </button>
@@ -921,21 +917,21 @@ function ConteudoJogada() {
                     <div className="grid grid-cols-2 gap-2.5">
                         <button
                             onClick={compartilharNativo}
-                            className="py-2.5 px-3 bg-white hover:bg-zinc-50 text-zinc-800 font-bold text-xs sm:text-sm rounded-xl transition-all duration-200 ease-out flex items-center justify-center gap-2 active:scale-[0.98] border border-zinc-200 shadow-xs min-h-[48px] min-w-0 cursor-pointer"
+                            className="btn-fox-secondary py-2.5 px-3 bg-[#18191C] hover:bg-[#22242A] text-[#ECF0F5] font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 border border-[#2D3139] shadow-xs min-h-[48px] min-w-0 cursor-pointer"
                         >
-                            <IconShare className="w-4 h-4 text-zinc-600 shrink-0" />
+                            <IconShare className="w-4 h-4 text-[#C4CCD8] shrink-0" />
                             <span className="truncate">Compartilhar</span>
                         </button>
 
                         <button
                             onClick={alternarFavorito}
-                            className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all duration-200 ease-out flex items-center justify-center gap-2 active:scale-[0.98] border shadow-xs min-h-[48px] min-w-0 cursor-pointer ${
+                            className={`btn-fox-secondary py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border shadow-xs min-h-[48px] min-w-0 cursor-pointer ${
                                 salvoFavorito
-                                    ? 'bg-zinc-900 border-zinc-900 text-white'
-                                    : 'bg-white border-zinc-200 text-zinc-800 hover:bg-zinc-50'
+                                    ? 'bg-[#22242A] border-[#F8A902]/50 text-[#ECF0F5]'
+                                    : 'bg-[#18191C] border-[#2D3139] text-[#ECF0F5] hover:bg-[#22242A]'
                             }`}
                         >
-                            <IconStar filled={salvoFavorito} className={`w-4 h-4 shrink-0 ${salvoFavorito ? 'text-amber-400' : 'text-zinc-500'}`} />
+                            <IconStar filled={salvoFavorito} className={`w-4 h-4 shrink-0 transition-transform duration-200 ${salvoFavorito ? 'text-[#F8A902] scale-110' : 'text-[#9FA8B6]'}`} />
                             <span className="truncate">{salvoFavorito ? 'Salvo' : 'Salvar no Perfil'}</span>
                         </button>
                     </div>
@@ -945,16 +941,16 @@ function ConteudoJogada() {
                 {patrocinadoresAtivos.length > 0 && (
                     <section
                         aria-label="Patrocinadores da arena"
-                        className="bg-white/90 border border-zinc-200/80 rounded-2xl p-3.5 shadow-xs space-y-2.5"
+                        className="bg-[#18191C] border border-[#2D3139] rounded-2xl p-3.5 shadow-xs space-y-2.5"
                     >
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 text-center">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#8A93A2] text-center">
                             Apoio da Arena • Patrocinadores
                         </p>
                         <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5">
                             {patrocinadoresAtivos.map((p, idx) => (
                                 <div
                                     key={`${p.nome || 'patrocinador'}-${idx}`}
-                                    className="flex items-center justify-center px-2.5 py-1.5 rounded-xl bg-zinc-50 border border-zinc-100 min-h-[40px]"
+                                    className="flex items-center justify-center px-2.5 py-1.5 rounded-xl bg-[#22242A] border border-[#2D3139] min-h-[40px]"
                                 >
                                     {p.logo_url ? (
                                         <Image
@@ -967,7 +963,7 @@ function ConteudoJogada() {
                                             className="h-7 w-auto max-w-[108px] object-contain"
                                         />
                                     ) : (
-                                        <span className="text-[11px] font-bold text-zinc-600 px-1 truncate max-w-[120px]">
+                                        <span className="text-[11px] font-bold text-[#C4CCD8] px-1 truncate max-w-[120px]">
                                             {p.nome}
                                         </span>
                                     )}
@@ -980,32 +976,35 @@ function ConteudoJogada() {
                 {/* RETENÇÃO & PRIVACIDADE */}
                 <div className="pt-2 text-center space-y-1.5">
                     {expiracaoFormatada && (
-                        <p className="text-[10px] text-zinc-400 font-medium">
+                        <p className="text-[10px] text-[#8A93A2] font-medium">
                             Disponível na nuvem até {expiracaoFormatada} (5 dias).
                         </p>
                     )}
 
                     <button
                         onClick={() => setModalPrivacidadeAberto(true)}
-                        className="text-[11px] text-zinc-500 hover:text-zinc-800 underline font-medium py-2 px-3 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl transition-colors cursor-pointer"
+                        className="text-[11px] text-[#9FA8B6] hover:text-[#ECF0F5] underline font-medium py-2 px-3 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl transition-colors cursor-pointer"
                     >
                         <IconShield className="w-3.5 h-3.5 shrink-0" />
                         <span>Privacidade: Solicitar remoção deste vídeo</span>
                     </button>
 
-                    <nav aria-label="Links legais" className="flex items-center justify-center gap-3 text-[11px] font-medium text-zinc-500 pt-1">
-                        <Link href="/termos" className="hover:text-zinc-900 underline-offset-2 hover:underline transition-colors">
+                    <nav aria-label="Links legais" className="flex items-center justify-center gap-3 text-[11px] font-medium text-[#9FA8B6] pt-1">
+                        <Link href="/termos" className="hover:text-[#ECF0F5] underline-offset-2 hover:underline transition-colors">
                             Termos de Uso
                         </Link>
-                        <span className="text-zinc-300" aria-hidden="true">•</span>
-                        <Link href="/privacidade" className="hover:text-zinc-900 underline-offset-2 hover:underline transition-colors">
+                        <span className="text-[#2D3139]" aria-hidden="true">•</span>
+                        <Link href="/privacidade" className="hover:text-[#ECF0F5] underline-offset-2 hover:underline transition-colors">
                             Política de Privacidade
                         </Link>
                     </nav>
 
-                    <p className="text-[9px] text-zinc-400 tracking-widest uppercase font-bold pt-2">
-                        Powered by <span className="font-black text-zinc-600 tracking-normal">FOX <span className="text-amber-500">REPLAY</span></span>
-                    </p>
+                    <div className="flex items-center justify-center gap-2 pt-2">
+                        <span className="text-[9px] text-[#8A93A2] tracking-widest uppercase font-bold">
+                            Powered by
+                        </span>
+                        <BrandLogo variant="wordmark" className="h-4 w-auto" />
+                    </div>
                 </div>
             </main>
 

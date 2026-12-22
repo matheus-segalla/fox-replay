@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import BrandLogo from '@/components/BrandLogo';
 import { supabase } from '@/lib/supabase';
 import { isSuperAdmin } from '@/lib/auth';
 import { getIniciais } from '@/lib/formatters';
@@ -17,7 +17,7 @@ import { clearArenaAtivaId } from '@/lib/storage';
  * - Visitante: [Entrar]
  */
 export default function AppHeader({
-  theme = 'light',
+  theme = 'dark',
   activeRoute = 'home',
   badge = null,
   lancesFavoritosCount = 0,
@@ -102,66 +102,55 @@ export default function AppHeader({
     }
   };
 
-  const isDark = theme === 'dark';
+  const isDark = theme !== 'light';
 
-  const pillClass = (ativo) => {
-    if (isDark) {
-      return ativo
-        ? 'bg-amber-500 text-zinc-950 font-black border border-amber-400 shadow-xs'
-        : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 font-bold';
-    }
-    return ativo
-      ? 'bg-[#111111] text-[#FCFBF9] font-bold border border-[#111111]'
-      : 'bg-[#FCFBF9] hover:bg-[#F7EBD7]/60 text-[#111111] border border-[#EAE8E5] font-semibold';
-  };
+  const pillClass = (ativo) =>
+    ativo
+      ? 'btn-fox-primary bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-black border border-[#F8A902] shadow-xs'
+      : 'btn-fox-secondary bg-[#22242A] hover:bg-[#2D3139]/80 text-[#C4CCD8] hover:text-[#ECF0F5] border border-[#2D3139] font-bold';
 
   return (
     <header
-      className={`sticky top-0 z-50 w-full border-b backdrop-blur-xl transition-colors pt-[env(safe-area-inset-top)] ${
-        isDark
-          ? 'border-zinc-800 bg-zinc-950/85 text-white'
-          : 'border-[#EAE8E5] bg-[#FCFBF9]/92 text-[#111111]'
-      }`}
+      data-theme={isDark ? 'dark' : 'dark'}
+      className="sticky top-0 z-50 w-full border-b border-[#2D3139] bg-[#18191C]/92 text-[#ECF0F5] backdrop-blur-xl transition-colors pt-[env(safe-area-inset-top)]"
     >
       <div className={`w-full ${maxWidthClass} mx-auto px-3.5 sm:px-6 h-16 flex justify-between items-center gap-2 sm:gap-3`}>
         {/* BRAND */}
-        <Link href="/" className="flex items-center gap-2 sm:gap-2.5 select-none shrink-0 group">
-          <Image
-            src="/logo-fox.jpeg"
-            alt="Logo Fox Replay"
-            width={36}
-            height={36}
+        <Link href="/" className="flex items-center gap-2 sm:gap-2.5 select-none shrink-0 group py-1">
+          <BrandLogo
+            variant="wordmark"
             priority
-            className={`h-9 w-9 object-cover rounded-xl border transition-transform duration-200 group-hover:scale-[1.03] ${
-              isDark ? 'border-zinc-700 bg-zinc-900' : 'border-[#EAE8E5] bg-white'
-            }`}
+            className="hidden sm:block h-8 md:h-9 w-auto transition-transform duration-200 group-hover:scale-[1.02]"
           />
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <span
-              className={`text-sm sm:text-base font-black tracking-[0.14em] uppercase leading-none ${
-                isDark ? 'text-white' : 'text-[#111111]'
-              }`}
-            >
-              FOX <span className={isDark ? 'text-amber-500' : 'text-[#FF9900]'}>REPLAY</span>
+          <BrandLogo
+            variant="shield"
+            priority
+            className="block sm:hidden h-8 w-8 transition-transform duration-200 group-hover:scale-[1.03]"
+          />
+          {badge && (
+            <span className="hidden sm:inline-block text-[9px] font-mono font-bold uppercase bg-[#22242A] text-[#F8A902] border border-[#2D3139] px-2 py-0.5 rounded-full">
+              {badge}
             </span>
-            {badge && (
-              <span className="hidden sm:inline-block text-[9px] font-mono font-bold uppercase bg-[#FF9900]/10 text-[#FF9900] border border-[#FF9900]/25 px-2 py-0.5 rounded-full">
-                {badge}
-              </span>
-            )}
-          </div>
+          )}
         </Link>
 
         {/* SELETOR CONTEXTUAL POR PAPEL */}
         <nav aria-label="Navegação principal" className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-none py-1">
+          {!sessaoChecada && !usuario && (
+            <span
+              aria-hidden="true"
+              className="h-[38px] w-20 rounded-xl bg-[#22242A]/70 border border-[#2D3139]/60 animate-pulse"
+            />
+          )}
+
           {!usuario && lancesFavoritosCount > 0 && activeRoute === 'home' && (
             <Link
               href="/perfil"
-              className="text-xs font-semibold text-[#111111] bg-[#F7EBD7]/70 hover:bg-[#F7EBD7] border border-[#FF9900]/30 px-2.5 sm:px-3 py-2 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap min-h-[38px] active:scale-95 cursor-pointer"
+              className="btn-fox-secondary text-xs font-semibold text-[#ECF0F5] bg-[#22242A] hover:bg-[#2D3139] border border-[#2D3139] px-2.5 sm:px-3 py-2 rounded-xl flex items-center gap-1.5 whitespace-nowrap min-h-[38px] cursor-pointer"
             >
-              <span className="text-[#FF9900]">★</span>
+              <span className="text-[#F8A902]">★</span>
               <span className="hidden sm:inline">Meus Lances</span>
-              <span className="bg-[#FF9900] text-[#111111] text-[10px] font-black px-1.5 rounded-full">
+              <span className="bg-[#F8A902] text-[#0B0C0E] text-[10px] font-black px-1.5 rounded-full">
                 {lancesFavoritosCount}
               </span>
             </Link>
@@ -229,7 +218,7 @@ export default function AppHeader({
                 activeRoute === 'perfil'
               )}`}
             >
-              <span className="w-5 h-5 rounded-md bg-amber-500/20 text-amber-500 text-[10px] font-black flex items-center justify-center">
+              <span className="w-5 h-5 rounded-md bg-[#F8A902]/20 text-[#F8A902] text-[10px] font-black flex items-center justify-center">
                 {getIniciais(usuario.user_metadata?.nome_completo || usuario.email)}
               </span>
               <span className="sm:hidden">Perfil</span>
@@ -241,21 +230,13 @@ export default function AppHeader({
             <>
               <Link
                 href="/para-arenas"
-                className={`hidden md:flex text-xs font-semibold px-3 py-2 rounded-xl transition-all whitespace-nowrap min-h-[38px] items-center justify-center ${
-                  isDark
-                    ? 'text-zinc-300 hover:text-white hover:bg-zinc-900'
-                    : 'text-[#68666B] hover:text-[#111111] hover:bg-[#F7EBD7]/60'
-                }`}
+                className="btn-fox-secondary hidden md:flex text-xs font-semibold px-3 py-2 rounded-xl whitespace-nowrap min-h-[38px] items-center justify-center text-[#C4CCD8] hover:text-[#ECF0F5] hover:bg-[#22242A] border border-transparent"
               >
                 Para Arenas
               </Link>
               <Link
                 href="/entrar"
-                className={`text-xs font-bold px-3.5 sm:px-4 py-2 rounded-xl transition-all active:scale-95 whitespace-nowrap min-h-[38px] flex items-center justify-center cursor-pointer ${
-                  isDark
-                    ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950'
-                    : 'bg-[#111111] hover:bg-[#FF9900] hover:text-[#111111] text-[#FCFBF9]'
-                }`}
+                className="btn-fox-primary text-xs font-black px-3.5 sm:px-4 py-2 rounded-xl whitespace-nowrap min-h-[38px] flex items-center justify-center cursor-pointer bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E]"
               >
                 Entrar
               </Link>
@@ -267,11 +248,7 @@ export default function AppHeader({
               type="button"
               disabled={saindo}
               onClick={handleSair}
-              className={`text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl border transition-all whitespace-nowrap cursor-pointer min-h-[40px] flex items-center justify-center active:scale-95 disabled:opacity-50 ${
-                isDark
-                  ? 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-red-400 hover:border-red-500/40'
-                  : 'border-red-200 bg-white text-red-600 hover:bg-red-50'
-              }`}
+              className="btn-fox-secondary text-xs font-bold px-2.5 sm:px-3 py-2 rounded-xl border whitespace-nowrap cursor-pointer min-h-[40px] flex items-center justify-center disabled:opacity-50 border-[#2D3139] bg-[#22242A] text-[#C4CCD8] hover:text-[#F87171] hover:border-[#EF4444]/40"
             >
               {saindo ? 'Saindo...' : 'Sair'}
             </button>

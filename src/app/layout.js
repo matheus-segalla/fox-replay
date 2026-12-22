@@ -48,6 +48,16 @@ export const metadata = {
   ],
   authors: [{ name: "FOX REPLAY" }],
   creator: "FOX REPLAY",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/brand/fox-replay-logo.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "32x32 48x48" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
   robots: {
     index: true,
     follow: true,
@@ -69,9 +79,9 @@ export const metadata = {
       "Aperte o botão na quadra, localize sua arena e baixe seus melhores lances em alta definição.",
     images: [
       {
-        url: "/logo-fox.jpeg",
-        width: 1254,
-        height: 1254,
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
         alt: "FOX REPLAY",
       },
     ],
@@ -81,7 +91,7 @@ export const metadata = {
     title: "FOX REPLAY — Replay Esportivo Instantâneo",
     description:
       "Aperte o botão na quadra, localize sua arena e baixe seus melhores lances pelo celular.",
-    images: ["/logo-fox.jpeg"],
+    images: ["/og-image.png"],
   },
   ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
     ? {
@@ -97,7 +107,7 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 5,
   viewportFit: "cover",
-  themeColor: "#0d0d0d",
+  themeColor: "#0B0C0E",
 };
 
 export default function RootLayout({ children }) {
@@ -120,7 +130,7 @@ export default function RootLayout({ children }) {
           <link key={`dns-${origin}`} rel="dns-prefetch" href={origin} />
         ))}
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-dvh bg-[#0d0d0d] text-white`}>
+      <body className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-dvh bg-[#0B0C0E] text-[#ECF0F5]`}>
         <NavigationProgress />
         {children}
       </body>

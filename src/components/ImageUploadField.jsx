@@ -88,18 +88,18 @@ export default function ImageUploadField({
     <div className="space-y-2">
       {label && (
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+          <span className="text-[10px] font-bold text-[#9FA8B6] uppercase tracking-wider">
             {label}
           </span>
           {hint && !compact && (
-            <span className="text-[10px] text-zinc-400 font-normal">{hint}</span>
+            <span className="text-[10px] text-[#8A93A2] font-normal">{hint}</span>
           )}
         </div>
       )}
 
       <div className="flex items-center gap-2.5">
         {temPreviewValido && (
-          <div className="w-10 h-10 rounded-xl border border-zinc-200 bg-white p-1 shrink-0 relative overflow-hidden">
+          <div className="w-10 h-10 rounded-xl border border-[#2D3139] bg-[#0B0C0E] p-1 shrink-0 relative overflow-hidden">
             <Image src={value} alt={label} fill unoptimized={!isOptimizableImageUrl(value)} className="object-contain p-0.5" />
           </div>
         )}
@@ -118,13 +118,13 @@ export default function ImageUploadField({
           onClick={() => inputRef.current?.click()}
           className={`flex-1 px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5 ${
             temPreviewValido
-              ? 'bg-white border-zinc-200 text-zinc-700 hover:border-amber-500 hover:text-amber-700'
-              : 'bg-amber-500/10 border-amber-500/30 text-amber-800 hover:bg-amber-500/20'
+              ? 'bg-[#22242A] border-[#2D3139] text-[#ECF0F5] hover:border-[#F8A902] hover:text-[#FBBF24]'
+              : 'bg-[#F8A902]/12 border-[#F8A902]/35 text-[#FBBF24] hover:bg-[#F8A902]/20'
           }`}
         >
           {enviando ? (
             <>
-              <span className="w-3.5 h-3.5 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
+              <span className="w-3.5 h-3.5 border-2 border-[#F8A902] border-t-transparent rounded-full animate-spin" />
               <span>Enviando...</span>
             </>
           ) : (
@@ -138,7 +138,7 @@ export default function ImageUploadField({
             onClick={() => onChange('')}
             title="Remover imagem"
             aria-label="Remover imagem"
-            className="px-2.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 text-[11px] font-bold transition-colors cursor-pointer"
+            className="px-2.5 py-2 rounded-xl bg-[#EF4444]/10 hover:bg-[#EF4444]/20 border border-[#EF4444]/30 text-[#F87171] text-[11px] font-bold transition-colors cursor-pointer"
           >
             ✕
           </button>
@@ -149,7 +149,7 @@ export default function ImageUploadField({
         <button
           type="button"
           onClick={() => setMostrarUrlManual((v) => !v)}
-          className="text-[10px] text-zinc-400 hover:text-zinc-700 underline cursor-pointer"
+          className="text-[10px] text-[#8A93A2] hover:text-[#ECF0F5] underline cursor-pointer"
         >
           {mostrarUrlManual ? 'Ocultar campo de URL' : 'Ou colar URL externa'}
         </button>
@@ -161,11 +161,11 @@ export default function ImageUploadField({
           value={value || ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder="https://exemplo.com/imagem.png"
-          className="w-full px-3 py-2 bg-white border border-zinc-200 rounded-lg text-xs text-zinc-900 font-medium focus:outline-none focus:border-amber-500"
+          className="w-full px-3 py-2 bg-[#0B0C0E] border border-[#2D3139] rounded-lg text-xs text-[#ECF0F5] placeholder:text-[#8A93A2] font-medium focus:outline-none focus:border-[#F8A902]"
         />
       )}
 
-      {erro && <p className="text-[11px] text-red-600 font-medium">{erro}</p>}
+      {erro && <p className="text-[11px] text-[#F87171] font-medium">{erro}</p>}
     </div>
   );
 }

@@ -49,28 +49,28 @@ export default function ModerationModal({
 
   return (
     <div
-      className="fixed inset-0 bg-zinc-950/45 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
+      className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
-        className="bg-white border border-zinc-200 rounded-3xl p-6 w-full max-w-2xl max-h-[85dvh] flex flex-col shadow-2xl overscroll-contain"
+        className="bg-[#18191C] border border-[#2D3139] rounded-3xl p-6 w-full max-w-2xl max-h-[85dvh] flex flex-col shadow-2xl overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-wrap justify-between items-center gap-3 border-b border-zinc-200 pb-4 mb-4 shrink-0">
+        <div className="flex flex-wrap justify-between items-center gap-3 border-b border-[#2D3139] pb-4 mb-4 shrink-0">
           <div>
-            <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
+            <h3 className="text-sm font-black uppercase tracking-wider text-[#ECF0F5]">
               Moderação de Gravações &bull;{' '}
-              <span className="text-amber-600">{quadraSelecionada.nome}</span>
+              <span className="text-[#F8A902]">{quadraSelecionada.nome}</span>
             </h3>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-[#9FA8B6]">
               Visualize ou exclua permanentemente qualquer replay desta quadra (LGPD).
             </p>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="flex bg-zinc-100 p-0.5 rounded-lg text-[11px] font-bold">
+            <div className="flex bg-[#0B0C0E] border border-[#2D3139] p-0.5 rounded-lg text-[11px] font-bold">
               <button
                 type="button"
                 onClick={() => {
@@ -78,7 +78,7 @@ export default function ModerationModal({
                   onMudarFiltroDias('1');
                 }}
                 className={`px-3 py-1.5 rounded-md cursor-pointer min-h-[36px] active:scale-95 transition-all ${
-                  filtroDiasModeracao === '1' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500'
+                  filtroDiasModeracao === '1' ? 'bg-[#F8A902] text-[#0B0C0E] shadow-xs' : 'text-[#9FA8B6] hover:text-[#ECF0F5]'
                 }`}
               >
                 Hoje
@@ -90,7 +90,7 @@ export default function ModerationModal({
                   onMudarFiltroDias('5');
                 }}
                 className={`px-3 py-1.5 rounded-md cursor-pointer min-h-[36px] active:scale-95 transition-all ${
-                  filtroDiasModeracao === '5' ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500'
+                  filtroDiasModeracao === '5' ? 'bg-[#F8A902] text-[#0B0C0E] shadow-xs' : 'text-[#9FA8B6] hover:text-[#ECF0F5]'
                 }`}
               >
                 Últimos 5 dias
@@ -100,7 +100,7 @@ export default function ModerationModal({
               type="button"
               onClick={onClose}
               aria-label="Fechar modal"
-              className="w-9 h-9 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-500 hover:text-zinc-900 flex items-center justify-center text-xs cursor-pointer active:scale-95"
+              className="w-9 h-9 rounded-xl bg-[#22242A] border border-[#2D3139] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-xs cursor-pointer active:scale-95"
             >
               ✕
             </button>
@@ -109,11 +109,11 @@ export default function ModerationModal({
 
         <div className="overflow-y-auto space-y-3 flex-1 pr-1">
           {carregandoReplays ? (
-            <p className="text-center text-xs text-zinc-400 py-10 animate-pulse">
+            <p className="text-center text-xs text-[#9FA8B6] py-10 animate-pulse">
               Carregando gravações...
             </p>
           ) : replaysQuadra.length === 0 ? (
-            <p className="text-center text-xs text-zinc-500 py-10">
+            <p className="text-center text-xs text-[#9FA8B6] py-10">
               Nenhum replay encontrado neste período para esta quadra.
             </p>
           ) : (
@@ -130,28 +130,28 @@ export default function ModerationModal({
               return (
                 <div
                   key={replay.id}
-                  className="p-3 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2.5"
+                  className="p-3 rounded-xl bg-[#0B0C0E] border border-[#2D3139] space-y-2.5"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-24 aspect-video rounded-lg overflow-hidden bg-black shrink-0 border border-zinc-200">
+                      <div className="w-24 aspect-video rounded-lg overflow-hidden bg-black shrink-0 border border-[#2D3139]">
                         <ReplayThumbnail
                           thumbnailUrl={replay.thumbnail_url}
                           alt={`Replay ${dataStr} ${horaStr}`}
                         />
                       </div>
                       <div className="min-w-0 space-y-0.5">
-                        <p className="text-xs font-bold text-zinc-900">
+                        <p className="text-xs font-bold text-[#ECF0F5]">
                           {dataStr} às {horaStr}
                         </p>
-                        <p className="text-[11px] text-zinc-500">
+                        <p className="text-[11px] text-[#9FA8B6]">
                           {replay.visualizacoes || 0} views &bull; {replay.downloads || 0} downloads
                         </p>
                         <a
                           href={linkJogador}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[11px] text-amber-600 hover:underline font-bold inline-block"
+                          className="text-[11px] text-[#F8A902] hover:underline font-bold inline-block"
                         >
                           Abrir Página do Atleta ➔
                         </a>
@@ -162,7 +162,7 @@ export default function ModerationModal({
                       <button
                         type="button"
                         onClick={() => setQrAbertoId(qrVisivel ? null : replay.id)}
-                        className="px-3 py-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 text-xs font-bold cursor-pointer"
+                        className="px-3 py-2 rounded-xl bg-[#22242A] hover:bg-[#2D3139] border border-[#2D3139] text-[#ECF0F5] text-xs font-bold cursor-pointer"
                       >
                         {qrVisivel ? 'Ocultar QR' : 'Ver QR'}
                       </button>
@@ -170,7 +170,7 @@ export default function ModerationModal({
                         type="button"
                         disabled={excluindoReplayId === replay.id}
                         onClick={() => onExcluirReplay(replay)}
-                        className="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="px-3 py-2 rounded-xl bg-[#EF4444]/10 hover:bg-[#EF4444]/20 border border-[#EF4444]/30 text-[#F87171] text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                         title="Excluir vídeo permanentemente"
                       >
                         <IconTrash className="w-3.5 h-3.5" />
@@ -180,11 +180,11 @@ export default function ModerationModal({
                   </div>
 
                   {qrVisivel && (
-                    <div className="pt-2 border-t border-zinc-200/80 flex items-center gap-3 animate-fadeIn">
-                      <div className="bg-white p-2 rounded-xl border border-zinc-200 shrink-0">
+                    <div className="pt-2 border-t border-[#2D3139] flex items-center gap-3 animate-fadeIn">
+                      <div className="bg-white p-2 rounded-xl border border-[#2D3139] shrink-0">
                         <QRCodeSVG value={linkJogador} size={84} />
                       </div>
-                      <p className="text-[11px] text-zinc-500 leading-relaxed">
+                      <p className="text-[11px] text-[#9FA8B6] leading-relaxed">
                         Escaneie este QR Code para abrir o replay diretamente no celular do atleta.
                       </p>
                     </div>
@@ -196,15 +196,15 @@ export default function ModerationModal({
         </div>
 
         {!carregandoReplays && replaysQuadra.length < totalReplaysQuadra && onCarregarMaisReplays && (
-          <div className="pt-3 mt-2 border-t border-zinc-200/80 flex items-center justify-between gap-3 shrink-0">
-            <span className="text-[11px] text-zinc-500 font-medium">
+          <div className="pt-3 mt-2 border-t border-[#2D3139] flex items-center justify-between gap-3 shrink-0">
+            <span className="text-[11px] text-[#9FA8B6] font-medium">
               Exibindo {replaysQuadra.length} de {totalReplaysQuadra} gravações
             </span>
             <button
               type="button"
               disabled={carregandoMaisReplays}
               onClick={onCarregarMaisReplays}
-              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 text-xs font-black uppercase tracking-wider cursor-pointer transition-all"
+              className="px-3.5 py-2 rounded-xl bg-[#F8A902] hover:bg-[#FBBF24] disabled:opacity-50 text-[#0B0C0E] text-xs font-black uppercase tracking-wider cursor-pointer transition-all"
             >
               {carregandoMaisReplays ? 'Carregando...' : 'Carregar mais lances'}
             </button>
@@ -212,8 +212,8 @@ export default function ModerationModal({
         )}
 
         {!carregandoReplays && totalPaginas > 1 && (
-          <div className="pt-3 mt-3 border-t border-zinc-200 flex items-center justify-between gap-2 shrink-0">
-            <span className="text-[11px] text-zinc-500 font-medium">
+          <div className="pt-3 mt-3 border-t border-[#2D3139] flex items-center justify-between gap-2 shrink-0">
+            <span className="text-[11px] text-[#9FA8B6] font-medium">
               Página {paginaSegura} de {totalPaginas} ({replaysQuadra.length}
               {totalReplaysQuadra > replaysQuadra.length ? ` de ${totalReplaysQuadra}` : ''} gravações)
             </span>
@@ -222,7 +222,7 @@ export default function ModerationModal({
                 type="button"
                 disabled={paginaSegura <= 1}
                 onClick={() => irParaPagina(paginaSegura - 1)}
-                className="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 disabled:opacity-40 text-xs font-bold text-zinc-700 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#22242A] hover:bg-[#2D3139] disabled:opacity-40 text-xs font-bold text-[#ECF0F5] border border-[#2D3139] cursor-pointer"
               >
                 ‹ Anterior
               </button>
@@ -230,7 +230,7 @@ export default function ModerationModal({
                 type="button"
                 disabled={paginaSegura >= totalPaginas}
                 onClick={() => irParaPagina(paginaSegura + 1)}
-                className="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 disabled:opacity-40 text-xs font-bold text-zinc-700 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#22242A] hover:bg-[#2D3139] disabled:opacity-40 text-xs font-bold text-[#ECF0F5] border border-[#2D3139] cursor-pointer"
               >
                 Próxima ›
               </button>

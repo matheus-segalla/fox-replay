@@ -30,9 +30,9 @@ export const metadata = {
         type: 'website',
         images: [
             {
-                url: '/logo-fox.jpeg',
-                width: 1254,
-                height: 1254,
+                url: '/og-image.png',
+                width: 1200,
+                height: 630,
                 alt: 'FOX REPLAY para Arenas',
             },
         ],
@@ -52,13 +52,13 @@ export default function PaginaParaArenas() {
     };
 
     return (
-        <div className="min-h-screen bg-[#FCFBF9] text-[#111111] font-sans selection:bg-[#FF9900] selection:text-[#111111] relative flex flex-col justify-between overflow-x-hidden pb-20 sm:pb-0">
+        <div className="min-h-screen bg-[#0B0C0E] text-[#ECF0F5] font-sans selection:bg-[#F8A902] selection:text-[#0B0C0E] relative flex flex-col justify-between overflow-x-hidden pb-20 sm:pb-0">
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
             />
 
-            {/* FUNDO EDITORIAL OFF-WHITE COM GRID E MARCAÇÕES DE QUADRA */}
+            {/* FUNDO DARK-FIRST COM GRID E MARCAÇÕES DE QUADRA */}
             <LandingBackground />
 
             {/* HEADER STICKY */}

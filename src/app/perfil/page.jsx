@@ -8,6 +8,7 @@ import { isSuperAdmin } from '../../lib/auth';
 import { fetchComToken } from '../../lib/apiClient';
 import { MIN_PASSWORD_LENGTH, validarNovaSenha } from '../../lib/validators';
 import AppHeader from '@/components/AppHeader';
+import BrandLogo from '@/components/BrandLogo';
 import ReplayThumbnail from '@/components/ReplayThumbnail';
 import CustomSelect from '@/components/CustomSelect';
 
@@ -396,26 +397,26 @@ function ConteudoPerfilPage() {
     papelUsuario === 'super_admin'
       ? {
           label: 'Super Admin / NOC',
-          className: 'bg-zinc-900 text-amber-400 border-zinc-800',
+          className: 'bg-[#22242A] text-[#F8A902] border-[#2D3139]',
         }
       : papelUsuario === 'gestor'
       ? {
           label: 'Gestor de Arena',
-          className: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20',
+          className: 'bg-[#22C55E]/12 text-[#22C55E] border-[#22C55E]/30',
         }
       : {
           label: 'Atleta',
-          className: 'bg-amber-500/10 text-amber-700 border-amber-500/20',
+          className: 'bg-[#F8A902]/12 text-[#F8A902] border-[#F8A902]/30',
         };
 
   return (
-    <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans flex flex-col justify-between relative selection:bg-amber-500 selection:text-white safe-pb">
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#e4e4e7_1px,transparent_1px),linear-gradient(to_bottom,#e4e4e7_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-60 pointer-events-none" />
-      <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[600px] h-[340px] bg-amber-500/10 rounded-full blur-[140px] pointer-events-none" />
+    <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans flex flex-col justify-between relative selection:bg-[#F8A902] selection:text-[#0B0C0E] safe-pb">
+      <div className="absolute inset-0 fox-editorial-grid [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-45 pointer-events-none" />
+      <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[600px] h-[340px] bg-[#F8A902]/10 rounded-full blur-[140px] pointer-events-none" />
 
       {/* CABEÇALHO GLOBAL CONTEXTUAL */}
       <AppHeader
-        theme="light"
+        theme="dark"
         activeRoute="perfil"
         showLogout={Boolean(usuario)}
         onLogout={handleLogout}
@@ -423,8 +424,8 @@ function ConteudoPerfilPage() {
 
       {/* TOAST FLUTUANTE */}
       {toast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-zinc-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-xl animate-fadeIn flex items-center gap-2 border border-zinc-800">
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#18191C] text-[#ECF0F5] text-xs font-medium px-4 py-2.5 rounded-full shadow-xl animate-fadeIn flex items-center gap-2 border border-[#2D3139]">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#F8A902]" />
           <span>{toast}</span>
         </div>
       )}
@@ -432,14 +433,14 @@ function ConteudoPerfilPage() {
       {/* CONTEÚDO PRINCIPAL */}
       <main className="w-full max-w-5xl mx-auto px-5 py-8 md:py-12 z-10 flex-1 space-y-8">
         {/* CARD DO ATLETA */}
-        <div className="bg-white border border-zinc-200 rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+        <div className="bg-[#18191C] border border-[#2D3139] rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-zinc-900 text-amber-400 flex items-center justify-center text-xl font-black tracking-wider border border-zinc-800 shadow-sm shrink-0">
+            <div className="w-16 h-16 rounded-2xl bg-[#22242A] text-[#F8A902] flex items-center justify-center text-xl font-black tracking-wider border border-[#2D3139] shadow-sm shrink-0">
               {getIniciais(nomeExibicao)}
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-xl font-black text-zinc-900 uppercase">
+                <h1 className="text-lg sm:text-xl font-black text-[#ECF0F5] uppercase">
                   {nomeExibicao}
                 </h1>
                 <span
@@ -448,7 +449,7 @@ function ConteudoPerfilPage() {
                   {papelBadge.label}
                 </span>
               </div>
-              <p className="text-xs text-zinc-500 font-medium">
+              <p className="text-xs text-[#9FA8B6] font-medium">
                 {usuario?.email || 'Navegação local neste aparelho'}
                 {papelUsuario === 'atleta' ? ` • ${esporteExibicao}` : ''}
               </p>
@@ -460,7 +461,7 @@ function ConteudoPerfilPage() {
                       setErroPerfil('');
                       setModalEditarAberto(true);
                     }}
-                    className="text-[11px] font-bold text-zinc-700 hover:text-zinc-950 bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
+                    className="text-[11px] font-bold text-[#ECF0F5] bg-[#22242A] hover:bg-[#2D3139] border border-[#2D3139] px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
                   >
                     Editar perfil
                   </button>
@@ -473,7 +474,7 @@ function ConteudoPerfilPage() {
                       setConfirmarSenha('');
                       setModalSenhaAberto(true);
                     }}
-                    className="text-[11px] font-bold text-amber-800 hover:text-amber-950 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                    className="text-[11px] font-bold text-[#FBBF24] bg-[#F8A902]/12 hover:bg-[#F8A902]/20 border border-[#F8A902]/30 px-3 py-1.5 rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
                   >
                     <IconLock className="w-3 h-3" />
                     <span>Alterar senha</span>
@@ -483,19 +484,19 @@ function ConteudoPerfilPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-5 sm:border-l sm:border-zinc-100 sm:pl-6 w-full sm:w-auto justify-between sm:justify-start">
+          <div className="flex items-center gap-5 sm:border-l sm:border-[#2D3139] sm:pl-6 w-full sm:w-auto justify-between sm:justify-start">
             <div className="text-left">
-              <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider block">
+              <span className="text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider block">
                 Lances Salvos
               </span>
-              <span className="text-2xl font-black text-zinc-900">{lances.length}</span>
+              <span className="text-2xl font-black text-[#ECF0F5]">{lances.length}</span>
             </div>
             <div className="text-left">
-              <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider block">
+              <span className="text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider block">
                 Retenção
               </span>
-              <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
-                <IconShield className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="text-xs font-bold text-[#22C55E] flex items-center gap-1">
+                <IconShield className="w-3.5 h-3.5 text-[#22C55E]" />
                 <span>{usuario ? 'Permanente' : 'Local (5 dias)'}</span>
               </span>
             </div>
@@ -504,19 +505,19 @@ function ConteudoPerfilPage() {
 
         {/* ALERTA SE VISITANTE */}
         {!usuario && (
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-900">
+          <div className="bg-[#18191C] border border-[#F8A902]/40 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[#ECF0F5]">
             <div className="space-y-0.5">
-              <h4 className="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5">
-                <IconStar className="w-3.5 h-3.5 fill-amber-500 text-amber-600" />
+              <h4 className="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 text-[#FBBF24]">
+                <IconStar className="w-3.5 h-3.5 fill-[#F8A902] text-[#F8A902]" />
                 <span>Proteja seus lances para sempre</span>
               </h4>
-              <p className="text-[11px] text-amber-800/90 font-normal">
+              <p className="text-[11px] text-[#C4CCD8] font-normal">
                 Você está navegando como visitante. Crie sua conta gratuita em 30 segundos para manter seus favoritos salvos permanentemente.
               </p>
             </div>
             <Link
               href="/entrar"
-              className="text-xs font-bold bg-amber-500 hover:bg-amber-400 text-zinc-950 px-3.5 py-2 rounded-xl transition-all shadow-xs shrink-0"
+              className="text-xs font-extrabold bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] px-3.5 py-2 rounded-xl transition-all shadow-xs shrink-0"
             >
               Criar Conta Gratuita
             </Link>
@@ -527,10 +528,10 @@ function ConteudoPerfilPage() {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm sm:text-base font-black text-zinc-900 uppercase tracking-tight">
+              <h2 className="text-sm sm:text-base font-black text-[#ECF0F5] uppercase tracking-tight">
                 Minha Galeria de Lances
               </h2>
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-[#9FA8B6]">
                 Seus melhores momentos gravados nas quadras parceiras Fox Replay.
               </p>
             </div>
@@ -543,16 +544,16 @@ function ConteudoPerfilPage() {
                   onChange={(e) => setBuscaTexto(e.target.value)}
                   placeholder="Filtrar por arena ou quadra..."
                   aria-label="Filtrar lances salvos"
-                  className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-white border border-zinc-200 text-xs text-zinc-800 placeholder-zinc-400 focus:outline-none focus:border-amber-500 shadow-xs min-h-[38px]"
+                  className="w-full sm:w-auto px-3.5 py-2 rounded-xl bg-[#18191C] border border-[#2D3139] text-xs text-[#ECF0F5] placeholder-[#8A93A2] focus:outline-none focus:border-[#F8A902] shadow-xs min-h-[38px]"
                 />
                 {arenasDosLances.length > 1 && (
                   <CustomSelect
-                    theme="light"
+                    theme="dark"
                     value={filtroArena}
                     onChange={(val) => setFiltroArena(val)}
                     ariaLabel="Filtrar por arena"
                     className="w-full sm:w-48"
-                    buttonClassName="bg-white min-h-[38px]"
+                    buttonClassName="bg-[#18191C] min-h-[38px]"
                     options={[
                       { value: 'todas', label: 'Todas as arenas' },
                       ...arenasDosLances.map((nome) => ({ value: nome, label: nome })),
@@ -564,38 +565,36 @@ function ConteudoPerfilPage() {
           </div>
 
           {carregando ? (
-            <div className="p-12 text-center text-xs text-zinc-400 font-medium animate-pulse">
+            <div className="p-12 text-center text-xs text-[#9FA8B6] font-medium animate-pulse">
               Carregando seus lances...
             </div>
           ) : lances.length === 0 ? (
-            <div className="bg-white border border-zinc-200 rounded-3xl p-12 text-center space-y-4 shadow-xs">
-              <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-zinc-400 flex items-center justify-center mx-auto">
-                <IconStar className="w-6 h-6" />
-              </div>
+            <div className="bg-[#18191C] border border-[#2D3139] rounded-3xl p-12 text-center space-y-4 shadow-xs">
+              <BrandLogo variant="shield" className="w-20 h-20 mx-auto opacity-85" />
               <div className="space-y-1 max-w-sm mx-auto">
-                <h3 className="text-sm font-bold text-zinc-900 uppercase">Nenhum lance salvo ainda</h3>
-                <p className="text-xs text-zinc-500 font-normal">
+                <h3 className="text-sm font-bold text-[#ECF0F5] uppercase">Nenhum lance salvo ainda</h3>
+                <p className="text-xs text-[#9FA8B6] font-normal">
                   Quando jogar em uma arena com totem Fox Replay, aperte o botão na quadra e salve o replay aqui no seu perfil.
                 </p>
               </div>
               <Link
                 href="/"
-                className="text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-white px-4 py-2.5 rounded-xl transition-all shadow-xs inline-flex items-center gap-1.5"
+                className="text-xs font-extrabold bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] px-4 py-2.5 rounded-xl transition-all shadow-xs inline-flex items-center gap-1.5"
               >
                 <span>Buscar uma Arena</span>
                 <IconArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           ) : lancesFiltrados.length === 0 ? (
-            <div className="bg-white border border-zinc-200 rounded-2xl p-8 text-center space-y-2">
-              <p className="text-xs text-zinc-500">Nenhum lance salvo corresponde ao filtro selecionado.</p>
+            <div className="bg-[#18191C] border border-[#2D3139] rounded-2xl p-8 text-center space-y-2">
+              <p className="text-xs text-[#9FA8B6]">Nenhum lance salvo corresponde ao filtro selecionado.</p>
               <button
                 type="button"
                 onClick={() => {
                   setBuscaTexto('');
                   setFiltroArena('todas');
                 }}
-                className="text-xs font-bold text-amber-700 hover:underline"
+                className="text-xs font-bold text-[#F8A902] hover:underline cursor-pointer"
               >
                 Limpar filtros
               </button>
@@ -612,12 +611,12 @@ function ConteudoPerfilPage() {
                 return (
                   <div
                     key={lance.id}
-                    className="bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
+                    className="bg-[#18191C] border border-[#2D3139] hover:border-[#F8A902]/50 rounded-2xl overflow-hidden shadow-xs transition-all flex flex-col justify-between group"
                   >
                     {/* THUMBNAIL LEVE -> ABRE PLAYER 9:16 */}
                     <Link
                       href={`/jogada?id=${lance.id}`}
-                      className="relative bg-zinc-950 aspect-video flex items-center justify-center overflow-hidden block"
+                      className="relative bg-[#000000] aspect-video flex items-center justify-center overflow-hidden block"
                     >
                       <ReplayThumbnail
                         thumbnailUrl={lance.thumbnailUrl}
@@ -625,7 +624,7 @@ function ConteudoPerfilPage() {
                         alt={`Lance em ${lance.nomeArena || 'Arena'}`}
                       />
                       <div className="absolute inset-0 bg-black/25 flex items-center justify-center group-hover:bg-black/10 transition-colors pointer-events-none">
-                        <div className="w-11 h-11 rounded-full bg-amber-500 text-zinc-950 flex items-center justify-center pl-0.5 shadow-lg group-hover:scale-110 transition-transform">
+                        <div className="w-11 h-11 rounded-full bg-[#F8A902] text-[#0B0C0E] flex items-center justify-center pl-0.5 shadow-lg group-hover:scale-110 transition-transform">
                           <IconPlay className="w-4 h-4" />
                         </div>
                       </div>
@@ -635,26 +634,26 @@ function ConteudoPerfilPage() {
                     <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-bold uppercase text-amber-700 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                          <span className="text-[10px] font-bold uppercase text-[#F8A902] bg-[#F8A902]/12 px-2 py-0.5 rounded-full border border-[#F8A902]/30">
                             {lance.nomeQuadra || 'Quadra'}
                           </span>
-                          <span className="text-[10px] font-bold uppercase text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                          <span className="text-[10px] font-bold uppercase text-[#22C55E] bg-[#22C55E]/12 border border-[#22C55E]/30 px-2 py-0.5 rounded-full">
                             {usuario ? 'Permanente' : 'Salvo'}
                           </span>
                         </div>
-                        <h3 className="text-xs font-bold text-zinc-900 uppercase">
+                        <h3 className="text-xs font-bold text-[#ECF0F5] uppercase">
                           {lance.nomeArena || 'Complexo Esportivo'}
                         </h3>
-                        <div className="flex items-center gap-2 text-[11px] text-zinc-500 font-medium">
+                        <div className="flex items-center gap-2 text-[11px] text-[#9FA8B6] font-medium">
                           {dia && (
                             <span className="flex items-center gap-1">
-                              <IconCalendar className="w-3 h-3 text-zinc-400" />
+                              <IconCalendar className="w-3 h-3 text-[#8A93A2]" />
                               {dia}
                             </span>
                           )}
                           {hora && (
                             <span className="flex items-center gap-1">
-                              <IconClock className="w-3 h-3 text-zinc-400" />
+                              <IconClock className="w-3 h-3 text-[#8A93A2]" />
                               {hora}
                             </span>
                           )}
@@ -662,12 +661,12 @@ function ConteudoPerfilPage() {
                       </div>
 
                       {/* BOTÕES DE AÇÃO */}
-                      <div className="pt-2 border-t border-zinc-100 flex items-center justify-between gap-2">
+                      <div className="pt-2 border-t border-[#2D3139] flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => abrirDownloadComMarcas(lance.id)}
-                            className="text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-white px-3.5 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer min-h-[40px] active:scale-95"
+                            className="text-xs font-extrabold bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] px-3.5 py-2 rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer min-h-[40px] active:scale-95"
                             title="Baixar vídeo 9:16 com marca da arena e patrocinadores"
                           >
                             <IconDownload className="w-3.5 h-3.5" />
@@ -676,7 +675,7 @@ function ConteudoPerfilPage() {
                           <button
                             type="button"
                             onClick={() => compartilharLance(lance.id)}
-                            className="text-xs font-semibold text-zinc-600 hover:text-zinc-900 bg-zinc-100 hover:bg-zinc-200 px-3 py-2 rounded-xl transition-all cursor-pointer min-h-[40px] active:scale-95 flex items-center justify-center"
+                            className="text-xs font-semibold text-[#C4CCD8] hover:text-[#ECF0F5] bg-[#22242A] hover:bg-[#2D3139] border border-[#2D3139] px-3 py-2 rounded-xl transition-all cursor-pointer min-h-[40px] active:scale-95 flex items-center justify-center"
                             aria-label="Copiar link do lance"
                             title="Copiar link"
                           >
@@ -687,7 +686,7 @@ function ConteudoPerfilPage() {
                         <button
                           type="button"
                           onClick={() => removerLance(lance.id)}
-                          className="text-zinc-400 hover:text-red-500 p-2 rounded-xl transition-colors cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center active:scale-95"
+                          className="text-[#9FA8B6] hover:text-[#F87171] p-2 rounded-xl transition-colors cursor-pointer min-h-[40px] min-w-[40px] flex items-center justify-center active:scale-95"
                           aria-label="Remover dos salvos"
                           title="Remover dos salvos"
                         >
@@ -706,36 +705,36 @@ function ConteudoPerfilPage() {
       {/* MODAL DE EDIÇÃO DE PERFIL */}
       {modalEditarAberto && usuario && (
         <div
-          className="fixed inset-0 bg-zinc-950/45 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setModalEditarAberto(false)}
         >
           <div
-            className="bg-white border border-zinc-200 rounded-3xl p-6 w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain space-y-5 shadow-2xl"
+            className="bg-[#18191C] border border-[#2D3139] rounded-3xl p-6 w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain space-y-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex justify-between items-center border-b border-zinc-100 pb-3">
-              <h3 className="text-sm font-black uppercase tracking-wider text-zinc-900">
+            <div className="flex justify-between items-center border-b border-[#2D3139] pb-3">
+              <h3 className="text-sm font-black uppercase tracking-wider text-[#ECF0F5]">
                 Editar Perfil
               </h3>
               <button
                 type="button"
                 onClick={() => setModalEditarAberto(false)}
                 aria-label="Fechar modal"
-                className="text-zinc-400 hover:text-zinc-700 w-9 h-9 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-center text-xs active:scale-95 cursor-pointer"
+                className="text-[#9FA8B6] hover:text-[#ECF0F5] w-9 h-9 rounded-xl bg-[#22242A] border border-[#2D3139] flex items-center justify-center text-xs active:scale-95 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             {erroPerfil && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium">
+              <div className="p-3 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#F87171] text-xs font-medium">
                 {erroPerfil}
               </div>
             )}
 
             <form onSubmit={handleSalvarPerfil} className="space-y-4">
               <div>
-                <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
+                <label className="block text-[10px] font-bold uppercase text-[#8A93A2] mb-1 tracking-wider">
                   Nome Completo
                 </label>
                 <input
@@ -744,17 +743,17 @@ function ConteudoPerfilPage() {
                   autoComplete="name"
                   value={editNome}
                   onChange={(e) => setEditNome(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-xs font-medium text-[#ECF0F5] focus:outline-none focus:border-[#F8A902]"
                 />
               </div>
 
               {papelUsuario === 'atleta' && (
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
+                  <label className="block text-[10px] font-bold uppercase text-[#8A93A2] mb-1 tracking-wider">
                     Esporte Principal
                   </label>
                   <CustomSelect
-                    theme="light"
+                    theme="dark"
                     value={editEsporte}
                     onChange={(val) => setEditEsporte(val)}
                     ariaLabel="Esporte Principal"
@@ -766,7 +765,7 @@ function ConteudoPerfilPage() {
               <button
                 type="submit"
                 disabled={salvandoPerfil}
-                className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs uppercase tracking-wider transition-all shadow-sm disabled:opacity-50 min-h-[44px] cursor-pointer active:scale-95"
+                className="w-full py-3.5 rounded-xl bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-black text-xs uppercase tracking-wider transition-all shadow-sm disabled:opacity-50 min-h-[44px] cursor-pointer active:scale-95"
               >
                 {salvandoPerfil ? 'Salvando...' : 'Salvar Alterações'}
               </button>
@@ -778,39 +777,39 @@ function ConteudoPerfilPage() {
       {/* MODAL DEDICADO DE SEGURANÇA / ALTERAR SENHA */}
       {modalSenhaAberto && usuario && (
         <div
-          className="fixed inset-0 bg-zinc-950/45 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
+          className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
           onClick={() => setModalSenhaAberto(false)}
         >
           <div
-            className="bg-white border border-zinc-200 rounded-3xl p-6 w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain space-y-5 shadow-2xl"
+            className="bg-[#18191C] border border-[#2D3139] rounded-3xl p-6 w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain space-y-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex justify-between items-center border-b border-zinc-100 pb-3">
+            <div className="flex justify-between items-center border-b border-[#2D3139] pb-3">
               <div>
-                <h3 className="text-sm font-black uppercase tracking-wider text-zinc-900">
+                <h3 className="text-sm font-black uppercase tracking-wider text-[#ECF0F5]">
                   Alterar Senha
                 </h3>
-                <p className="text-[11px] text-zinc-500 font-medium">{usuario.email}</p>
+                <p className="text-[11px] text-[#9FA8B6] font-medium">{usuario.email}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalSenhaAberto(false)}
                 aria-label="Fechar modal"
-                className="text-zinc-400 hover:text-zinc-700 w-9 h-9 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-center text-xs active:scale-95 cursor-pointer"
+                className="text-[#9FA8B6] hover:text-[#ECF0F5] w-9 h-9 rounded-xl bg-[#22242A] border border-[#2D3139] flex items-center justify-center text-xs active:scale-95 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
             {erroSenha && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium">
+              <div className="p-3 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#F87171] text-xs font-medium">
                 {erroSenha}
               </div>
             )}
 
             <form onSubmit={handleAlterarSenha} className="space-y-4">
               <div>
-                <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
+                <label className="block text-[10px] font-bold uppercase text-[#8A93A2] mb-1 tracking-wider">
                   Senha Atual
                 </label>
                 <input
@@ -820,12 +819,12 @@ function ConteudoPerfilPage() {
                   value={senhaAtual}
                   onChange={(e) => setSenhaAtual(e.target.value)}
                   placeholder="Digite sua senha atual"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-xs font-medium text-[#ECF0F5] placeholder:text-[#8A93A2] focus:outline-none focus:border-[#F8A902]"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
+                <label className="block text-[10px] font-bold uppercase text-[#8A93A2] mb-1 tracking-wider">
                   Nova Senha
                 </label>
                 <input
@@ -836,12 +835,12 @@ function ConteudoPerfilPage() {
                   value={novaSenha}
                   onChange={(e) => setNovaSenha(e.target.value)}
                   placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-xs font-medium text-[#ECF0F5] placeholder:text-[#8A93A2] focus:outline-none focus:border-[#F8A902]"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1 tracking-wider">
+                <label className="block text-[10px] font-bold uppercase text-[#8A93A2] mb-1 tracking-wider">
                   Confirmar Nova Senha
                 </label>
                 <input
@@ -852,14 +851,14 @@ function ConteudoPerfilPage() {
                   value={confirmarSenha}
                   onChange={(e) => setConfirmarSenha(e.target.value)}
                   placeholder="Repita a nova senha"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs font-medium text-zinc-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-xs font-medium text-[#ECF0F5] placeholder:text-[#8A93A2] focus:outline-none focus:border-[#F8A902]"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={salvandoSenha}
-                className="w-full py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-black text-xs uppercase tracking-wider transition-all shadow-sm disabled:opacity-50 min-h-[44px] cursor-pointer active:scale-95"
+                className="w-full py-3.5 rounded-xl bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-black text-xs uppercase tracking-wider transition-all shadow-sm disabled:opacity-50 min-h-[44px] cursor-pointer active:scale-95"
               >
                 {salvandoSenha ? 'Atualizando Senha...' : 'Confirmar Nova Senha'}
               </button>
@@ -869,8 +868,9 @@ function ConteudoPerfilPage() {
       )}
 
       {/* FOOTER */}
-      <footer className="w-full border-t border-zinc-200 py-5 text-center z-10 bg-white">
-        <p className="text-[11px] text-zinc-500 tracking-wider uppercase font-semibold">
+      <footer className="w-full border-t border-[#2D3139] py-6 text-center z-10 bg-[#18191C]/95 space-y-2">
+        <BrandLogo variant="wordmark" className="h-6 w-auto mx-auto" />
+        <p className="text-[11px] text-[#8A93A2] tracking-wider uppercase font-semibold">
           © {new Date().getFullYear()} FOX REPLAY • TECNOLOGIA DE MONITORAMENTO ESPORTIVO
         </p>
       </footer>
@@ -882,7 +882,7 @@ export default function PerfilPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-dvh bg-zinc-50 flex items-center justify-center text-xs text-zinc-400">
+        <div className="min-h-dvh bg-[#0B0C0E] flex items-center justify-center text-xs text-[#9FA8B6]">
           Carregando perfil...
         </div>
       }

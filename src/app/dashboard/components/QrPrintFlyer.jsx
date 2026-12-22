@@ -2,15 +2,14 @@
 
 import React from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import BrandLogo from '@/components/BrandLogo';
 
 export default function QrPrintFlyer({ arenaNome, linkPortalPublico }) {
   return (
     <div className="hidden print:flex flex-col items-center justify-between bg-white text-black w-full h-screen p-16 font-sans text-center border-[24px] border-neutral-900 box-border">
-      <div className="space-y-1">
-        <h1 className="text-6xl font-black tracking-widest text-neutral-900 m-0">
-          FOX <span className="text-[#A6801E]">REPLAY</span>
-        </h1>
-        <p className="text-xs uppercase tracking-widest font-extrabold text-neutral-400">
+      <div className="space-y-2">
+        <BrandLogo variant="wordmark" className="h-14 w-auto mx-auto" />
+        <p className="text-xs uppercase tracking-widest font-extrabold text-neutral-500">
           REVEJA SEUS LANCES INSTANTANEAMENTE
         </p>
       </div>

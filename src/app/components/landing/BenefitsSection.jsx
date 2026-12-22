@@ -3,28 +3,28 @@ import React from 'react';
 const IconCamera = () => (
   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
     <rect x="3" y="6" width="14" height="12" rx="2.5" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M17 10l4-2.5v9L17 14" className="stroke-[#FF9900]" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M17 10l4-2.5v9L17 14" className="stroke-[#F8A902]" />
   </svg>
 );
 
 const IconClock = () => (
   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
     <circle cx="12" cy="12" r="9" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3 2" className="stroke-[#FF9900]" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v5l3 2" className="stroke-[#F8A902]" />
   </svg>
 );
 
 const IconDownloadShare = () => (
   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
-    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4" className="stroke-[#FF9900]" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4" className="stroke-[#F8A902]" />
   </svg>
 );
 
 const IconArenaLink = () => (
   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-7-5.686-7-12a7 7 0 1114 0c0 6.314-7 12-7 12z" />
-    <circle cx="12" cy="9" r="2.5" className="stroke-[#FF9900]" />
+    <circle cx="12" cy="9" r="2.5" className="stroke-[#F8A902]" />
   </svg>
 );
 
@@ -57,12 +57,12 @@ const BENEFICIOS = [
 
 export default function BenefitsSection() {
   return (
-    <section className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 py-12 md:py-20 border-t border-[#EAE8E5]">
+    <section className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 py-12 md:py-20 border-t border-[#2D3139]">
       <div className="max-w-2xl mb-8 sm:mb-10 space-y-2">
-        <span className="inline-block text-[11px] font-mono font-bold tracking-[0.2em] uppercase text-[#FF9900]">
+        <span className="inline-block text-[11px] font-mono font-bold tracking-[0.2em] uppercase text-[#F8A902]">
           POR QUE USAR
         </span>
-        <h2 className="text-2xl sm:text-4xl font-black tracking-tight uppercase text-[#111111] leading-[1.05]">
+        <h2 className="text-2xl sm:text-4xl font-black tracking-tight uppercase text-[#ECF0F5] leading-[1.05]">
           A EXPERIÊNCIA NÃO TERMINA QUANDO O PONTO ACABA.
         </h2>
       </div>
@@ -73,16 +73,16 @@ export default function BenefitsSection() {
           return (
             <div
               key={item.titulo}
-              className="rounded-2xl bg-[#FCFBF9] border border-[#EAE8E5] p-6 space-y-4 transition-colors duration-200 hover:border-[#FF9900]/60 hover:bg-white"
+              className="card-fox-interactive rounded-2xl bg-[#18191C] border border-[#2D3139] p-6 space-y-4 hover:border-[#F8A902]/60 hover:bg-[#22242A]"
             >
-              <div className="w-10 h-10 rounded-xl bg-white border border-[#EAE8E5] flex items-center justify-center text-[#111111]">
+              <div className="w-10 h-10 rounded-xl bg-[#22242A] border border-[#2D3139] flex items-center justify-center text-[#ECF0F5]">
                 <Icon />
               </div>
               <div className="space-y-1.5">
-                <h3 className="text-sm font-extrabold text-[#111111] leading-snug">
+                <h3 className="text-sm font-extrabold text-[#ECF0F5] leading-snug">
                   {item.titulo}
                 </h3>
-                <p className="text-xs text-[#68666B] leading-relaxed">
+                <p className="text-xs text-[#9FA8B6] leading-relaxed">
                   {item.descricao}
                 </p>
               </div>

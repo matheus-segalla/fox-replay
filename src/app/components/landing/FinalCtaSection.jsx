@@ -7,34 +7,34 @@ import { IconArrowRight } from '@/components/icons';
 export default function FinalCtaSection({ onEncontrarArenaClick }) {
   return (
     <section className="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 pb-14 pt-6 md:pb-24">
-      <div className="rounded-[24px] sm:rounded-[32px] bg-white border border-[#EAE8E5] px-5 py-10 sm:px-12 sm:py-16 text-center relative overflow-hidden">
+      <div className="rounded-[24px] sm:rounded-[32px] bg-[#18191C] border border-[#2D3139] px-5 py-10 sm:px-12 sm:py-16 text-center relative overflow-hidden">
         {/* Linhas circulares sutis */}
         <svg
-          className="absolute inset-0 w-full h-full pointer-events-none opacity-65"
+          className="absolute inset-0 w-full h-full pointer-events-none opacity-55"
           viewBox="0 0 800 320"
           fill="none"
           aria-hidden="true"
         >
-          <circle cx="400" cy="160" r="220" stroke="#EAE8E5" strokeWidth="1" />
+          <circle cx="400" cy="160" r="220" stroke="#2D3139" strokeWidth="1" />
           <circle
             cx="400"
             cy="160"
             r="160"
-            stroke="#FF9900"
-            strokeOpacity="0.18"
+            stroke="#F8A902"
+            strokeOpacity="0.2"
             strokeWidth="1"
             strokeDasharray="6 8"
           />
         </svg>
 
         <div className="relative z-10 max-w-2xl mx-auto space-y-6">
-          <span className="inline-block text-[11px] font-mono font-bold tracking-[0.2em] uppercase text-[#FF9900]">
+          <span className="inline-block text-[11px] font-mono font-bold tracking-[0.2em] uppercase text-[#F8A902]">
             PRONTO PARA REVIVER
           </span>
-          <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase text-[#111111] leading-[0.98]">
+          <h2 className="text-3xl sm:text-5xl font-black tracking-tight uppercase text-[#ECF0F5] leading-[0.98]">
             QUAL FOI SEU MELHOR LANCE HOJE?
           </h2>
-          <p className="text-[#68666B] text-sm sm:text-base max-w-md mx-auto leading-relaxed">
+          <p className="text-[#C4CCD8] text-sm sm:text-base max-w-md mx-auto leading-relaxed">
             Encontre sua arena e reviva os momentos que fizeram a diferença.
           </p>
 
@@ -42,15 +42,15 @@ export default function FinalCtaSection({ onEncontrarArenaClick }) {
             <button
               type="button"
               onClick={onEncontrarArenaClick}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl bg-[#FF9900] hover:bg-[#E68A00] text-[#111111] font-extrabold text-sm tracking-wide transition-all cursor-pointer active:scale-[0.98] shadow-[0_10px_25px_-10px_rgba(255,153,0,0.6)]"
+              className="group btn-fox-primary w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-extrabold text-sm tracking-wide cursor-pointer shadow-[0_10px_25px_-10px_rgba(248,169,2,0.45)]"
             >
               <span>Encontrar minha arena</span>
-              <IconArrowRight className="w-4 h-4" />
+              <IconArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </button>
 
             <Link
               href="/para-arenas"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-[#FCFBF9] hover:bg-[#F7EBD7]/60 text-[#111111] border border-[#EAE8E5] font-semibold text-xs sm:text-sm transition-all"
+              className="btn-fox-secondary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl bg-[#22242A] hover:bg-[#2D3139] text-[#ECF0F5] border border-[#2D3139] font-semibold text-xs sm:text-sm"
             >
               <span>Sou gestor de arena</span>
             </Link>

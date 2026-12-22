@@ -55,13 +55,13 @@ export default function FAQSection() {
     return (
         <section id="faq" className="scroll-mt-24 space-y-10 max-w-4xl mx-auto">
             <div className="text-center space-y-3">
-                <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-[#FF9900] bg-[#F7EBD7]/80 px-3.5 py-1 rounded-full border border-[#EAE8E5]">
+                <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-[0.16em] text-[#F8A902] bg-[#18191C] px-3.5 py-1 rounded-full border border-[#2D3139]">
                     Transparência Total
                 </span>
-                <h2 className="text-2xl sm:text-4xl font-black text-[#111111] uppercase tracking-tight leading-tight">
+                <h2 className="text-2xl sm:text-4xl font-black text-[#ECF0F5] uppercase tracking-tight leading-tight">
                     Perguntas Frequentes
                 </h2>
-                <p className="text-xs sm:text-sm text-[#68666B] leading-relaxed max-w-xl mx-auto">
+                <p className="text-xs sm:text-sm text-[#9FA8B6] leading-relaxed max-w-xl mx-auto">
                     Respostas diretas sobre a tecnologia, funcionamento e processo de instalação na sua arena.
                 </p>
             </div>
@@ -72,10 +72,10 @@ export default function FAQSection() {
                     return (
                         <div
                             key={item.id}
-                            className={`rounded-2xl transition-all duration-200 bg-white border ${
+                            className={`rounded-2xl transition-all duration-200 bg-[#18191C] border ${
                                 isAberta
-                                    ? 'border-[#FF9900] shadow-[0_10px_28px_-14px_rgba(255,153,0,0.25)]'
-                                    : 'border-[#EAE8E5] hover:border-[#FF9900]/45'
+                                    ? 'border-[#F8A902] shadow-[0_10px_28px_-14px_rgba(248,169,2,0.2)]'
+                                    : 'border-[#2D3139] hover:border-[#F8A902]/45'
                             }`}
                         >
                             <button
@@ -86,7 +86,7 @@ export default function FAQSection() {
                             >
                                 <span
                                     className={`text-sm sm:text-base font-bold transition-colors ${
-                                        isAberta ? 'text-[#111111]' : 'text-[#111111]/85'
+                                        isAberta ? 'text-[#ECF0F5]' : 'text-[#C4CCD8]'
                                     }`}
                                 >
                                     {item.pergunta}
@@ -94,8 +94,8 @@ export default function FAQSection() {
                                 <span
                                     className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 border transition-transform duration-200 text-xs font-bold ${
                                         isAberta
-                                            ? 'border-[#FF9900] bg-[#FF9900] text-[#111111] rotate-180'
-                                            : 'border-[#EAE8E5] bg-[#FCFBF9] text-[#68666B]'
+                                            ? 'border-[#F8A902] bg-[#F8A902] text-[#0B0C0E] rotate-180'
+                                            : 'border-[#2D3139] bg-[#22242A] text-[#9FA8B6]'
                                     }`}
                                 >
                                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -110,7 +110,7 @@ export default function FAQSection() {
                                 }`}
                             >
                                 <div className="overflow-hidden">
-                                    <div className="px-5 pb-5 sm:px-6 sm:pb-6 pt-0 text-xs sm:text-sm text-[#68666B] leading-relaxed border-t border-[#EAE8E5]">
+                                    <div className="px-5 pb-5 sm:px-6 sm:pb-6 pt-0 text-xs sm:text-sm text-[#9FA8B6] leading-relaxed border-t border-[#2D3139]">
                                         <p className="pt-3.5">{item.resposta}</p>
                                     </div>
                                 </div>

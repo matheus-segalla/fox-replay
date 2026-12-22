@@ -7,6 +7,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../../lib/supabase';
 import { isOptimizableImageUrl } from '@/lib/validators';
 import { IconMapPin, IconRefresh } from '@/components/icons';
+import BrandLogo from '@/components/BrandLogo';
 import ArenaReplaysGrid from './components/ArenaReplaysGrid';
 
 const TAMANHO_PAGINA = 12;
@@ -571,10 +572,10 @@ function ConteudoPortalArena({
 
     if (carregando) {
         return (
-            <div className="flex items-center justify-center min-h-screen bg-zinc-50">
-                <div className="text-center space-y-3">
-                    <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
-                    <p className="animate-pulse text-zinc-500 font-bold tracking-widest text-xs uppercase">Conectando ao Complexo...</p>
+            <div className="flex items-center justify-center min-h-screen bg-[#0B0C0E] text-[#ECF0F5]">
+                <div className="text-center space-y-4">
+                    <BrandLogo variant="shield" priority className="w-20 h-20 mx-auto animate-brand-pulse" />
+                    <p className="text-[#9FA8B6] font-bold tracking-widest text-xs uppercase">Conectando ao Complexo...</p>
                 </div>
             </div>
         );
@@ -582,17 +583,15 @@ function ConteudoPortalArena({
 
     if (erroArena || !arena) {
         return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-zinc-50 p-6 text-center space-y-4">
-                <div className="w-14 h-14 rounded-2xl bg-zinc-900 text-amber-400 flex items-center justify-center font-black text-xl">
-                    FR
-                </div>
-                <h1 className="text-lg font-black text-zinc-900 uppercase">Arena não encontrada</h1>
-                <p className="text-xs text-zinc-500 max-w-xs leading-relaxed">
+            <div className="flex flex-col items-center justify-center min-h-screen bg-[#0B0C0E] text-[#ECF0F5] p-6 text-center space-y-4">
+                <BrandLogo variant="shield" priority className="w-24 h-24 mx-auto" />
+                <h1 className="text-lg font-black text-[#ECF0F5] uppercase">Arena não encontrada</h1>
+                <p className="text-xs text-[#9FA8B6] max-w-xs leading-relaxed">
                     Não conseguimos localizar este complexo esportivo. Verifique o link ou pesquise a arena na página inicial.
                 </p>
                 <button
                     onClick={() => router.push('/')}
-                    className="px-5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+                    className="px-5 py-2.5 bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-extrabold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer"
                 >
                     Voltar ao Início
                 </button>
@@ -601,33 +600,34 @@ function ConteudoPortalArena({
     }
 
     return (
-        <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans p-4 pb-16 flex flex-col items-center relative overflow-x-hidden safe-pb">
+        <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans p-4 pb-16 flex flex-col items-center relative overflow-x-hidden safe-pb">
             {/* Linhas de fundo e glow */}
-            <div className="absolute inset-0 bg-[linear-gradient(to_right,#e4e4e7_1px,transparent_1px),linear-gradient(to_bottom,#e4e4e7_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-60 pointer-events-none" />
-            <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[500px] h-[400px] bg-amber-400/20 rounded-full blur-[140px] pointer-events-none" />
+            <div className="absolute inset-0 fox-editorial-grid [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-45 pointer-events-none" />
+            <div className="absolute top-[-10%] left-1/2 -translate-x-1/2 w-[500px] h-[400px] bg-[#F8A902]/10 rounded-full blur-[140px] pointer-events-none" />
 
             {/* TOAST FLUTUANTE */}
             {toastMensagem && (
-                <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-zinc-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl border border-zinc-700 animate-fadeIn flex items-center gap-2 safe-pt">
+                <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 bg-[#18191C] text-[#ECF0F5] text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl border border-[#2D3139] animate-fadeIn flex items-center gap-2 safe-pt">
                     <span>{toastMensagem}</span>
                 </div>
             )}
 
             {/* HEADER CLEAN */}
-            <header className="w-full max-w-6xl flex justify-between items-center py-2.5 border-b border-zinc-200/80 mb-3.5 shrink-0 relative z-20">
+            <header className="w-full max-w-6xl flex justify-between items-center py-2.5 border-b border-[#2D3139] mb-3.5 shrink-0 relative z-20">
                 <button
                     onClick={() => router.push('/')}
-                    className="text-xs font-bold text-zinc-600 hover:text-zinc-950 transition-all duration-200 ease-out bg-white border border-zinc-200 px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] min-h-[48px] sm:min-h-[40px] cursor-pointer"
+                    className="btn-fox-secondary text-xs font-bold text-[#C4CCD8] hover:text-[#ECF0F5] bg-[#18191C] border border-[#2D3139] px-3.5 py-2 rounded-xl flex items-center justify-center gap-1.5 shadow-sm min-h-[48px] sm:min-h-[40px] cursor-pointer"
                 >
                     <IconArrowLeft className="w-3.5 h-3.5" />
                     <span>Início</span>
                 </button>
-                <div className="flex items-center gap-2 select-none cursor-pointer" onClick={() => router.push('/')}>
-                    <Image src="/logo-fox.jpeg" alt="Logo Fox Replay" width={22} height={22} priority className="h-5.5 w-5.5 object-cover rounded-md border border-zinc-200" />
-                    <h2 className="text-xs font-black tracking-widest text-zinc-900 uppercase">
-                        FOX <span className="text-amber-500">REPLAY</span>
-                    </h2>
-                </div>
+                <Link href="/" className="flex items-center select-none group">
+                    <BrandLogo
+                        variant="wordmark"
+                        priority
+                        className="h-7 sm:h-8 w-auto transition-transform duration-200 group-hover:scale-[1.02]"
+                    />
+                </Link>
                 <div className="w-[60px] h-[28px] opacity-0 pointer-events-none" />
             </header>
 
@@ -637,15 +637,15 @@ function ConteudoPortalArena({
                 {/* CARD UNIFICADO DA ARENA, QUADRAS E FILTROS (CENTRALIZADO E COMPACTO) */}
                 <div
                     ref={filtrosContainerRef}
-                    className="w-full max-w-2xl mx-auto relative z-30 overflow-visible bg-white border border-zinc-200/80 rounded-2xl p-3 sm:p-3.5 shadow-sm space-y-2.5"
+                    className="w-full max-w-2xl mx-auto relative z-30 overflow-visible bg-[#18191C] border border-[#2D3139] rounded-2xl p-3 sm:p-3.5 shadow-sm space-y-2.5"
                 >
                     {/* Fundo sutil com fade da logo da Arena (com overflow-hidden próprio para não cortar dropdowns) */}
                     <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none select-none">
-                        <div className="absolute right-[-15px] top-[-15px] bottom-[-15px] w-48 opacity-[0.04] flex items-center justify-center">
+                        <div className="absolute right-[-15px] top-[-15px] bottom-[-15px] w-48 opacity-[0.05] flex items-center justify-center">
                             {logoArena ? (
                                 <Image src={logoArena} alt="" fill unoptimized={!isOptimizableImageUrl(logoArena)} className="object-contain filter grayscale scale-125" />
                             ) : (
-                                <span className="text-[100px] font-black text-zinc-900 tracking-tighter">
+                                <span className="text-[100px] font-black text-[#ECF0F5] tracking-tighter">
                                     {iniciaisArena}
                                 </span>
                             )}
@@ -655,21 +655,21 @@ function ConteudoPortalArena({
                     {/* Topo do Módulo: Avatar + Nome + Cidade | Botão Selecionar Quadra */}
                     <div className="relative z-20 flex items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-zinc-900 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-sm border border-zinc-800 overflow-hidden relative">
+                            <div className="w-10 h-10 rounded-xl bg-[#0B0C0E] text-[#ECF0F5] flex items-center justify-center font-black text-xs shrink-0 shadow-sm border border-[#2D3139] overflow-hidden relative">
                                 {logoArena ? (
                                     <Image src={logoArena} alt={arena?.nome || 'Arena'} fill unoptimized={!isOptimizableImageUrl(logoArena)} className="object-cover" />
                                 ) : (
-                                    <span className="text-amber-400 tracking-wider text-xs">{iniciaisArena}</span>
+                                    <span className="text-[#F8A902] tracking-wider text-xs">{iniciaisArena}</span>
                                 )}
                             </div>
 
                             <div className="min-w-0">
-                                <h1 className="text-sm sm:text-base font-black text-zinc-900 tracking-tight uppercase truncate">
+                                <h1 className="text-sm sm:text-base font-black text-[#ECF0F5] tracking-tight uppercase truncate">
                                     {arena?.nome}
                                 </h1>
                                 {arena?.cidade && (
-                                    <div className="flex items-center gap-1 text-[11px] text-zinc-500 font-medium truncate">
-                                        <IconMapPin className="w-3 h-3 text-zinc-400 shrink-0" />
+                                    <div className="flex items-center gap-1 text-[11px] text-[#9FA8B6] font-medium truncate">
+                                        <IconMapPin className="w-3 h-3 text-[#8A93A2] shrink-0" />
                                         <span className="truncate">{arena.cidade}{arena.estado ? `, ${arena.estado}` : ''}</span>
                                     </div>
                                 )}
@@ -688,30 +688,30 @@ function ConteudoPortalArena({
                                     }}
                                     className={`min-h-[48px] sm:min-h-[40px] max-w-[155px] sm:max-w-[190px] px-3 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out flex items-center gap-1.5 border cursor-pointer active:scale-[0.98] ${
                                         quadraAtiva !== 'todas'
-                                            ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
+                                            ? 'bg-[#F8A902]/15 text-[#FBBF24] border-[#F8A902]/50 font-bold'
                                             : menuQuadraAberto
-                                            ? 'bg-zinc-100 border-zinc-300 text-zinc-900'
-                                            : 'bg-zinc-50/80 border-zinc-200/80 text-zinc-700 hover:bg-zinc-100 hover:border-zinc-300'
+                                            ? 'bg-[#22242A] border-[#8A93A2] text-[#ECF0F5]'
+                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/60 hover:text-[#ECF0F5]'
                                     }`}
                                 >
                                     <span className="truncate">
                                         {quadraSelecionadaObj ? quadraSelecionadaObj.nome : 'Todas as Quadras'}
                                     </span>
-                                    <span className="shrink-0 text-[10px] opacity-60">▾</span>
+                                    <span className={`shrink-0 text-[10px] opacity-60 inline-block transition-transform duration-200 ${menuQuadraAberto ? 'rotate-180' : ''}`}>▾</span>
                                 </button>
 
                                 {/* DROPDOWN FLUTUANTE CLEAN DE QUADRA */}
                                 {menuQuadraAberto && (
-                                    <div className="absolute right-0 top-full mt-1.5 w-60 sm:w-64 max-w-[calc(100vw-2rem)] p-2.5 bg-white/95 backdrop-blur-md text-zinc-900 rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.14)] border border-zinc-200/90 space-y-2 z-50 animate-fadeIn">
-                                        <div className="flex items-center justify-between px-1 pb-1.5 border-b border-zinc-100">
-                                            <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">
+                                    <div className="absolute right-0 top-full mt-1.5 w-60 sm:w-64 max-w-[calc(100vw-2rem)] p-2.5 bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.75)] border border-[#2D3139] space-y-2 z-50 animate-dropdown-enter">
+                                        <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#2D3139]">
+                                            <span className="text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
                                                 Selecionar Quadra
                                             </span>
                                             <button
                                                 type="button"
                                                 onClick={() => setMenuQuadraAberto(false)}
                                                 aria-label="Fechar seletor de quadra"
-                                                className="w-10 h-10 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
+                                                className="w-10 h-10 rounded-lg hover:bg-[#22242A] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
                                             >
                                                 ×
                                             </button>
@@ -726,8 +726,8 @@ function ConteudoPortalArena({
                                                 }}
                                                 className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out text-left flex items-center justify-between active:scale-[0.98] cursor-pointer ${
                                                     quadraAtiva === 'todas'
-                                                        ? 'bg-zinc-900 text-white font-bold'
-                                                        : 'hover:bg-zinc-100 text-zinc-700'
+                                                        ? 'bg-[#F8A902] text-[#0B0C0E] font-bold'
+                                                        : 'hover:bg-[#22242A] text-[#C4CCD8]'
                                                 }`}
                                             >
                                                 <span className="truncate">Todas as Quadras</span>
@@ -746,12 +746,12 @@ function ConteudoPortalArena({
                                                         }}
                                                         className={`min-h-[44px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out text-left flex items-center justify-between active:scale-[0.98] cursor-pointer ${
                                                             selecionada
-                                                                ? 'bg-amber-50 text-amber-900 border border-amber-200 font-bold'
-                                                                : 'hover:bg-zinc-100 text-zinc-700'
+                                                                ? 'bg-[#F8A902]/15 text-[#FBBF24] border border-[#F8A902]/40 font-bold'
+                                                                : 'hover:bg-[#22242A] text-[#C4CCD8]'
                                                         }`}
                                                     >
                                                         <span className="truncate">{q.nome}</span>
-                                                        {selecionada && <span className="text-xs text-amber-600">✓</span>}
+                                                        {selecionada && <span className="text-xs text-[#F8A902]">✓</span>}
                                                     </button>
                                                 );
                                             })}
@@ -763,7 +763,7 @@ function ConteudoPortalArena({
                     </div>
 
                     {/* Toolbar de Filtros: 4 Botões Sutis na Mesma Linha */}
-                    <div className="relative z-10 pt-2 border-t border-zinc-100">
+                    <div className="relative z-10 pt-2 border-t border-[#2D3139]">
                         <div className="flex items-center gap-1.5">
                             <div className="grid grid-cols-4 gap-1.5 flex-1 min-w-0">
                                 {/* 1. Hoje */}
@@ -777,8 +777,8 @@ function ConteudoPortalArena({
                                     }}
                                     className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out text-center cursor-pointer active:scale-[0.98] truncate border ${
                                         dataFiltro === hojeStr
-                                            ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs font-bold'
-                                            : 'bg-zinc-50/80 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:border-zinc-300'
+                                            ? 'bg-[#F8A902] text-[#0B0C0E] border-[#F8A902] shadow-xs font-bold'
+                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/70 hover:text-[#ECF0F5]'
                                     }`}
                                 >
                                     Hoje
@@ -794,13 +794,13 @@ function ConteudoPortalArena({
                                     }}
                                     className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-[0.98] min-w-0 ${
                                         dataFiltro !== hojeStr
-                                            ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
+                                            ? 'bg-[#F8A902]/15 text-[#FBBF24] border-[#F8A902]/50 font-bold'
                                             : calendarioAberto
-                                            ? 'bg-zinc-100 border-zinc-300 text-zinc-900'
-                                            : 'bg-zinc-50/80 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:border-zinc-300'
+                                            ? 'bg-[#2D3139] border-[#8A93A2] text-[#ECF0F5]'
+                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/70 hover:text-[#ECF0F5]'
                                     }`}
                                 >
-                                    <IconCalendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 shrink-0 hidden xs:inline" />
+                                    <IconCalendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-70 shrink-0 hidden xs:inline" />
                                     <span className="truncate">{dataFiltro !== hojeStr ? formatarDataAmigavel(dataFiltro) : 'Data'}</span>
                                 </button>
 
@@ -815,8 +815,8 @@ function ConteudoPortalArena({
                                     }}
                                     className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out text-center cursor-pointer active:scale-[0.98] truncate border ${
                                         periodoFiltro === 'todos'
-                                            ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs font-bold'
-                                            : 'bg-zinc-50/80 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:border-zinc-300'
+                                            ? 'bg-[#F8A902] text-[#0B0C0E] border-[#F8A902] shadow-xs font-bold'
+                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/70 hover:text-[#ECF0F5]'
                                     }`}
                                 >
                                     Todos
@@ -832,13 +832,13 @@ function ConteudoPortalArena({
                                     }}
                                     className={`min-h-[48px] sm:min-h-[40px] px-1.5 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all duration-200 ease-out flex items-center justify-center gap-1 border text-center cursor-pointer active:scale-[0.98] min-w-0 ${
                                         periodoFiltro !== 'todos'
-                                            ? 'bg-amber-50 text-amber-900 border-amber-300 font-bold'
+                                            ? 'bg-[#F8A902]/15 text-[#FBBF24] border-[#F8A902]/50 font-bold'
                                             : menuHoraAberto
-                                            ? 'bg-zinc-100 border-zinc-300 text-zinc-900'
-                                            : 'bg-zinc-50/80 border-zinc-200/80 text-zinc-600 hover:bg-zinc-100 hover:border-zinc-300'
+                                            ? 'bg-[#2D3139] border-[#8A93A2] text-[#ECF0F5]'
+                                            : 'bg-[#22242A] border-[#2D3139] text-[#C4CCD8] hover:bg-[#2D3139]/70 hover:text-[#ECF0F5]'
                                     }`}
                                 >
-                                    <IconClock className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 shrink-0 hidden xs:inline" />
+                                    <IconClock className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-70 shrink-0 hidden xs:inline" />
                                     <span className="truncate">{rotuloHoraSelecionada}</span>
                                 </button>
                             </div>
@@ -849,7 +849,7 @@ function ConteudoPortalArena({
                                     onClick={redefinirFiltros}
                                     title="Limpar todos os filtros"
                                     aria-label="Limpar todos os filtros"
-                                    className="min-h-[48px] min-w-[48px] sm:min-h-[40px] sm:min-w-[40px] rounded-lg bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/80 text-zinc-500 hover:text-zinc-900 transition-all duration-200 ease-out shrink-0 flex items-center justify-center active:scale-[0.98] cursor-pointer"
+                                    className="min-h-[48px] min-w-[48px] sm:min-h-[40px] sm:min-w-[40px] rounded-lg bg-[#22242A] hover:bg-[#2D3139] border border-[#2D3139] text-[#9FA8B6] hover:text-[#ECF0F5] transition-all duration-200 ease-out shrink-0 flex items-center justify-center active:scale-[0.98] cursor-pointer"
                                 >
                                     <IconRefresh className="w-4 h-4" />
                                 </button>
@@ -858,15 +858,15 @@ function ConteudoPortalArena({
 
                         {/* DROPDOWN FLUTUANTE CLEAN DE DATAS (5 DIAS DISPONÍVEIS) */}
                         {calendarioAberto && (
-                            <div className="absolute left-0 right-0 sm:left-auto sm:w-72 top-full mt-1.5 p-3 bg-white/95 backdrop-blur-md text-zinc-900 rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.14)] border border-zinc-200/90 space-y-2 z-50 animate-fadeIn">
-                                <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
-                                    <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">
+                            <div className="absolute left-0 right-0 sm:left-auto sm:w-72 top-full mt-1.5 p-3 bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.75)] border border-[#2D3139] space-y-2 z-50 animate-dropdown-enter">
+                                <div className="flex items-center justify-between border-b border-[#2D3139] pb-2">
+                                    <span className="text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
                                         Últimos 5 Dias
                                     </span>
                                     <button
                                         onClick={() => setCalendarioAberto(false)}
                                         aria-label="Fechar seletor de datas"
-                                        className="w-10 h-10 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
+                                        className="w-10 h-10 rounded-lg hover:bg-[#22242A] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
                                     >
                                         ×
                                     </button>
@@ -884,17 +884,17 @@ function ConteudoPortalArena({
                                                 }}
                                                 className={`w-full min-h-[44px] py-2 px-3 rounded-xl text-xs font-semibold transition-all duration-200 ease-out flex items-center justify-between cursor-pointer active:scale-[0.98] ${
                                                     selecionado
-                                                        ? 'bg-zinc-900 text-white font-bold shadow-xs'
-                                                        : 'bg-zinc-50 hover:bg-amber-50 hover:text-amber-900 text-zinc-800 border border-zinc-200/70'
+                                                        ? 'bg-[#F8A902] text-[#0B0C0E] font-bold shadow-xs'
+                                                        : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border border-[#2D3139]'
                                                 }`}
                                             >
                                                 <span className="flex items-center gap-2">
                                                     {item.ehHoje && (
-                                                        <span className={`w-1.5 h-1.5 rounded-full ${selecionado ? 'bg-amber-400' : 'bg-amber-500'}`} />
+                                                        <span className={`w-1.5 h-1.5 rounded-full ${selecionado ? 'bg-[#0B0C0E]' : 'bg-[#F8A902]'}`} />
                                                     )}
                                                     <span>{item.rotulo}</span>
                                                 </span>
-                                                <span className={`text-[11px] font-mono ${selecionado ? 'text-zinc-300' : 'text-zinc-400'}`}>
+                                                <span className={`text-[11px] font-mono ${selecionado ? 'text-[#0B0C0E]/80' : 'text-[#8A93A2]'}`}>
                                                     {item.dataCurta}
                                                 </span>
                                             </button>
@@ -902,7 +902,7 @@ function ConteudoPortalArena({
                                     })}
                                 </div>
 
-                                <p className="text-[10px] text-zinc-400 font-medium pt-0.5">
+                                <p className="text-[10px] text-[#8A93A2] font-medium pt-0.5">
                                     Retenção em nuvem de 5 dias para gravação e download.
                                 </p>
                             </div>
@@ -910,17 +910,17 @@ function ConteudoPortalArena({
 
                         {/* DROPDOWN FLUTUANTE CLEAN DE HORÁRIO (SOBREPÕE SEM EXPANDIR O CARD) */}
                         {menuHoraAberto && (
-                            <div className="absolute right-0 top-full mt-1.5 w-64 sm:w-72 p-3 bg-white/95 backdrop-blur-md text-zinc-900 rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.14)] border border-zinc-200/90 space-y-2.5 z-50 animate-fadeIn">
+                            <div className="absolute right-0 top-full mt-1.5 w-64 sm:w-72 p-3 bg-[#18191C]/95 backdrop-blur-md text-[#ECF0F5] rounded-2xl shadow-[0_14px_40px_-10px_rgba(0,0,0,0.75)] border border-[#2D3139] space-y-2.5 z-50 animate-dropdown-enter">
                                 {/* Topo do Menu: Título e Botão Fechar */}
-                                <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
-                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-zinc-400 tracking-wider">
-                                        <IconClock className="w-3.5 h-3.5 text-zinc-400" />
+                                <div className="flex items-center justify-between border-b border-[#2D3139] pb-2">
+                                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-[#8A93A2] tracking-wider">
+                                        <IconClock className="w-3.5 h-3.5 text-[#8A93A2]" />
                                         <span>Filtrar por Horário</span>
                                     </div>
                                     <button
                                         onClick={() => setMenuHoraAberto(false)}
                                         aria-label="Fechar seletor de horários"
-                                        className="w-10 h-10 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
+                                        className="w-10 h-10 rounded-lg hover:bg-[#22242A] text-[#9FA8B6] hover:text-[#ECF0F5] flex items-center justify-center text-base font-bold transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer"
                                     >
                                         ×
                                     </button>
@@ -934,8 +934,8 @@ function ConteudoPortalArena({
                                     }}
                                     className={`w-full min-h-[44px] py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-out text-center flex items-center justify-center active:scale-[0.98] cursor-pointer ${
                                         periodoFiltro === 'todos'
-                                            ? 'bg-zinc-900 text-white font-bold'
-                                            : 'bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border border-zinc-200/70'
+                                            ? 'bg-[#F8A902] text-[#0B0C0E] font-bold'
+                                            : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border border-[#2D3139]'
                                     }`}
                                 >
                                     <span>Todos os horários do dia</span>
@@ -954,8 +954,8 @@ function ConteudoPortalArena({
                                                 }}
                                                 className={`min-h-[44px] py-2 px-2 rounded-lg text-[11px] font-semibold transition-all duration-200 ease-out flex items-center justify-center text-center cursor-pointer active:scale-[0.98] ${
                                                     selecionado
-                                                        ? 'bg-amber-50 text-amber-900 border border-amber-300 font-bold'
-                                                        : 'bg-zinc-50/80 hover:bg-zinc-100 text-zinc-700 border border-zinc-200/60'
+                                                        ? 'bg-[#F8A902]/15 text-[#FBBF24] border border-[#F8A902]/50 font-bold'
+                                                        : 'bg-[#0B0C0E] hover:bg-[#22242A] text-[#C4CCD8] border border-[#2D3139]'
                                                 }`}
                                             >
                                                 {faixa.label}
@@ -986,19 +986,22 @@ function ConteudoPortalArena({
                     mudarPagina={mudarPagina}
                 />
 
-                <footer className="pt-8 text-center space-y-2">
-                    <nav aria-label="Links legais" className="flex items-center justify-center gap-4 text-[11px] font-medium text-zinc-500">
-                        <Link href="/termos" className="hover:text-zinc-900 underline-offset-2 hover:underline transition-colors">
+                <footer className="pt-8 text-center space-y-2.5">
+                    <nav aria-label="Links legais" className="flex items-center justify-center gap-4 text-[11px] font-medium text-[#9FA8B6]">
+                        <Link href="/termos" className="hover:text-[#ECF0F5] underline-offset-2 hover:underline transition-colors">
                             Termos de Uso
                         </Link>
-                        <span className="text-zinc-300" aria-hidden="true">•</span>
-                        <Link href="/privacidade" className="hover:text-zinc-900 underline-offset-2 hover:underline transition-colors">
+                        <span className="text-[#2D3139]" aria-hidden="true">•</span>
+                        <Link href="/privacidade" className="hover:text-[#ECF0F5] underline-offset-2 hover:underline transition-colors">
                             Política de Privacidade
                         </Link>
                     </nav>
-                    <p className="text-[9px] text-zinc-400 tracking-widest uppercase font-bold">
-                        Powered by <span className="font-black text-zinc-600 tracking-normal">FOX <span className="text-amber-500">REPLAY</span></span>
-                    </p>
+                    <div className="flex items-center justify-center gap-2 pt-1">
+                        <span className="text-[9px] text-[#8A93A2] tracking-widest uppercase font-bold">
+                            Powered by
+                        </span>
+                        <BrandLogo variant="wordmark" className="h-4 w-auto" />
+                    </div>
                 </footer>
             </main>
         </div>
@@ -1009,10 +1012,10 @@ export default function PortalArenaUnificado(props) {
     return (
         <Suspense
             fallback={
-                <div className="flex items-center justify-center min-h-screen bg-zinc-50">
-                    <div className="text-center space-y-3">
-                        <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto" />
-                        <p className="animate-pulse text-zinc-500 font-bold tracking-widest text-xs uppercase">
+                <div className="flex items-center justify-center min-h-screen bg-[#0B0C0E] text-[#ECF0F5]">
+                    <div className="text-center space-y-4">
+                        <BrandLogo variant="shield" priority className="w-20 h-20 mx-auto animate-brand-pulse" />
+                        <p className="text-[#9FA8B6] font-bold tracking-widest text-xs uppercase">
                             Conectando ao Complexo...
                         </p>
                     </div>

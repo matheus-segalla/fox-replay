@@ -735,13 +735,13 @@ function ConteudoDashboardArena() {
 
   return (
     <>
-      <div className="min-h-dvh bg-zinc-50 text-zinc-900 font-sans relative selection:bg-amber-500 selection:text-black overflow-x-hidden print:hidden safe-pb">
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#e4e4e7_1px,transparent_1px),linear-gradient(to_bottom,#e4e4e7_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_70%_60%_at_50%_0%,#000_70%,transparent_100%)] opacity-70 pointer-events-none" />
-        <div className="absolute top-0 right-1/4 w-[500px] h-[350px] bg-amber-400/15 rounded-full blur-[140px] pointer-events-none" />
+      <div className="min-h-dvh bg-[#0B0C0E] text-[#ECF0F5] font-sans relative selection:bg-[#F8A902] selection:text-[#0B0C0E] overflow-x-hidden print:hidden safe-pb">
+        <div className="absolute inset-0 fox-editorial-grid [mask-image:radial-gradient(ellipse_70%_60%_at_50%_0%,#000_70%,transparent_100%)] opacity-45 pointer-events-none" />
+        <div className="absolute top-0 right-1/4 w-[500px] h-[350px] bg-[#F8A902]/10 rounded-full blur-[140px] pointer-events-none" />
 
         {/* CABEÇALHO GLOBAL CONTEXTUAL */}
         <AppHeader
-          theme="light"
+          theme="dark"
           activeRoute="dashboard"
           badge="Gestor"
           showLogout={true}
@@ -751,20 +751,20 @@ function ConteudoDashboardArena() {
         <div className="max-w-[1120px] mx-auto px-5 sm:px-6 py-8 relative z-10 space-y-7">
           {/* BANNER DE MODO SUPORTE NOC (QUANDO SUPER ADMIN ABRE ARENA DE OUTRO GESTOR VIA /admin) */}
           {modoSuporteNoc && arena && (
-            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="p-4 rounded-2xl bg-[#18191C] border border-[#F8A902]/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <span className="text-[10px] font-mono font-black uppercase tracking-widest text-amber-800 block">
+                <span className="text-[10px] font-mono font-black uppercase tracking-widest text-[#F8A902] block">
                   Modo Suporte NOC &bull; Super Admin
                 </span>
-                <p className="text-xs text-zinc-800 font-medium">
-                  Visualizando a arena <strong className="font-black uppercase">{arena.nome}</strong>
+                <p className="text-xs text-[#C4CCD8] font-medium">
+                  Visualizando a arena <strong className="font-black uppercase text-[#ECF0F5]">{arena.nome}</strong>
                   {arena.email_contato ? ` (${arena.email_contato})` : ''}.
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <Link
                   href="/admin"
-                  className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-bold text-xs transition-colors"
+                  className="px-3.5 py-2 rounded-xl bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-extrabold text-xs transition-colors"
                 >
                   Voltar ao NOC Admin
                 </Link>
@@ -773,23 +773,23 @@ function ConteudoDashboardArena() {
           )}
 
           {/* BARRA DE UNIDADE ATIVA & EXPANSÃO */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-zinc-200/90 px-5 py-4 rounded-2xl shadow-xs">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[#18191C] border border-[#2D3139] px-5 py-4 rounded-2xl shadow-xs">
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-700 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-full">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#F8A902] bg-[#F8A902]/12 border border-[#F8A902]/30 px-2.5 py-0.5 rounded-full">
                   {arena?.plano_nome || 'Plano Padrão'}
                 </span>
-                <span className="text-[11px] font-mono text-zinc-500">
+                <span className="text-[11px] font-mono text-[#9FA8B6]">
                   Cota: {quadras.length}/{limiteQuadras} quadras
                 </span>
               </div>
               <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
-                <span className="text-zinc-400 text-[10px] font-bold uppercase tracking-wider">
+                <span className="text-[#8A93A2] text-[10px] font-bold uppercase tracking-wider">
                   {ehAdmin ? 'Arena:' : 'Unidade:'}
                 </span>
                 {minhasArenas.length > 1 ? (
                   <CustomSelect
-                    theme="light"
+                    theme="dark"
                     value={arena?.id || ''}
                     onChange={(val) => handleMudarArenaAtiva(val)}
                     ariaLabel="Selecionar arena"
@@ -801,7 +801,7 @@ function ConteudoDashboardArena() {
                     }))}
                   />
                 ) : (
-                  <span className="text-sm font-black text-zinc-900">
+                  <span className="text-sm font-black text-[#ECF0F5]">
                     {arena?.nome}
                     {arena?.cidade ? ` (${arena.cidade})` : ''}
                     {arena?.ativa === false ? ' — PAUSADA' : ''}
@@ -813,14 +813,14 @@ function ConteudoDashboardArena() {
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Link
                 href="/perfil?acao=senha"
-                className="text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 px-3.5 py-2 rounded-xl transition-all"
+                className="text-xs font-bold text-[#ECF0F5] bg-[#22242A] hover:bg-[#2D3139] border border-[#2D3139] px-3.5 py-2 rounded-xl transition-all"
               >
                 Alterar Senha
               </Link>
               <button
                 type="button"
                 onClick={handleSolicitarExpansao}
-                className="text-xs font-bold text-amber-800 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-4 py-2 rounded-xl transition-all cursor-pointer"
+                className="text-xs font-bold text-[#FBBF24] bg-[#F8A902]/12 hover:bg-[#F8A902]/20 border border-[#F8A902]/30 px-4 py-2 rounded-xl transition-all cursor-pointer"
               >
                 Solicitar Expansão / Nova Unidade ↗
               </button>
@@ -829,19 +829,19 @@ function ConteudoDashboardArena() {
 
           {/* ALERTA DE ARENA PAUSADA (PAUSA SUAVE) */}
           {arenaPausada && (
-            <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-red-900">
+            <div className="p-4 rounded-2xl bg-[#EF4444]/10 border border-[#EF4444]/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <h3 className="text-xs font-black uppercase tracking-wider text-red-700">
+                <h3 className="text-xs font-black uppercase tracking-wider text-[#F87171]">
                   Arena Temporariamente Pausada
                 </h3>
-                <p className="text-xs text-red-800/90 leading-relaxed">
+                <p className="text-xs text-[#C4CCD8] leading-relaxed">
                   Novos replays dos totens estão suspensos e a arena está oculta na busca pública. Lances já favoritados pelos atletas continuam disponíveis.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleSolicitarExpansao}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase tracking-wider shrink-0 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#EF4444] hover:bg-[#EF4444]/90 text-white font-bold text-xs uppercase tracking-wider shrink-0 cursor-pointer"
               >
                 Falar com Suporte
               </button>
@@ -849,22 +849,22 @@ function ConteudoDashboardArena() {
           )}
 
           {/* BENTO 1: PLACA QR CODE E PORTAL PÚBLICO */}
-          <div className="glass-card-light rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm">
+          <div className="glass-card-dark rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm">
             <div className="space-y-3 text-center md:text-left max-w-xl">
-              <span className="text-[10px] font-black text-amber-700 bg-amber-500/10 border border-amber-500/10 px-3 py-1 rounded-full uppercase tracking-widest inline-block">
+              <span className="text-[10px] font-black text-[#F8A902] bg-[#F8A902]/12 border border-[#F8A902]/25 px-3 py-1 rounded-full uppercase tracking-widest inline-block">
                 Merchandising Físico da Arena
               </span>
-              <h2 className="text-xl font-black text-zinc-900 uppercase tracking-tight">
+              <h2 className="text-xl font-black text-[#ECF0F5] uppercase tracking-tight">
                 Portal de Replays Operacional
               </h2>
-              <p className="text-zinc-500 text-xs leading-relaxed font-medium">
+              <p className="text-[#9FA8B6] text-xs leading-relaxed font-medium">
                 Imprima a placa oficial para fixar na recepção ou nas quadras. Os atletas apontam a câmera do celular e baixam os lances com a marca da sua arena e dos patrocinadores.
               </p>
               <div className="pt-1 flex flex-wrap gap-3 justify-center md:justify-start">
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="text-xs bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black px-5 py-2.5 rounded-xl transition-all uppercase tracking-wider shadow-sm active:scale-95 cursor-pointer"
+                  className="text-xs bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-black px-5 py-2.5 rounded-xl transition-all uppercase tracking-wider shadow-sm active:scale-95 cursor-pointer"
                 >
                   Imprimir Placa QR ({arena?.nome})
                 </button>
@@ -872,20 +872,20 @@ function ConteudoDashboardArena() {
                   href={linkPortalPublico}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-xs bg-zinc-50 hover:bg-zinc-100 text-zinc-700 border border-zinc-200 px-4 py-2.5 rounded-xl transition-all font-bold tracking-wide shadow-sm"
+                  className="text-xs bg-[#22242A] hover:bg-[#2D3139] text-[#ECF0F5] border border-[#2D3139] px-4 py-2.5 rounded-xl transition-all font-bold tracking-wide shadow-sm"
                 >
                   Abrir Feed Público ➔
                 </a>
               </div>
             </div>
 
-            <div className="bg-zinc-50 p-4 rounded-2xl border border-zinc-200/80 text-center flex flex-col items-center shrink-0 shadow-inner">
+            <div className="bg-white p-4 rounded-2xl border border-[#2D3139] text-center flex flex-col items-center shrink-0 shadow-inner">
               {linkPortalPublico ? (
                 <QRCodeSVG value={linkPortalPublico} size={118} level="H" />
               ) : (
                 <div className="w-[118px] h-[118px] bg-zinc-200 animate-pulse rounded-xl" />
               )}
-              <span className="text-[9px] text-zinc-400 font-bold uppercase tracking-widest mt-3">
+              <span className="text-[9px] text-[#0B0C0E] font-bold uppercase tracking-widest mt-3">
                 QR Code da Arena
               </span>
             </div>
@@ -916,26 +916,26 @@ function ConteudoDashboardArena() {
 
           {/* BENTO 4: QUADRAS & MODERAÇÃO DE GRAVAÇÕES (SEM TOKEN / SEM RTSP) */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
-            <div className="glass-card-light p-6 rounded-2xl shadow-sm space-y-4">
+            <div className="glass-card-dark p-6 rounded-2xl shadow-sm space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-black text-zinc-800 uppercase tracking-wider">
+                <h2 className="text-sm font-black text-[#ECF0F5] uppercase tracking-wider">
                   Adicionar Quadra
                 </h2>
-                <span className="text-[10px] font-mono font-bold bg-amber-500/10 text-amber-700 border border-amber-500/20 px-2 py-0.5 rounded-md">
+                <span className="text-[10px] font-mono font-bold bg-[#F8A902]/12 text-[#F8A902] border border-[#F8A902]/25 px-2 py-0.5 rounded-md">
                   {quadras.length}/{limiteQuadras}
                 </span>
               </div>
 
               {cotaAtingida ? (
-                <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-2.5">
-                  <p className="text-xs font-bold text-amber-800 uppercase">Cota Máxima Atingida</p>
-                  <p className="text-[11px] text-amber-700 leading-normal">
+                <div className="p-4 bg-[#F8A902]/10 border border-[#F8A902]/30 rounded-xl space-y-2.5">
+                  <p className="text-xs font-bold text-[#FBBF24] uppercase">Cota Máxima Atingida</p>
+                  <p className="text-[11px] text-[#C4CCD8] leading-normal">
                     Todas as {limiteQuadras} quadras do seu plano já foram cadastradas.
                   </p>
                   <button
                     type="button"
                     onClick={handleSolicitarExpansao}
-                    className="w-full py-2 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-[11px] uppercase rounded-lg transition-all cursor-pointer"
+                    className="w-full py-2 bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-black text-[11px] uppercase rounded-lg transition-all cursor-pointer"
                   >
                     Contratar Mais Quadras ↗
                   </button>
@@ -943,7 +943,7 @@ function ConteudoDashboardArena() {
               ) : (
                 <form onSubmit={handleCriarQuadra} className="space-y-4">
                   <div>
-                    <label className="block text-[10px] font-bold text-zinc-400 mb-1.5 uppercase tracking-widest">
+                    <label className="block text-[10px] font-bold text-[#8A93A2] mb-1.5 uppercase tracking-widest">
                       Nome da Quadra
                     </label>
                     <input
@@ -952,7 +952,7 @@ function ConteudoDashboardArena() {
                       value={nomeQuadra}
                       onChange={(e) => setNomeQuadra(e.target.value)}
                       placeholder="Ex: Quadra 1 (Central)"
-                      className="w-full px-4 py-3 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-800 placeholder-zinc-400 text-xs font-bold focus:outline-none focus:border-amber-500 focus:bg-white shadow-xs"
+                      className="w-full px-4 py-3 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] placeholder-[#8A93A2] text-xs font-bold focus:outline-none focus:border-[#F8A902] shadow-xs"
                     />
                   </div>
 
@@ -968,20 +968,20 @@ function ConteudoDashboardArena() {
                   <button
                     type="submit"
                     disabled={criandoQuadra}
-                    className="w-full py-3 text-zinc-950 font-black text-xs uppercase tracking-widest rounded-xl bg-amber-500 hover:bg-amber-400 transition-all disabled:opacity-50 shadow-sm cursor-pointer"
+                    className="w-full py-3 text-[#0B0C0E] font-black text-xs uppercase tracking-widest rounded-xl bg-[#F8A902] hover:bg-[#FBBF24] transition-all disabled:opacity-50 shadow-sm cursor-pointer"
                   >
                     {criandoQuadra ? 'Salvando...' : 'Cadastrar Quadra'}
                   </button>
                 </form>
               )}
 
-              <div className="pt-4 border-t border-zinc-100 text-[11px] text-zinc-500 leading-relaxed">
-                <strong className="text-zinc-700 block mb-0.5">Instalação & Suporte Técnico</strong>
+              <div className="pt-4 border-t border-[#2D3139] text-[11px] text-[#9FA8B6] leading-relaxed">
+                <strong className="text-[#ECF0F5] block mb-0.5">Instalação & Suporte Técnico</strong>
                 A vinculação física dos totens e câmeras é feita pela equipe Fox Replay. Precisa de manutenção?{' '}
                 <button
                   type="button"
                   onClick={handleSolicitarExpansao}
-                  className="text-amber-700 font-bold underline cursor-pointer"
+                  className="text-[#F8A902] font-bold underline cursor-pointer"
                 >
                   Chamar suporte
                 </button>
@@ -991,25 +991,25 @@ function ConteudoDashboardArena() {
 
             <div className="md:col-span-2 space-y-4">
               <div className="flex items-center justify-between select-none">
-                <h2 className="text-sm font-black text-zinc-500 uppercase tracking-wider">
+                <h2 className="text-sm font-black text-[#C4CCD8] uppercase tracking-wider">
                   Suas Quadras ({quadras.length})
                 </h2>
-                <span className="text-xs font-mono text-zinc-400">
+                <span className="text-xs font-mono text-[#8A93A2]">
                   Cota: {quadras.length} de {limiteQuadras}
                 </span>
               </div>
 
               {carregando ? (
-                <div className="flex flex-col items-center justify-center py-12 bg-white rounded-2xl border border-zinc-200">
-                  <div className="w-5 h-5 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
-                  <p className="text-xs text-zinc-400 font-bold mt-3 animate-pulse">
+                <div className="flex flex-col items-center justify-center py-12 bg-[#18191C] rounded-2xl border border-[#2D3139]">
+                  <div className="w-5 h-5 border-2 border-[#F8A902] border-t-transparent rounded-full animate-spin" />
+                  <p className="text-xs text-[#9FA8B6] font-bold mt-3 animate-pulse">
                     Sincronizando dados da arena...
                   </p>
                 </div>
               ) : quadras.length === 0 ? (
-                <div className="bg-white border border-dashed border-zinc-200 rounded-2xl p-12 text-center text-zinc-400 text-xs font-bold uppercase space-y-2">
+                <div className="bg-[#18191C] border border-dashed border-[#2D3139] rounded-2xl p-12 text-center text-[#9FA8B6] text-xs font-bold uppercase space-y-2">
                   <p>Nenhuma quadra cadastrada ainda.</p>
-                  <p className="text-[11px] text-zinc-500 font-normal">
+                  <p className="text-[11px] text-[#8A93A2] font-normal">
                     Cadastre o nome da sua primeira quadra no formulário ao lado.
                   </p>
                 </div>
@@ -1018,7 +1018,7 @@ function ConteudoDashboardArena() {
                   {quadras.map((quadra) => (
                     <div
                       key={quadra.id}
-                      className="glass-card-light rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 flex-wrap sm:flex-nowrap shadow-xs"
+                      className="glass-card-dark rounded-2xl p-4 sm:p-5 flex items-center justify-between gap-4 flex-wrap sm:flex-nowrap shadow-xs"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         {quadra.fotoUrl && validarUrlHttp(quadra.fotoUrl) ? (
@@ -1028,30 +1028,30 @@ function ConteudoDashboardArena() {
                             width={48}
                             height={48}
                             unoptimized={!isOptimizableImageUrl(quadra.fotoUrl)}
-                            className="w-12 h-12 object-cover rounded-xl border border-zinc-200 shrink-0"
+                            className="w-12 h-12 object-cover rounded-xl border border-[#2D3139] shrink-0"
                           />
                         ) : (
-                          <div className="w-12 h-12 bg-zinc-50 border border-zinc-200 rounded-xl flex items-center justify-center shrink-0 text-zinc-400">
+                          <div className="w-12 h-12 bg-[#22242A] border border-[#2D3139] rounded-xl flex items-center justify-center shrink-0 text-[#9FA8B6]">
                             <IconBuilding className="w-5 h-5" />
                           </div>
                         )}
                         <div className="min-w-0">
-                          <h3 className="text-sm sm:text-base font-bold text-zinc-900 uppercase truncate">
+                          <h3 className="text-sm sm:text-base font-bold text-[#ECF0F5] uppercase truncate">
                             {quadra.nome}
                           </h3>
                           <div className="flex items-center gap-2 mt-1">
                             {quadra.temTotem ? (
-                              <span className="px-2 py-0.5 text-[9px] font-black bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 rounded-full uppercase tracking-wider inline-flex items-center gap-1.5">
+                              <span className="px-2 py-0.5 text-[9px] font-black bg-[#22C55E]/12 border border-[#22C55E]/30 text-[#22C55E] rounded-full uppercase tracking-wider inline-flex items-center gap-1.5">
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full ${
-                                    quadra.onlineAgora ? 'bg-emerald-500 animate-pulse' : 'bg-emerald-600'
+                                    quadra.onlineAgora ? 'bg-[#22C55E] animate-pulse' : 'bg-[#22C55E]'
                                   }`}
                                 />
                                 <span>{quadra.onlineAgora ? 'Totem Online' : 'Totem Ativo'}</span>
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 text-[9px] font-black bg-amber-500/10 border border-amber-500/20 text-amber-700 rounded-full uppercase tracking-wider inline-flex items-center gap-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                              <span className="px-2 py-0.5 text-[9px] font-black bg-[#F8A902]/12 border border-[#F8A902]/30 text-[#F8A902] rounded-full uppercase tracking-wider inline-flex items-center gap-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#F8A902] animate-pulse" />
                                 <span>Aguardando Instalação Técnica</span>
                               </span>
                             )}
@@ -1063,7 +1063,7 @@ function ConteudoDashboardArena() {
                         <button
                           type="button"
                           onClick={() => carregarReplaysDaQuadra(quadra, filtroDiasModeracao)}
-                          className="text-xs bg-zinc-50 border border-zinc-200 text-zinc-700 px-3.5 py-2 rounded-xl hover:border-amber-500/40 hover:text-amber-700 transition-all font-bold flex items-center gap-1.5 cursor-pointer"
+                          className="text-xs bg-[#22242A] border border-[#2D3139] text-[#ECF0F5] px-3.5 py-2 rounded-xl hover:border-[#F8A902]/50 hover:text-[#FBBF24] transition-all font-bold flex items-center gap-1.5 cursor-pointer"
                         >
                           <IconFilm className="w-3.5 h-3.5" />
                           <span>Gravações</span>
@@ -1072,7 +1072,7 @@ function ConteudoDashboardArena() {
                           type="button"
                           onClick={() => abrirModalEditar(quadra)}
                           aria-label={`Editar ${quadra.nome}`}
-                          className="text-xs bg-white border border-zinc-200 text-zinc-500 px-3 py-2 rounded-xl hover:border-zinc-400 hover:text-zinc-800 transition-all cursor-pointer"
+                          className="text-xs bg-[#22242A] border border-[#2D3139] text-[#9FA8B6] px-3 py-2 rounded-xl hover:border-[#8A93A2] hover:text-[#ECF0F5] transition-all cursor-pointer"
                         >
                           <IconSettings className="w-4 h-4" />
                         </button>
@@ -1107,19 +1107,19 @@ function ConteudoDashboardArena() {
         {/* MODAL EDITAR QUADRA */}
         {modalEditarAberto && quadraParaEditar && (
           <div
-            className="fixed inset-0 bg-zinc-950/45 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
+            className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn"
             onClick={() => {
               setModalEditarAberto(false);
               setQuadraParaEditar(null);
             }}
           >
             <div
-              className="bg-white border border-zinc-200 rounded-3xl p-6 w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain shadow-2xl"
+              className="bg-[#18191C] border border-[#2D3139] rounded-3xl p-6 w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex justify-between items-center border-b border-zinc-200 pb-4 mb-5">
-                <h3 className="text-sm font-black uppercase tracking-wider text-zinc-950">
-                  Ajustes: <span className="text-amber-500">{quadraParaEditar.nome}</span>
+              <div className="flex justify-between items-center border-b border-[#2D3139] pb-4 mb-5">
+                <h3 className="text-sm font-black uppercase tracking-wider text-[#ECF0F5]">
+                  Ajustes: <span className="text-[#F8A902]">{quadraParaEditar.nome}</span>
                 </h3>
                 <button
                   type="button"
@@ -1128,7 +1128,7 @@ function ConteudoDashboardArena() {
                     setQuadraParaEditar(null);
                   }}
                   aria-label="Fechar modal"
-                  className="text-zinc-400 hover:text-zinc-700 w-9 h-9 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-center text-xs cursor-pointer active:scale-95"
+                  className="text-[#9FA8B6] hover:text-[#ECF0F5] w-9 h-9 rounded-xl bg-[#22242A] border border-[#2D3139] flex items-center justify-center text-xs cursor-pointer active:scale-95"
                 >
                   ✕
                 </button>
@@ -1136,7 +1136,7 @@ function ConteudoDashboardArena() {
 
               <form onSubmit={handleSalvarEdicao} className="space-y-4">
                 <div>
-                  <label className="block text-[10px] font-bold text-zinc-400 mb-1.5 uppercase tracking-widest">
+                  <label className="block text-[10px] font-bold text-[#8A93A2] mb-1.5 uppercase tracking-widest">
                     Nome da Quadra
                   </label>
                   <input
@@ -1144,7 +1144,7 @@ function ConteudoDashboardArena() {
                     required
                     value={editNome}
                     onChange={(e) => setEditNome(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs font-bold focus:outline-none focus:border-amber-500 focus:bg-white"
+                    className="w-full px-4 py-3 rounded-xl bg-[#0B0C0E] border border-[#2D3139] text-[#ECF0F5] text-xs font-bold focus:outline-none focus:border-[#F8A902]"
                   />
                 </div>
 
@@ -1161,7 +1161,7 @@ function ConteudoDashboardArena() {
                   <button
                     type="submit"
                     disabled={salvandoEdicao}
-                    className="w-full py-3.5 text-zinc-950 font-black text-xs uppercase tracking-widest rounded-xl bg-amber-500 hover:bg-amber-400 transition-all disabled:opacity-50 cursor-pointer min-h-[44px] active:scale-95"
+                    className="w-full py-3.5 text-[#0B0C0E] font-black text-xs uppercase tracking-widest rounded-xl bg-[#F8A902] hover:bg-[#FBBF24] transition-all disabled:opacity-50 cursor-pointer min-h-[44px] active:scale-95"
                   >
                     {salvandoEdicao ? 'Salvando...' : 'Salvar Alterações'}
                   </button>
@@ -1169,7 +1169,7 @@ function ConteudoDashboardArena() {
                     type="button"
                     disabled={excluindoQuadra}
                     onClick={() => handleExcluirQuadra(quadraParaEditar.id)}
-                    className="w-full py-3 bg-red-50 hover:bg-red-100 border border-red-200 text-red-600 font-bold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer min-h-[44px] active:scale-95 disabled:opacity-50"
+                    className="w-full py-3 bg-[#EF4444]/10 hover:bg-[#EF4444]/20 border border-[#EF4444]/30 text-[#F87171] font-bold text-xs uppercase tracking-widest rounded-xl transition-all cursor-pointer min-h-[44px] active:scale-95 disabled:opacity-50"
                   >
                     {excluindoQuadra ? 'Excluindo...' : 'Excluir Quadra'}
                   </button>
@@ -1181,13 +1181,13 @@ function ConteudoDashboardArena() {
 
         {/* POPUP DE NOTIFICAÇÃO CUSTOMIZADO */}
         {notificacao.aberto && (
-          <div className="fixed inset-0 bg-zinc-950/45 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-fadeIn">
-            <div className="bg-white border border-zinc-200 rounded-2xl p-6 w-full max-w-sm text-center shadow-2xl space-y-4">
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-fadeIn">
+            <div className="bg-[#18191C] border border-[#2D3139] rounded-2xl p-6 w-full max-w-sm text-center shadow-2xl space-y-4">
               <div className="space-y-2">
-                <h3 className="text-xs font-black uppercase tracking-widest text-amber-600 bg-amber-500/10 px-3 py-1.5 rounded-xl inline-block">
+                <h3 className="text-xs font-black uppercase tracking-widest text-[#F8A902] bg-[#F8A902]/12 border border-[#F8A902]/25 px-3 py-1.5 rounded-xl inline-block">
                   {notificacao.titulo}
                 </h3>
-                <p className="text-sm font-semibold text-zinc-800 leading-relaxed pt-2">
+                <p className="text-sm font-semibold text-[#ECF0F5] leading-relaxed pt-2">
                   {notificacao.mensagem}
                 </p>
               </div>
@@ -1198,7 +1198,7 @@ function ConteudoDashboardArena() {
                     <button
                       type="button"
                       onClick={fecharNotificacao}
-                      className="flex-1 py-3 bg-zinc-50 border border-zinc-200 text-zinc-600 font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer"
+                      className="flex-1 py-3 bg-[#22242A] border border-[#2D3139] text-[#C4CCD8] font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -1209,7 +1209,7 @@ function ConteudoDashboardArena() {
                         fecharNotificacao();
                         if (fn) fn();
                       }}
-                      className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer"
+                      className="flex-1 py-3 bg-[#EF4444] hover:bg-[#EF4444]/90 text-white font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer"
                     >
                       Confirmar
                     </button>
@@ -1218,7 +1218,7 @@ function ConteudoDashboardArena() {
                   <button
                     type="button"
                     onClick={fecharNotificacao}
-                    className="w-full py-3 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs uppercase tracking-widest rounded-xl cursor-pointer"
+                    className="w-full py-3 bg-[#F8A902] hover:bg-[#FBBF24] text-[#0B0C0E] font-black text-xs uppercase tracking-widest rounded-xl cursor-pointer"
                   >
                     Entendido
                   </button>
@@ -1239,7 +1239,7 @@ export default function DashboardArena() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-zinc-50 flex items-center justify-center text-xs text-zinc-400">
+        <div className="min-h-screen bg-[#0B0C0E] flex items-center justify-center text-xs text-[#9FA8B6]">
           Carregando painel da arena...
         </div>
       }

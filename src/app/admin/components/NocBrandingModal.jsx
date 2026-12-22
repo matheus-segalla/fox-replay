@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { fetchComToken } from '@/lib/apiClient';
 
-const DEFAULT_LOGO_FALLBACK = '/images/logo-fox-escudo.png?v=2026-shield-v3';
+const DEFAULT_LOGO_FALLBACK = '/images/logo-fox-escudo.png?v=2026-shield-v4';
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
