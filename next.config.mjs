@@ -20,8 +20,14 @@ const supabaseInfo = parseHttpsOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
 const r2RawUrl = process.env.R2_PUBLIC_URL || process.env.NEXT_PUBLIC_R2_PUBLIC_URL;
 const r2Info = parseHttpsOrigin(r2RawUrl);
 const r2AccountId = process.env.R2_ACCOUNT_ID?.trim();
+const r2BucketName = process.env.R2_BUCKET_NAME?.trim()?.toLowerCase();
 const r2S3Origin = r2AccountId
-  ? `https://${r2AccountId}.r2.cloudflarestorage.com`
+  ? [
+      `https://${r2AccountId}.r2.cloudflarestorage.com`,
+      r2BucketName
+        ? `https://${r2BucketName}.${r2AccountId}.r2.cloudflarestorage.com`
+        : `https://*.${r2AccountId}.r2.cloudflarestorage.com`,
+    ].join(' ')
   : 'https://*.r2.cloudflarestorage.com';
 
 const supaHttpSrc = supabaseInfo ? supabaseInfo.origin : 'https://*.supabase.co';
